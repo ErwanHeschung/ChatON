@@ -93,6 +93,7 @@ Le serveur ne fait **jamais** ceci : posséder un compte, lire un message privé
 ├── spec/
 │   ├── protocol.md          # formats d'événements, signature, versions
 │   ├── federation.md        # .well-known, découverte, migration
+│   ├── security.md          # modèle de menace : ce qui est protégé, contre qui
 │   └── test-vectors/        # JSON partagé Rust/Go
 ├── core/                    # crate Rust `chaton-core` (lib)
 │   ├── src/{identity,event,dm,session,link,community,media,push}.rs

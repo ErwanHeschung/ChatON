@@ -196,6 +196,10 @@ func generate() []byte {
 		valid("group_join_request", bob, 9021, nostr.Tags{v0, {"h", community}, {"code", "AB12CD34"}}, ""),
 		valid("group_join_request_nip05", bob, 9021, nostr.Tags{v0, {"h", community}, {"code", "AB12CD34"}, {"nip05", "bob@ronron.example"}}, ""),
 		valid("group_chat_message", bob, 9, nostr.Tags{v0, {"h", channel1}}, "Bonjour tout le monde"),
+		// encrypted communities (spec § 13): content = an MLS message in base64, opaque here
+		valid("mls_message", bob, 9011, nostr.Tags{v0, {"h", channel1}, {"k", "9"}}, "AAEAAkBAc2FtcGxlIGFwcGxpY2F0aW9uIG1lc3NhZ2U="),
+		valid("mls_commit", bob, 9012, nostr.Tags{v0, {"h", community}, {"epoch", "3"}, {"add", bob.pk}, {"remove", carol.pk}}, "AAEAAQhzYW1wbGUgY29tbWl0"),
+		valid("mls_group_info", alice, 9013, nostr.Tags{v0, {"h", community}, {"epoch", "0"}}, "AAEABHNhbXBsZSBncm91cCBpbmZv"),
 		valid("group_metadata", relay, 39000, nostr.Tags{v0, {"d", community}, {"name", "Les chatons"}, {"private"}, {"restricted"}, {"closed"}, {"child", channel1}}, ""),
 		valid("groups_list", bob, 10009, nostr.Tags{v0, {"group", community, "wss://chaton.example"}}, ""),
 		// moderation and state without vectors before step 12, then roles and owner (spec § 9)

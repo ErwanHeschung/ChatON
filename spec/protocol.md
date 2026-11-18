@@ -73,10 +73,11 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | **9010** | **Épingles d'un salon** : la liste entière (propre à ChatON, § 9, « Messages ») | — | oui | 12 |
 | **39005** | **Messages épinglés d'un salon** (propre à ChatON). **Signé par le relais** | — | oui (relais) | 12 |
 | 10009 | Mes communautés (`group`) | 51 | oui | 6 |
+| **9011**, **9012**, **9013** | **Communauté chiffrée** : message, changement et état d'un groupe MLS (§ 13) | — | oui | 13 |
 | 10000 | Mes blocages (sourdine) : clés et instances, **contenu privé** chiffré pour moi (§ 5) | 51 | oui | 10 |
 | 24242 | Autorisation Blossom (envoi d'un fichier, § 10) | Blossom BUD-01 | oui | 6b |
 
-**Kinds propres à ChatON** : autorisés seulement quand aucune NIP ne convient (aujourd'hui, la liaison d'appareils et les épingles de salon : NIP-29 n'en a pas, et la liste NIP-51 `10001` est personnelle). Ils sont **documentés ici avant tout code**, avec un vecteur. Les autres clients Nostr les ignorent.
+**Kinds propres à ChatON** : autorisés seulement quand aucune NIP ne convient (aujourd'hui, la liaison d'appareils et les épingles de salon : NIP-29 n'en a pas, et la liste NIP-51 `10001` est personnelle ; les groupes MLS, § 13 : Marmot signe ses messages avec une clé jetable, ce qui empêcherait le relais de modérer). Ils sont **documentés ici avant tout code**, avec un vecteur. Les autres clients Nostr les ignorent.
 
 ## 4. NIP prises en charge
 
@@ -406,7 +407,7 @@ Un rôle supprimé est retiré de ses membres (`39001`). Changer `owner` est ré
 
 ### Messages
 
-- `9` `["h", S]` + `["v","0"]`, contenu en clair, signé par l'auteur. Les communautés ne sont **pas** chiffrées de bout en bout (étape 7 pour les groupes privés).
+- `9` `["h", S]` + `["v","0"]`, signé par l'auteur. Dans un salon, les `9`, `7`, `9010` et les suppressions de messages voyagent **chiffrés** dans un `9011` (§ 13) : ce qui suit décrit leur forme intérieure.
 - Suppression : `9005` `["h", S], ["e", id], ["k", "9"]`. Le relais efface l'événement visé et diffuse le `9005` ; un client masque tout message visé par un `9005` accepté.
 - **Réponse** : un `9` qui porte aussi `["q", <id du parent>, <url du relais>, <clé de son auteur>]` (NIP-C7) et `["p", <clé de son auteur>]` (vecteur `group_reply`). Le parent est un message du même salon ; s'il a disparu, le client l'affiche comme « message supprimé ».
 - **Réaction** : `7` `["h", S], ["e", <id du message>], ["p", <clé de son auteur>], ["k", "9"]`, l'emoji dans `content` (NIP-25), 64 octets au plus (vecteur `group_reaction`). Le message visé est un `9` de ce salon ; une même clé ne met pas deux fois le même emoji sur un message. Il faut `add_reactions` (une exclusion temporaire le retire). La retirer : `9005` `["h", S], ["e", <id de la réaction>], ["k", "7"]` (vecteur `group_unreact`). Un client compte, pour chaque message, les réactions par emoji, moins celles visées par un `9005`.
@@ -525,3 +526,116 @@ Le même `24136`, mais signé par **mon identité** avec `["h", <communauté>]`,
 
 Le client s'abonne (`REQ` sans `since`, gardé ouvert) aux `24136` de ses contacts (par clé de présence) et de ses communautés (`#h`) : le relais répond avec les signaux en mémoire, puis transmet chaque nouveau signal en direct. Il renouvelle l'abonnement quand un nouveau contact lui écrit ou que ses communautés changent. Il lit ceux d'un contact sur le relais de l'instance de son handle vérifié, jamais sur un relais choisi par l'expéditeur (le relais du tag sert aux clients qui le vérifient autrement). Par personne, il garde le dernier statut de chaque appareil (`device`) de moins de 150 s (`offline` l'efface), et affiche le plus présent : `dnd` avant `online`, avant `idle` ; sans rien, hors ligne.
 
+
+## 13. Communautés chiffrées (MLS)
+
+Le contenu d'une communauté est chiffré de bout en bout avec **MLS** (RFC 9420). Le relais garde son rôle NIP-29 (membres, rôles, permissions, modération) et devient le **service de livraison** de MLS : il ordonne les changements de groupe et stocke du chiffré, sans pouvoir le lire. Ce qu'il voit encore est listé dans [`security.md`](security.md).
+
+| Élément | Protégé par | Étape |
+|---|---|---|
+| Messages, réponses, mentions, pièces jointes (la clé du fichier est dans le `9`, § 10) | groupe MLS | 13c |
+| Réactions, épingles, suppressions de messages | groupe MLS | 13c |
+| Salons vocaux | clé dérivée du groupe MLS | 13d |
+| Noms, sujets, descriptions, images, catégories, noms de rôles | clé de métadonnées | 13e |
+| Statut de présence, raisons de modération | clé de métadonnées | 13e |
+
+### Groupes
+
+- Suite MLS : `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519` (0x0001).
+- **Un groupe MLS par audience** : un pour la communauté C (tous ses salons publics, texte et vocaux), un par salon privé S. Ci-dessous, G désigne l'identifiant NIP-29 de cette audience (C ou S). L'identifiant MLS du groupe est tiré au hasard par son créateur.
+- **Qui doit être dans G** : les membres de C (`39002`) ; pour un salon privé, ceux qui y ont `view_channel` (§ 9). La liste NIP-29, tenue par le relais, fait autorité ; le groupe MLS la suit.
+- **Un membre MLS = un appareil.** Sa credential est `basic`, d'identité la clé publique Nostr de l'utilisateur (32 octets). Sa clé de signature MLS est propre à l'appareil et ne le quitte pas. Le lien entre les deux, c'est l'enveloppe : chaque changement voyage dans un événement signé par l'identité, et les clients vérifient que l'identité MLS concernée est bien son auteur.
+- **On entre seul**, par *external commit* (RFC 9420 § 12.4.3.2), à partir de l'état publié du groupe (`9013`). Personne n'a besoin d'être en ligne. Pas de KeyPackage pour les communautés (les MP en MLS, plus tard, utiliseront ceux de Marmot, kind `30443`).
+- Le GroupInfo porte l'arbre (extension `ratchet_tree`). Les messages sont remplis à un multiple de 256 octets. Un client garde les clés des 5 epochs précédents, pour les messages arrivés après un changement.
+- Le client garde son état MLS chiffré sur disque, la clé dans le trousseau de l'OS.
+
+### Kinds
+
+| Kind | Usage | Vecteur |
+|---|---|---|
+| **9011** | Message chiffré d'un salon : un événement du § 9 dans un message applicatif MLS | `mls_message` |
+| **9012** | Changement du groupe : un commit MLS | `mls_commit` |
+| **9013** | État du groupe : un GroupInfo MLS, pour y entrer | `mls_group_info` |
+
+Le contenu de chacun est le message MLS (encodage TLS de RFC 9420) en base64. Comme les autres événements d'une communauté, ils ne sont lisibles que par ceux qui doivent être dans G (« Lecture », § 9) ; un `9011` suit les règles des messages de son salon.
+
+### État du groupe (`9013`)
+
+`9013` `["h", G], ["epoch", n]`, contenu = GroupInfo.
+
+- **`epoch` = 0 : nouveau groupe**, à la création ou pour repartir de zéro. Il faut `manage_community` pour une communauté, `manage_channels` ou `manage_roles` dans le salon pour un salon privé. Le relais efface alors tous les `9012` et `9013` précédents de G.
+- **`epoch` > 0** : publié par un membre de G après un changement. n doit être l'epoch courant du relais pour G. Le relais efface les `9013` de G plus anciens.
+- 1 Mio au plus (l'arbre pèse environ 300 octets par appareil, soit 90 ko pour 300 appareils).
+
+### Changements (`9012`)
+
+`9012` `["h", G], ["epoch", n], ["add", <clé>]…, ["remove", <clé>]…`, contenu = commit. Les tags **déclarent** l'effet du commit, pour que le relais l'autorise sans le lire.
+
+- **Un commit par epoch.** n est l'epoch sur lequel le commit est construit. Le relais ne l'accepte que si n est son epoch courant pour G, puis passe à n + 1. Le second à arriver reçoit `invalid: epoch taken` : son client lit le commit gagnant, l'applique, puis recommence si c'est encore utile. L'epoch courant est le nombre de `9012` acceptés depuis le dernier `9013` d'epoch 0 ; le relais le recalcule au démarrage.
+- **L'auteur** doit être dans G.
+- **`add`** : seulement l'auteur lui-même (external commit).
+- **`remove`** : l'auteur lui-même (l'un de ses appareils), ou une clé qui ne doit plus être dans G (retirée, bannie, partie, ou sans `view_channel` dans le salon privé). Une clé qui doit rester dans G ne peut être retirée que par elle-même.
+- Sans `add` ni `remove` : l'auteur renouvelle ses clés. C'est permis.
+- Le relais garde tous les commits depuis le dernier epoch 0 (1 ko environ chacun) : un appareil resté hors ligne les rejoue dans l'ordre.
+
+**Vérifié par chaque client avant d'appliquer un commit** :
+
+- l'expéditeur MLS est l'auteur : l'identité de sa feuille pour un commit de membre, celle de la nouvelle feuille pour un external commit ;
+- les identités ajoutées sont exactement les `add`, les identités retirées exactement les `remove` ;
+- `epoch` est l'epoch MLS du commit ;
+- il ne contient que des propositions Add (par external commit), Remove, Update et ExternalInit.
+
+Un commit qui échoue à ces vérifications, ou que MLS refuse, **bloque** le groupe : aucun client honnête ne peut aller au-delà. Un client qui a la permission de le faire recrée alors le groupe (`9013` d'epoch 0), et les autres y entrent. Rien de ce qui a été lu n'est perdu : chacun garde les messages déchiffrés (« Messages »). L'auteur du commit fautif est identifié par sa signature : on peut le bannir.
+
+### Suivre les membres (client)
+
+À chaque synchronisation, pour chaque groupe dont il doit faire partie, le client :
+
+1. **Crée le groupe** s'il n'existe pas (aucun `9013`) et qu'il en a la permission.
+2. **Rattrape** : il applique les `9012` qui lui manquent, dans l'ordre des epochs.
+3. **Entre** s'il n'est pas dans le groupe courant (nouveau membre, nouvel appareil, groupe recréé, accès à un salon privé) : external commit sur le dernier `9013`, avec `["add", moi]`. S'il reste une feuille avec sa clé de signature, MLS la retire dans le même commit, avec `["remove", moi]`.
+4. **Retire** les feuilles dont l'identité ne doit plus être dans G, après un délai au hasard de 0 à 10 s : le premier commit accepté suffit, les autres clients le voient et n'ont plus rien à faire. Le client du modérateur qui retire ou bannit le fait sans délai.
+5. **Publie l'état** : l'auteur d'un commit publie le `9013` du nouvel epoch. Si le dernier `9013` est en retard sur les commits, un membre le publie, après le même délai.
+
+Partir (`9022`) ne demande rien de plus : les autres retirent la feuille (4).
+
+### Messages (`9011`)
+
+`9011` `["h", S], ["k", <kind intérieur>]`, contenu = message applicatif MLS, chiffré dans le groupe de S (C si S est public, S s'il est privé).
+
+Le message applicatif contient un **événement Nostr complet, signé par l'auteur** (JSON NIP-01) : un `9`, `7`, `9005` ou `9010` du § 9, avec `["h", S]`. Ce sont ses formes « intérieures » ; leurs vecteurs du § 9 restent valables.
+
+**Le relais** applique les permissions selon `k`, sans voir ni le texte, ni la cible d'une réaction, ni les mentions :
+
+| `k` | Il faut |
+|---|---|
+| `9` | `send_messages` dans un salon texte, et le mode lent |
+| `7` | `add_reactions` dans un salon texte |
+| `9005` | `view_channel` |
+| `9010` | `manage_messages` |
+
+**Le client**, après déchiffrement, ignore le message sauf si l'événement intérieur est valide (id, signature), que son auteur est à la fois l'auteur de l'enveloppe et l'identité MLS de l'expéditeur, que son kind est `k`, son `h` est S, et son `created_at` à 10 minutes près de celui de l'enveloppe. Il applique ensuite les règles que le relais appliquait au clair (§ 9, « Messages ») :
+
+- mentions : `everyone`, ou un rôle sans `mentionable`, exige `mention_everyone` (sinon le tag `mention` est ignoré) ;
+- réaction : sur un `9` connu du même salon, une seule fois par emoji et par clé ;
+- suppression (`9005` intérieur) : par l'auteur de la cible, ou avec `manage_messages` ;
+- épingles : le `9010` le plus récent fait foi (pas de `39005` dans un salon chiffré).
+
+Ensuite :
+
+- Le client **garde l'événement intérieur dans sa base**, comme s'il l'avait reçu en clair. Les réponses (`q`), réactions, épingles et suppressions visent l'**id de l'événement intérieur**. Le relais ne peut donc pas effacer le chiffré d'un message supprimé : il reste stocké, illisible pour lui comme pour les nouveaux venus.
+- **Ordre** : l'en-tête MLS d'un message porte son epoch. Le client traite les messages d'un epoch, puis le commit qui suit, et ainsi de suite.
+- **Historique** : un nouveau membre lit ce qui est envoyé **après** son entrée.
+- Le relais refuse un `9`, un `7` ou un `9010` en clair dans un salon.
+
+### Vocal (étape 13d)
+
+La clé d'un salon vocal V est `MLS-Exporter("chaton-voice", V, 32)` dans le groupe de V, à l'epoch courant. Elle sert de clé partagée à LiveKit E2EE, comme pour les appels en MP (§ 11), à l'index `epoch mod 16`. Elle change à chaque entrée et sortie du groupe : un membre retiré n'entend plus rien après le commit qui le retire.
+
+### Clé de métadonnées (étape 13e)
+
+- 32 octets tirés par le créateur de la communauté. Elle ne change pas avec les epochs.
+- Elle chiffre, en NIP-44 v2 avec elle comme clé de conversation : les valeurs de `name`, `about`, `picture` et `banner` des `9002` de la communauté et de ses salons, les noms des catégories et des rôles, le statut des `24136` de la communauté, et le contenu (la raison) des `9001` et des `9000` d'exclusion.
+- Elle voyage dans le **lien d'invitation**, après un `#` : `<hôte>'<C>/<X>#<clé en base64url>`. Ce texte ne passe jamais par le relais. Elle sert aussi à l'aperçu de l'invitation.
+- Mes appareils la gardent dans ma `10009`, dans sa partie privée (NIP-51, chiffrée pour moi) : `["group", C, <url du relais>, <clé en base64url>]`. Mes communautés n'y sont donc plus visibles de tous.
+- Un membre retiré garde la clé, mais le relais ne lui sert plus rien de la communauté (§ 9, « Lecture »). Changer de clé : plus tard.
