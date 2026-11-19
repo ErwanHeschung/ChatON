@@ -1,0 +1,17 @@
+# cargo audit (CI: .github/workflows/security.yml). Each ignored advisory says
+# why it doesn't reach ChatON and what lifts it; revisit at each dependency bump.
+[advisories]
+ignore = [
+    # crypto-bigint 0.5 (timing): only through elliptic-curve 0.13 for P-256,
+    # P-384 and k256 in hpke-rs. ChatON's MLS suite is X25519/Ed25519 and nostr
+    # signs with libsecp256k1. Lifted by openmls/hpke-rs moving to 0.7.
+    "RUSTSEC-2026-0387",
+    # libcrux-kem 0.0.9 (panics on short input): in Cargo.lock, compiled for no
+    # target (`cargo tree -i libcrux-kem --target all` prints nothing).
+    "RUSTSEC-2026-0330",
+    "RUSTSEC-2026-0331",
+    # libsqlite3-sys 0.36 (C SQLite CVE): pinned by nostr-sqlite 0.45.2 (rusqlite
+    # 0.38), the latest published. The database is local and written through
+    # parameterized queries. Lifted by a nostr-sqlite on rusqlite >= 0.39 sys.
+    "RUSTSEC-2026-0459",
+]

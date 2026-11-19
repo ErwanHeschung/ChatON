@@ -105,7 +105,7 @@ Le serveur ne fait **jamais** ceci : posséder un compte, lire un message privé
 │   ├── cmd/server/
 │   └── internal/{relay,directory,nip98,push,community,media,federation}/
 ├── deploy/                  # héberger une instance : compose (serveur, Caddy, LiveKit), README
-└── .github/workflows/       # ci.yml (main et PR : lint, tests, e2e) ; release.yml (tag v* → Docker Hub + release brouillon)
+└── .github/workflows/       # ci.yml (main et PR : lint, tests, e2e) ; security.yml (govulncheck, cargo audit, npm audit ; aussi chaque lundi) ; release.yml (tag v* → Docker Hub + release brouillon)
 ```
 
 ## Commandes

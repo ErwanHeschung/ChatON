@@ -17,6 +17,9 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
+  security:
+    uses: ./.github/workflows/security.yml
+
   check:
     runs-on: ubuntu-latest
     outputs:
@@ -32,7 +35,7 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
   draft:
-    needs: [ci, check]
+    needs: [ci, security, check]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -44,7 +47,7 @@ jobs:
               --title "ChatON ${TAG#v}" --generate-notes
 
   server-image:
-    needs: [ci, check]
+    needs: [ci, security, check]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
