@@ -225,6 +225,21 @@ export class Settings {
     this.authService.exportKey().subscribe((nsec) => this.nsec.set(nsec));
   }
 
+  /** Too short a password: core says `invalid`. */
+  public readonly exportError = signal<CmdError['code'] | null>(null);
+
+  /** The key encrypted with `password` (NIP-49), shown like the plain one. */
+  public exportEncrypted(password: HTMLInputElement): void {
+    this.exportError.set(null);
+    this.authService.exportKeyEncrypted(password.value).subscribe({
+      next: (ncryptsec) => {
+        password.value = '';
+        this.nsec.set(ncryptsec);
+      },
+      error: (e: CmdError) => this.exportError.set(e.code ?? 'internal'),
+    });
+  }
+
   public logout(): void {
     // ponytail: a reload resets every store (DMs, peers) to the signed-out state.
     this.authService.logout().subscribe(() => location.assign('/'));

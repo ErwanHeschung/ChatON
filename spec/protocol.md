@@ -95,7 +95,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | 17, 44, 59 | Messages privés chiffrés | 4 |
 | 19 | Encodages `npub`, `nprofile`… (affichage seulement) | 4 |
 | 65 | Liste de relais | 4 |
-| 49 | Clé privée chiffrée par mot de passe (export chiffré, plus tard) | — |
+| 49 | Clé privée chiffrée par mot de passe : export `ncryptsec` (scrypt log_n 16, mot de passe de 8 caractères au moins), accepté à l'import | — |
 | 29 | Communautés et salons (§ 9) | 6 |
 | 51 | Listes : mes communautés (`10009`), mes blocages (`10000`) | 6, 10 |
 | 09, 25 | Suppression d'un message privé, réactions | plus tard |
@@ -208,7 +208,7 @@ Tous les messages sont des événements **éphémères** de kind `24135` (le rel
 
 - Le relais (et quiconque enregistre le trafic) ne voit que des messages SPAKE2 et des données chiffrées. Il **ne peut pas tester des codes hors ligne** : un mauvais code ne donne qu'une tentative en ligne, et le code est ensuite brûlé.
 - Un code volé (par-dessus l'épaule) ne suffit pas : **A demande confirmation** en affichant le nom de l'appareil qui se lie.
-- Limite : si toutes les sessions d'un utilisateur sont perdues sans **export de la clé**, le compte est perdu. L'interface pousse cet export juste après l'inscription.
+- Limite : si toutes les sessions d'un utilisateur sont perdues sans **export de la clé**, le compte est perdu. L'interface pousse cet export juste après l'inscription. L'export est en clair (`nsec`) ou chiffré par un mot de passe (NIP-49, `ncryptsec`) ; l'import accepte les deux.
 
 ## 9. Communautés (NIP-29)
 

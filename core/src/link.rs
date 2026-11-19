@@ -166,7 +166,7 @@ pub async fn join(dir: &Path, handle: &str, code: &str, device_name: &str) -> Re
     )
     .await;
     channel.client.shutdown().await;
-    Session::import_key(dir, &handle, &result?).await
+    Session::import_key(dir, &handle, &result?, "").await
 }
 
 /// Device A's side: B pake → A pake → B hello → A key | refused | failed → B done.

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   FormControl,
   FormGroup,
@@ -18,6 +19,7 @@ import { ModalService } from '@services/modal.service';
 interface LoginForm {
   handle: FormControl<string>;
   nsec: FormControl<string>;
+  password: FormControl<string>;
 }
 
 /** Imports a saved secret key for a handle (checked against the directory). */
@@ -41,7 +43,12 @@ export class Login {
   public readonly loginForm: FormGroup<LoginForm> = this.fb.group({
     handle: ['', [Validators.required, Validators.pattern(/^@?[^@\s]+@[^@\s]+$/)]],
     nsec: ['', [Validators.required]],
+    password: [''],
   });
+
+  private readonly key = toSignal(this.loginForm.controls.nsec.valueChanges, { initialValue: '' });
+  /** An encrypted export (NIP-49) asks for its password. */
+  public readonly encrypted = computed(() => this.key().trim().startsWith('ncryptsec1'));
 
   public onSubmit(): void {
     if (this.loginForm.invalid) {
@@ -59,8 +66,12 @@ export class Login {
           this.router.navigate([ROUTES.CHAT, ROUTES.DMS]);
         },
         error: (err: CmdError) => {
-          const { handle, nsec } = this.loginForm.controls;
+          const { handle, nsec, password } = this.loginForm.controls;
           switch (err.code) {
+            case 'wrong_password':
+              password.setErrors({ wrong: true });
+              password.markAsTouched();
+              break;
             case 'not_found':
               handle.setErrors({ notFound: true });
               break;

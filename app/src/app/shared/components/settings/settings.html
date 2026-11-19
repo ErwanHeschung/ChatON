@@ -206,7 +206,38 @@
                   </div>
                 </div>
               } @else {
-                <button type="button" class="btn" (click)="showKey()" i18n="@@backup.show">
+                <form class="move" (submit)="$event.preventDefault(); exportEncrypted(password)">
+                  <div class="field">
+                    <label for="backup-password" i18n="@@backup.password-label"
+                      >Password (8 characters at least)</label
+                    >
+                    <input
+                      #password
+                      id="backup-password"
+                      type="password"
+                      autocomplete="new-password"
+                      minlength="8"
+                      required
+                    />
+                  </div>
+                  <button type="submit" class="btn" i18n="@@backup.export-encrypted">
+                    Export encrypted
+                  </button>
+                </form>
+                <span class="hint" i18n="@@backup.encrypted-hint"
+                  >Encrypted, the key is useless without its password: keep them apart.</span
+                >
+                @if (exportError()) {
+                  <small class="error" i18n="@@backup.password-short"
+                    >Choose a password of 8 characters at least</small
+                  >
+                }
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  (click)="showKey()"
+                  i18n="@@backup.show"
+                >
                   Show my secret key
                 </button>
               }

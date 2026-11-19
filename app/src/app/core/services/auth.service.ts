@@ -12,7 +12,7 @@ export class AuthService {
     return from(invoke<ConnectedUser>('register', { ...form }));
   }
 
-  /** Signs in with a saved secret key (nsec). */
+  /** Signs in with a saved secret key (nsec, or ncryptsec and its password). */
   public importKey(form: UserLogin): Observable<ConnectedUser> {
     return from(invoke<ConnectedUser>('import_key', { ...form }));
   }
@@ -37,6 +37,11 @@ export class AuthService {
 
   public exportKey(): Observable<string> {
     return from(invoke<string>('export_key'));
+  }
+
+  /** The key encrypted with `password` (NIP-49): `ncryptsec1…`. */
+  public exportKeyEncrypted(password: string): Observable<string> {
+    return from(invoke<string>('export_key_encrypted', { password }));
   }
 
   /** Forgets the account on this device. */

@@ -29,6 +29,20 @@ impl Identity {
         })
     }
 
+    /// My key as I saved it: an `nsec`, or an `ncryptsec` and its password (NIP-49).
+    pub fn parse(key: &str, password: &str) -> Result<Self> {
+        let key = key.trim();
+        if !key.starts_with("ncryptsec1") {
+            return Self::from_nsec(key);
+        }
+        let secret = EncryptedSecretKey::from_bech32(key)?
+            .decrypt(password)
+            .map_err(|_| crate::Error::WrongPassword)?;
+        Ok(Self {
+            keys: Keys::new(secret),
+        })
+    }
+
     pub fn keys(&self) -> &Keys {
         &self.keys
     }
@@ -98,6 +112,17 @@ mod tests {
         let back = Identity::from_ncryptsec(&blob, "correct horse").unwrap();
         assert_eq!(back.public_key(), id.public_key());
         assert!(Identity::from_ncryptsec(&blob, "wrong").is_err());
+        // What an import takes: either form, the wrong password said apart.
+        let back = Identity::parse(&format!(" {blob}\n"), "correct horse").unwrap();
+        assert_eq!(back.public_key(), id.public_key());
+        let wrong = Identity::parse(&blob, "wrong");
+        assert!(
+            matches!(wrong, Err(crate::Error::WrongPassword)),
+            "{:?}",
+            wrong.err()
+        );
+        let nsec = Identity::parse(&id.keys().secret_key().to_bech32().unwrap(), "").unwrap();
+        assert_eq!(nsec.public_key(), id.public_key());
     }
 
     // Official vector from the NIP-49 text.
