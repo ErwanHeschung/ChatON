@@ -45,7 +45,14 @@ export const DmStore = signalStore(
       room,
       isGroup,
       /** I created the open group, in MLS: I add and remove its people (spec § 15). */
-      manage: computed(() => isGroup() && !!open()?.owner && open()?.owner === user.user()?.pubkey),
+      manage: computed(
+        () =>
+          isGroup() && !open()?.left && !!open()?.owner && open()?.owner === user.user()?.pubkey,
+      ),
+      /** I'm out of the open group: read, don't write. */
+      left: computed(() => !!open()?.left),
+      /** The open group is in MLS and I'm in it: I can leave it. */
+      canLeave: computed(() => isGroup() && !!open()?.id && !open()?.left),
       /** The open conversation is a request: show who's asking, offer to block. */
       request: computed(() => (open()?.request ? open() : undefined)),
       chats: computed(() => store.conversations().filter((c) => !c.request)),
@@ -91,6 +98,7 @@ export const DmStore = signalStore(
           room: message.room,
           id: old?.id ?? null,
           owner: old?.owner ?? null,
+          left: old?.left ?? false,
           subject: message.subject ?? old?.subject ?? null,
           last: message,
           request: (old?.request ?? true) && !mine,
@@ -226,6 +234,15 @@ export const DmStore = signalStore(
       async rename(subject: string) {
         if (subject.trim()) {
           await deliver((room) => invoke<DmMessage>('name_group', { room, subject }));
+        }
+      },
+
+      /** Leaves the open group; its conversation stays, read-only. */
+      async leave() {
+        const key = store.selected();
+        if (key) {
+          await invoke('leave_room', { room: key.split(',') });
+          await refresh();
         }
       },
 

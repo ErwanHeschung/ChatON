@@ -38,6 +38,8 @@ export interface Conversation {
   id: string | null;
   /** Who may add and remove people: the MLS group's creator. */
   owner: string | null;
+  /** I left this group, or was taken out: read-only. */
+  left: boolean;
   subject: string | null;
   last: DmMessage;
   /** A message request: I never wrote here. Doesn't notify, listed apart. */

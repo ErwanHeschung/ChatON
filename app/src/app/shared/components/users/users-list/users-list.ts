@@ -5,6 +5,7 @@ import {
   LucideClock,
   LucideDynamicIcon,
   LucideEllipsis,
+  LucideLogOut,
   LucideShield,
   LucideUserMinus,
   LucideUserPlus,
@@ -51,6 +52,7 @@ export class UsersList {
   private readonly shell = inject(ShellService);
   protected readonly addPeopleIcon = LucideUserPlus;
   protected readonly removeIcon = LucideUserMinus;
+  protected readonly leaveIcon = LucideLogOut;
   protected readonly icons = {
     more: LucideEllipsis,
     moderator: LucideShield,

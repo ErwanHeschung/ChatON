@@ -13,7 +13,7 @@
   }
   <h3 class="section-label">
     <span i18n="@@members.section">Members — {{ roomMembers().length }}</span>
-    @if (dm.isGroup()) {
+    @if (dm.isGroup() && !dm.left()) {
       <button
         type="button"
         class="btn btn-ghost btn-icon btn-sm"
@@ -49,6 +49,12 @@
       </li>
     }
   </ul>
+  @if (dm.canLeave()) {
+    <button type="button" class="btn btn-danger btn-sm" (click)="dm.leave()">
+      <svg [lucideIcon]="leaveIcon" size="16"></svg>
+      <ng-container i18n="@@group.leave">Leave the group</ng-container>
+    </button>
+  }
 }
 
 @for (section of sections(); track section.id) {

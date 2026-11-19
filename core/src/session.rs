@@ -74,6 +74,8 @@ pub struct Conversation {
     pub id: Option<String>,
     /// Who may change its members: the MLS room's creator.
     pub owner: Option<PublicKey>,
+    /// I left this group, or was taken out: read-only (spec § 15).
+    pub left: bool,
     pub subject: Option<String>,
     pub last: Message,
     /// A message request: I never wrote in this room (spec protocol § 5).
@@ -682,6 +684,10 @@ impl Session {
     // ponytail: one member after the other (≤ 9). Send in parallel if it gets slow.
     pub(crate) async fn deliver(&self, wraps: dm::Wraps) -> Result<Message> {
         // In MLS when everyone can (spec § 15); a room that can't be made: NIP-17.
+        // A room I'm out of stays read-only, or this would make it anew.
+        if self.gone_rooms().await?.contains(&wraps.room) {
+            return Err(Error::NotInGroup);
+        }
         if let Ok(Some(room)) = self.room_for(&wraps.room).await {
             return self.send_in_room(&room, wraps.rumor).await;
         }
@@ -796,7 +802,9 @@ impl Session {
     /// Conversations, most recent first. Requests (rooms where I never wrote) included.
     pub async fn conversations(&self) -> Result<Vec<Conversation>> {
         let mut all = group(self.messages_all().await?, self.account.pubkey);
+        let gone = self.gone_rooms().await?;
         for c in &mut all {
+            c.left = gone.contains(&c.room);
             if let Some(room) = self.known_room(&c.room) {
                 (c.id, c.owner) = (Some(room.id), Some(room.owner));
             }
@@ -879,7 +887,7 @@ impl Session {
                 for message in self.room_event(&event).await.unwrap_or_default() {
                     self.on_dm(message, &on_update).await;
                 }
-                if event.kind == crate::room::ROOM {
+                if [crate::room::ROOM, Kind::GroupLeaveRequest].contains(&event.kind) {
                     on_update(Update::Rooms);
                 }
                 continue;
@@ -1079,6 +1087,7 @@ fn group(messages: Vec<Message>, me: PublicKey) -> Vec<Conversation> {
             room: m.room.clone(),
             id: None,
             owner: None,
+            left: false,
             subject: None,
             last: m.clone(),
             request: true,

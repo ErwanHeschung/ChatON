@@ -31,6 +31,7 @@ export interface CmdError {
     | 'key_mismatch'
     | 'wrong_code'
     | 'wrong_password'
+    | 'not_in_group'
     | 'code_expired'
     | 'link_refused'
     | 'invalid_invite'
