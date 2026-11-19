@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -55,7 +56,10 @@ func TestPresence(t *testing.T) {
 	mustPublish(t, b, event(bob, nostr.KindSimpleGroupJoinRequest, nostr.Tags{h(communityID), {"code", "AB12CD34"}}, at(0)))
 	mustReject(t, b, status(alice, "dnd", at(0), h(communityID)), "alice's presence sent by bob")
 	mustReject(t, connect(t, url, &carol), status(carol, "online", at(0), h(communityID)), "a non-member's presence")
-	mustPublish(t, a, status(alice, "dnd", at(0), h(communityID)))
+	mustReject(t, a, status(alice, "", at(0), h(communityID)), "an empty community status")
+	mustReject(t, a, status(alice, strings.Repeat("x", 201), at(0), h(communityID)), "a long community status")
+	// Sealed with the metadata key (spec § 13): the relay can't read it.
+	mustPublish(t, a, status(alice, "AhR8sealed", at(0), h(communityID)))
 	in := nostr.Filter{Tags: nostr.TagMap{"h": {communityID}}}
 	if n := seen(b, in); n != 1 {
 		t.Fatalf("a member sees %d, want 1", n)

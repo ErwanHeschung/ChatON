@@ -103,9 +103,9 @@ impl State {
         }
     }
 
-    fn record(&mut self, who: PublicKey, ev: &Event) {
-        let tag = |name| tag_values(ev, name).next();
-        let (Some(status), Some(device)) = (tag("status"), tag("device")) else {
+    /// `status`: as read from `ev`, opened if it was sealed (spec § 13).
+    fn record(&mut self, who: PublicKey, ev: &Event, status: &str) {
+        let Some(device) = tag_values(ev, "device").next() else {
             return;
         };
         let devices = self.seen.entry(who).or_default();
@@ -255,7 +255,7 @@ impl Session {
     /// each of my communities.
     async fn signal(&self, status: &str, epoch: u64) -> Result<()> {
         let device = self.presence_state().device.clone();
-        let tags = |h: Option<&str>| -> Result<Vec<Tag>> {
+        let tags = |status: &str, h: Option<&str>| -> Result<Vec<Tag>> {
             let mut tags = vec![
                 Tag::parse(["status", status])?,
                 Tag::parse(["device", device.as_str()])?,
@@ -265,14 +265,18 @@ impl Session {
             }
             Ok(tags)
         };
-        let dm = event::builder(PRESENCE, tags(None)?, "")?
+        let dm = event::builder(PRESENCE, tags(status, None)?, "")?
             .finalize(&presence_keys(&self.keys, epoch)?)?;
         self.client
             .send_event(&dm)
             .to([self.account().relay.as_str()])
             .await?;
-        for (id, relay) in self.group_list().await? {
-            let ev = event::builder(PRESENCE, tags(Some(&id))?, "")?.finalize(&self.keys)?;
+        for l in self.listed().await? {
+            // In a community, sealed with its metadata key (spec § 13).
+            let sealed = crate::meta::seal_fresh(l.key.as_ref(), status)?;
+            let ev =
+                event::builder(PRESENCE, tags(&sealed, Some(&l.id))?, "")?.finalize(&self.keys)?;
+            let relay = l.relay;
             // ponytail: an unreachable community just shows me offline there.
             drop(self.client.send_event(&ev).to([relay.as_str()]).await);
         }
@@ -380,8 +384,13 @@ impl Session {
         if who == me {
             return None;
         }
+        let status = tag_values(ev, "status").next()?;
+        let status = match tag_values(ev, "h").next() {
+            Some(_) => crate::meta::reveal(&self.meta_keys(), status),
+            None => status.to_string(),
+        };
         let before = state.online(now);
-        state.record(who, ev);
+        state.record(who, ev, &status);
         let after = state.online(now);
         (before != after).then_some(after)
     }
@@ -429,15 +438,15 @@ mod tests {
             .finalize(&a)
             .unwrap()
         };
-        state.record(bob, &signal("idle", "phone", now));
-        state.record(bob, &signal("dnd", "laptop", now));
+        state.record(bob, &signal("idle", "phone", now), "idle");
+        state.record(bob, &signal("dnd", "laptop", now), "dnd");
         assert_eq!(state.online(now).get(&bob), Some(&Status::Dnd));
         // An older signal doesn't replace a newer one; a stale device drops out.
-        state.record(bob, &signal("online", "laptop", now - 200));
+        state.record(bob, &signal("online", "laptop", now - 200), "online");
         assert_eq!(state.online(now).get(&bob), Some(&Status::Dnd));
         // Unknown statuses are ignored; `offline` drops the device.
-        state.record(bob, &signal("invisible", "phone", now));
-        state.record(bob, &signal("offline", "laptop", now));
+        state.record(bob, &signal("invisible", "phone", now), "invisible");
+        state.record(bob, &signal("offline", "laptop", now), "offline");
         assert_eq!(state.online(now).get(&bob), Some(&Status::Idle));
         assert!(state.online(now + 151).is_empty());
 

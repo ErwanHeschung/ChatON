@@ -300,6 +300,16 @@ async fn a_community_with_channels_invites_and_moderation() {
     assert!(matches!(res, Err(Error::InvalidInvite)), "{:?}", res.err());
     let joined = bob.join(&invite).await.unwrap();
     assert_eq!(names(&joined), ["general", "random"]);
+    assert_eq!(joined.name, "Les chats");
+    // The key came after `#`: the relay only ever sees names sealed (spec § 13),
+    // and my 10009 lists my communities in its private part.
+    assert!(invite.contains('#'), "{invite}");
+    let relay_sees = relay_view(&host, &community.id, &random.id, alice.account().pubkey).await;
+    assert!(
+        !relay_sees.contains("Les chats") && !relay_sees.contains("random"),
+        "{relay_sees}"
+    );
+    assert!(relay_sees.contains("\"name\""), "{relay_sees}");
     assert!(joined.roles.is_empty());
     // A plain member: @everyone's permissions, nothing to moderate with.
     let can = |c: &chaton_core::community::Community, p: &str| c.perms.iter().any(|x| x == p);
@@ -466,6 +476,37 @@ async fn a_community_with_channels_invites_and_moderation() {
 }
 
 /// Listens like the app, the updates dropped: what comes in is opened and stored.
+/// What anyone can read of a community's and a channel's state and of a 10009, as JSON.
+async fn relay_view(
+    host: &str,
+    community: &str,
+    channel: &str,
+    who: chaton_core::nostr::prelude::PublicKey,
+) -> String {
+    use nostr_sdk::prelude::*;
+    let client = Client::default();
+    let relay = format!("ws://{host}");
+    client.add_relay(&relay).await.unwrap();
+    client.connect().await;
+    let state = Filter::new()
+        .kind(Kind::GroupMetadata)
+        .identifiers([community, channel]);
+    let list = Filter::new().kind(Kind::SimpleGroups).author(who);
+    let mut seen = String::new();
+    for f in [state, list] {
+        let evs = client
+            .fetch_events(f)
+            .timeout(Duration::from_secs(5))
+            .await
+            .unwrap();
+        assert!(!evs.is_empty(), "nothing to read");
+        for ev in evs {
+            seen.push_str(&ev.as_json());
+        }
+    }
+    seen
+}
+
 fn listen(s: &Arc<Session>) {
     let listener = s.clone();
     tokio::spawn(async move { listener.listen(|_| {}).await });

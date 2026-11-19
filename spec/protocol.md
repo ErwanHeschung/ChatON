@@ -335,12 +335,12 @@ Un `9002` remplace **toutes** les métadonnées du groupe (NIP-29) : le client r
 ["child", <salon>, <id de catégorie>?]   ← dans l'ordre, sans catégorie : au-dessus des catégories
 ```
 
-- `<id>` de catégorie : `[a-z0-9_-]{1,32}`, unique, stable ; nom de 1 à 100 octets ; 50 catégories au plus. Un `child` ne peut nommer qu'une catégorie déclarée dans le même événement.
+- `<id>` de catégorie : `[a-z0-9_-]{1,32}`, unique, stable ; nom de 1 à 100 octets (260 une fois chiffré, § 13) ; 50 catégories au plus. Un `child` ne peut nommer qu'une catégorie déclarée dans le même événement.
 - Les salons d'une communauté ne s'ajoutent et ne se retirent que par `9007` et `9008`. Dans un `9002`, le relais **ignore** un `child` qu'il ne connaît pas et **ajoute à la fin** les salons qui manquent, sans catégorie : un client qui n'a pas encore vu un salon tout juste créé ne l'efface pas.
 - Changer l'ordre, les catégories ou le rangement exige `manage_channels` (« Qui fait quoi »).
 - Un client NIP-29 tiers lit `child` comme avant et ignore `category`.
 
-**Réglages d'un salon** : son `9002` porte `name` (1 à 100 octets), `about` (le sujet, 1024 octets au plus), `parent` et `livekit` inchangés depuis la création, et :
+**Réglages d'un salon** : son `9002` porte `name` (1 à 100 octets), `about` (le sujet, 1024 octets au plus ; une fois chiffrés, § 13 : 260 et 1456), `parent` et `livekit` inchangés depuis la création, et :
 
 - `["slowmode", <s>]` : un membre attend `s` secondes (0 à 21600) entre deux messages dans ce salon, sauf s'il a `manage_messages` ou `manage_channels`. Le relais compte depuis le moment où il a **accepté** le message précédent, en mémoire (perdu à son redémarrage). Un message trop tôt est refusé avec `slow-mode: wait <n>s`.
 - `["user_limit", <n>]` : un salon vocal accueille au plus `n` personnes (1 à 99 ; absent : pas de limite).
@@ -368,7 +368,7 @@ Un `9002` de communauté porte **tous** ses réglages : `name`, `picture`, `abou
 
 Le relais compare chaque réglage à l'état et exige la permission de ce qui change (« Qui fait quoi »). Pour les rôles :
 
-- identifiant `[a-z0-9_-]{1,32}`, unique ; nom de 1 à 100 octets ; couleur vide ou `#rrggbb` ; 100 rôles au plus ;
+- identifiant `[a-z0-9_-]{1,32}`, unique ; nom de 1 à 100 octets (260 une fois chiffré, § 13) ; couleur vide ou `#rrggbb` ; 100 rôles au plus ;
 - les rôles **au-dessus de l'acteur et le sien** restent identiques et à leur place ; ceux en dessous peuvent être ajoutés, modifiés, déplacés ou supprimés ;
 - un rôle ne gagne que des permissions que l'acteur a lui-même (`administrator` et le propriétaire les ont toutes).
 
@@ -376,7 +376,7 @@ Un rôle supprimé est retiré de ses membres (`39001`). Changer `owner` est ré
 
 ### Modération
 
-- **Retirer** : `9001` `["h", C], ["p", clé]`, la raison (facultative, 512 octets au plus) dans `content`. La personne peut revenir avec une invitation.
+- **Retirer** : `9001` `["h", C], ["p", clé]`, la raison (facultative, 512 octets au plus, 772 une fois chiffrée, § 13) dans `content`. La personne peut revenir avec une invitation.
 - **Bannir** : le même `9001` avec `["ban"]`. La clé n'a pas besoin d'être membre (on bannit avant qu'elle n'arrive). Tant que le ban court, son `9021` est refusé (`blocked:`) (vecteur `group_ban`).
 - **Débannir** : `9005` `["h", C], ["e", <id du ban>], ["k", "9001"], ["p", clé]`. Le relais lève le ban sans effacer le `9001` : l'un et l'autre restent au journal. Un ban court tant qu'aucun `9005` `["k", "9001"]` ne le vise ; le relais le recalcule au démarrage.
 - **Exclure temporairement** : `9000` `["h", C], ["p", clé], ["timeout", <unix>]`, la raison dans `content`. Ce `9000` ne touche pas aux rôles (le `p` n'en porte pas). Au plus 28 jours plus tard ; `0` lève l'exclusion. Le relais la publie dans `39002`, `["timeout", clé, unix]`, tant qu'elle court (vecteur `group_timeout`). Pendant ce temps, la personne n'a que `view_channel` (« Permissions effectives », étape 5) : elle lit, mais n'écrit, ne réagit ni ne parle plus.
@@ -401,9 +401,9 @@ Un rôle supprimé est retiré de ses membres (`39001`). Changer `owner` est ré
 - Les utilisations se comptent sur les `9021` acceptés ; le relais les recompte au démarrage.
 - **Révoquer** : `9005` `["h", C], ["e", <id du 9009>], ["k", "9009"]`, par son auteur ou avec `manage_invites`. Le relais efface le `9009` ; le code ne sert plus (vecteur `group_revoke_invite`).
 - **Lister** : un client lit les `9009` et `9021` de la communauté. Avec `manage_invites` ou `view_audit_log`, il les voit tous ; sinon, seulement les siens (on lit toujours ses propres événements), sans leurs utilisations.
-- Texte partagé : `<hôte>'<C>/<X>`, par exemple `chaton.example'k3j9x2m8q0aa/AB12CD34`. Le relais est `wss://<hôte>` (`ws://` pour `localhost`).
+- Texte partagé : `<hôte>'<C>/<X>#<clé>`, par exemple `chaton.example'k3j9x2m8q0aa/AB12CD34#…` ; la clé de métadonnées (§ 13) manque pour une communauté d'avant l'étape 13e. Le relais est `wss://<hôte>` (`ws://` pour `localhost`).
 - Pour entrer : `9021` `["h", C], ["code", X]`, plus `["nip05", "pseudo@instance"]` (ChatON l'ajoute toujours, vecteur `group_join_request_nip05`). Pour une clé d'une autre instance, l'hôte le vérifie (NIP-05) et retient l'instance du membre, pour appliquer ses règles (`federation.md` § 6). Si le code est bon, le relais ajoute la clé en publiant un `9000` `["h", C], ["p", clé]`. Un membre retiré (`9001`) a besoin d'une nouvelle invitation ; un banni ne peut pas rentrer (« Modération »).
-- Après être entré, le client ajoute `["group", C, "<url du relais>"]` à sa liste `10009`, que tous ses appareils lisent.
+- Après être entré, le client ajoute `["group", C, "<url du relais>", <clé>]` à la partie privée de sa liste `10009` (§ 13), que tous ses appareils lisent.
 
 ### Messages
 
@@ -642,6 +642,9 @@ La clé d'un salon vocal V est `MLS-Exporter("chaton-voice", V, 32)` dans le gro
 
 - 32 octets tirés par le créateur de la communauté. Elle ne change pas avec les epochs.
 - Elle chiffre, en NIP-44 v2 avec elle comme clé de conversation : les valeurs de `name`, `about`, `picture` et `banner` des `9002` de la communauté et de ses salons, les noms des catégories et des rôles, le statut des `24136` de la communauté, et le contenu (la raison) des `9001` et des `9000` d'exclusion.
-- Elle voyage dans le **lien d'invitation**, après un `#` : `<hôte>'<C>/<X>#<clé en base64url>`. Ce texte ne passe jamais par le relais. Elle sert aussi à l'aperçu de l'invitation.
-- Mes appareils la gardent dans ma `10009`, dans sa partie privée (NIP-51, chiffrée pour moi) : `["group", C, <url du relais>, <clé en base64url>]`. Mes communautés n'y sont donc plus visibles de tous.
+- Elle voyage dans le **lien d'invitation**, après un `#` : `<hôte>'<C>/<X>#<clé en base64url>` (sans remplissage). Ce texte ne passe jamais par le relais. Elle servira aussi à l'aperçu d'une invitation, quand il existera.
+- Mes appareils la gardent dans ma `10009`, dans sa partie privée (NIP-51, `content` chiffré pour moi en NIP-44) : `["group", C, <url du relais>, <clé en base64url>]`. La partie publique est vide : mes communautés n'y sont plus visibles de tous. Un client lit encore les `group` publics d'une liste d'avant, et les y retire à sa prochaine publication.
+- Valeur chiffrée : le texte NIP-44 v2 (base64) avec la clé comme clé de conversation ; une valeur vide reste vide. Les réglages (`9002`) sont chiffrés **toujours de la même façon** : nonce = `SHA-256("chaton-meta-nonce" ‖ clé ‖ valeur)`. Le relais compare un `9002` au précédent pour savoir ce qui change (§ 9) ; il voit donc quels réglages changent, et quelles valeurs sont égales. Les statuts et les raisons ont un nonce aléatoire : quatre statuts chiffrés à l'identique se reconnaîtraient.
+- Le relais accepte ces valeurs à leur taille chiffrée : noms 260 octets, sujet 1456, raison 772 ; statut d'un `24136` avec `h` de 1 à 200 octets, quelconque (celui sans `h`, sur mon relais, reste en clair).
+- Le client ouvre chaque valeur avec la clé de la communauté ; une valeur qui ne s'ouvre pas (communauté d'avant, ou sans clé) s'affiche telle quelle.
 - Un membre retiré garde la clé, mais le relais ne lui sert plus rien de la communauté (§ 9, « Lecture »). Changer de clé : plus tard.
