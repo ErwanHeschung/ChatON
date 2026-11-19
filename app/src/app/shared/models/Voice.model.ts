@@ -16,7 +16,7 @@ export interface VoiceState {
   deafened: boolean;
   /** False: listening only (no microphone, or not allowed). */
   microphone: boolean;
-  /** End-to-end encrypted (DM calls). */
+  /** End-to-end encrypted (DM calls and voice channels). */
   encrypted: boolean;
   /** Me included. */
   participants: string[];

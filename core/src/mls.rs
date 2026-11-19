@@ -38,6 +38,12 @@ const PADDING: usize = 256;
 const PAST_EPOCHS: usize = 5;
 /// Rounds of a group's sync: each lost race costs one.
 const ROUNDS: usize = 8;
+/// Label of a voice channel's key (spec § 13, Vocal).
+#[cfg(feature = "voice")]
+const VOICE_LABEL: &str = "chaton-voice";
+/// Slots of LiveKit's key ring the epochs take turns in.
+#[cfg(feature = "voice")]
+pub(crate) const VOICE_SLOTS: u64 = 16;
 
 /// Who should be in one MLS group (spec § 13, Groupes), from the relay's state.
 pub(crate) struct Audience {
@@ -419,6 +425,20 @@ impl Mls {
         self.save()
     }
 
+    /// My epoch of `group`, and `channel`'s voice key at it (spec § 13, Vocal).
+    #[cfg(feature = "voice")]
+    fn voice_key(&self, group: &str, channel: &str) -> Result<(u64, [u8; 32])> {
+        let g = self
+            .load(group)?
+            .filter(MlsGroup::is_active)
+            .ok_or(Error::NotFound)?;
+        let key = g
+            .export_secret(self.provider.crypto(), VOICE_LABEL, channel.as_bytes(), 32)
+            .map_err(mls_err)?;
+        let key = key.try_into().map_err(|_| Error::Mls("short key".into()))?;
+        Ok((g.epoch().as_u64(), key))
+    }
+
     /// The Nostr keys in `g`.
     fn members(g: &MlsGroup) -> HashSet<PublicKey> {
         g.members()
@@ -498,7 +518,38 @@ impl Session {
                 }
             }
         }
+        // A new epoch: a new voice key, for the channel I'm in.
+        #[cfg(feature = "voice")]
+        self.rekey_voice(community, relay).await;
         Ok(opened)
+    }
+
+    /// My epoch of `channel`'s group and its voice key now, or `NotFound`.
+    #[cfg(feature = "voice")]
+    pub(crate) async fn voice_key_now(
+        &self,
+        community: &str,
+        relay: &str,
+        channel: &str,
+    ) -> Result<(u64, [u8; 32])> {
+        let group = self.group_of(community, relay, channel).await?;
+        self.mls()?.voice_key(&group, channel)
+    }
+
+    /// `channel`'s voice key, entering its group first if I'm not in it yet.
+    #[cfg(feature = "voice")]
+    pub(crate) async fn voice_key(
+        &self,
+        community: &str,
+        channel: &str,
+    ) -> Result<(u64, [u8; 32])> {
+        let relay = self.relay_of(community).await?;
+        match self.voice_key_now(community, &relay, channel).await {
+            Err(Error::NotFound) => {}
+            done => return done,
+        }
+        self.sync_mls(community, &relay).await?;
+        self.voice_key_now(community, &relay, channel).await
     }
 
     /// Opens a 9011 of my live subscription: with my group as it is, or once
