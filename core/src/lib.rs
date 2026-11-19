@@ -13,6 +13,7 @@ pub mod event;
 pub mod identity;
 pub mod link;
 pub mod media;
+pub mod mls;
 pub mod network;
 pub mod perms;
 pub mod presence;
@@ -71,6 +72,8 @@ pub enum Error {
     Full,
     #[error("voice: {0}")]
     Voice(String),
+    #[error("encryption: {0}")]
+    Mls(String),
     #[error("can't capture the screen here")]
     ScreenCapture,
 }

@@ -91,6 +91,9 @@ pub struct Session {
     pub(crate) reads: Mutex<crate::reads::Reads>,
     /// My status and who I see online (spec § 12).
     pub(crate) presence: Mutex<crate::presence::State>,
+    /// My MLS groups (spec § 13), and one sync of them at a time.
+    pub(crate) mls: Mutex<crate::mls::Mls>,
+    pub(crate) mls_sync: tokio::sync::Mutex<()>,
     /// The voice channel or call I'm in (one at a time).
     #[cfg(feature = "voice")]
     pub(crate) voice: crate::voice::Slot,
@@ -268,6 +271,7 @@ impl Session {
         client.subscribe(filter).await?;
 
         let rules = crate::block::Rules::fetch(&account.relay).await;
+        let mls = crate::mls::Mls::open(dir, &keys)?;
         let session = Self {
             dir: dir.to_path_buf(),
             keys,
@@ -282,6 +286,8 @@ impl Session {
             updates: tokio::sync::broadcast::channel(64).0,
             reads: Mutex::new(crate::reads::Reads::load(dir)),
             presence: Mutex::new(crate::presence::State::new()?),
+            mls: Mutex::new(mls),
+            mls_sync: tokio::sync::Mutex::new(()),
             #[cfg(feature = "voice")]
             voice: Default::default(),
         };
@@ -425,6 +431,7 @@ impl Session {
             "events.db-wal",
             "events.db-shm",
             crate::push::PUSH_FILE,
+            crate::mls::FILE,
         ] {
             match std::fs::remove_file(self.dir.join(file)) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),

@@ -96,7 +96,7 @@ Le serveur ne fait **jamais** ceci : posséder un compte, lire un message privé
 │   ├── security.md          # modèle de menace : ce qui est protégé, contre qui
 │   └── test-vectors/        # JSON partagé Rust/Go
 ├── core/                    # crate Rust `chaton-core` (lib)
-│   ├── src/{identity,event,dm,session,link,community,media,push}.rs
+│   ├── src/{identity,event,dm,session,link,community,mls,media,push}.rs
 │   └── tests/{vectors,e2e}.rs  # vecteurs à l'octet près, bout en bout contre un serveur
 ├── app/                     # Tauri 2
 │   ├── src/                 # UI web (TS)

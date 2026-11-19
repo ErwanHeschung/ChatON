@@ -15,6 +15,7 @@ use nostr_sdk::prelude::{
 use serde::{Deserialize, Serialize};
 
 use crate::media::{self, Attachment};
+use crate::mls::{self, Audience};
 use crate::perms::{self, Override, Policy, Role};
 use crate::reads::NotifyLevel;
 use crate::session::{Session, TIMEOUT, backfill, http, is_local_host};
@@ -1261,15 +1262,82 @@ impl Session {
         let state = Filter::new()
             .author(key)
             .kinds(STATE_KINDS)
-            .identifiers(groups);
-        let mut filters = vec![state];
+            .identifiers(groups.clone());
+        // Changes of the MLS groups (spec § 13).
+        let mls = Filter::new()
+            .kinds([mls::COMMIT, mls::GROUP_INFO])
+            .custom_tags(SingleLetterTag::LOWERCASE_H, groups.clone())
+            .since(Timestamp::now());
+        let mut filters = vec![state, mls];
         if !channels.is_empty() {
             let live = Filter::new()
                 .kinds(CHAT_KINDS)
                 .custom_tags(SingleLetterTag::LOWERCASE_H, channels);
             filters.push(live.since(Timestamp::now()));
         }
-        self.resubscribe(subscription(id), relay, filters).await
+        self.resubscribe(subscription(id), relay, filters).await?;
+        self.sync_mls(id, relay).await
+    }
+
+    /// Who should be in each MLS group of `community` (spec § 13, Groupes):
+    /// its members, and for each private channel I see, those who may see it.
+    pub(crate) async fn audiences(&self, community: &str, relay: &str) -> Result<Vec<Audience>> {
+        let key = self.relay_key(relay).await?;
+        let (Some(meta), Some(members)) = (
+            self.metadata(key, community).await?,
+            self.state(key, Kind::GroupMembers, community).await?,
+        ) else {
+            return Ok(Vec::new());
+        };
+        let roles = self
+            .state(key, Kind::GroupAdmins, community)
+            .await?
+            .map(|ev| admins(&ev))
+            .unwrap_or_default();
+        let policy = self.policy(key, community).await?;
+        let now = Timestamp::now().as_secs();
+        let members: Vec<PublicKey> = tag_values(&members, "p")
+            .filter_map(|p| PublicKey::from_hex(p).ok())
+            .collect();
+        let perms_of = |pk: &PublicKey, overrides: Option<&[Override]>| {
+            let hex = pk.to_hex();
+            let m = perms::Member {
+                pubkey: &hex,
+                roles: roles.get(pk).map(Vec::as_slice).unwrap_or_default(),
+                timeout: 0,
+            };
+            policy.effective(&m, overrides, now)
+        };
+        let me = self.account().pubkey;
+        let mut all = vec![Audience {
+            group: community.into(),
+            members: members.iter().copied().collect(),
+            manage: perms_of(&me, None).has("manage_community"),
+        }];
+        let nobody = perms::Member::default();
+        for child in meta.children {
+            // Not served: a private channel I can't see.
+            let Some(m) = self.metadata(key, &child).await? else {
+                continue;
+            };
+            if policy
+                .effective(&nobody, Some(&m.overrides), now)
+                .has("view_channel")
+            {
+                continue; // public: the community's group
+            }
+            let mine = perms_of(&me, Some(&m.overrides));
+            all.push(Audience {
+                group: child,
+                members: members
+                    .iter()
+                    .filter(|pk| perms_of(pk, Some(&m.overrides)).has("view_channel"))
+                    .copied()
+                    .collect(),
+                manage: mine.has("manage_channels") || mine.has("manage_roles"),
+            });
+        }
+        Ok(all)
     }
 
     /// Fetches community `id`'s state and the history of each channel I may
@@ -1388,21 +1456,47 @@ impl Session {
             let _ = self.follow_presence(false).await;
             return Some(Update::Communities);
         }
+        if ev.kind == mls::COMMIT || ev.kind == mls::GROUP_INFO {
+            // A group changed: follow it (spec § 13).
+            let group = tag_values(ev, "h").next()?;
+            for (community, relay) in self.group_list().await.ok()? {
+                let Some(key) = self.cached_relay_key(&relay) else {
+                    continue;
+                };
+                let listed = self
+                    .metadata(key, &community)
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some_and(|m| m.children.iter().any(|c| c == group));
+                if community == group || listed {
+                    drop(self.sync_mls(&community, &relay).await);
+                    break;
+                }
+            }
+            return None;
+        }
         if !STATE_KINDS.contains(&ev.kind) || !self.is_relay_key(ev.pubkey) {
             return None;
         }
         if matches!(
             ev.kind,
-            Kind::GroupMetadata | Kind::GroupAdmins | Kind::GroupRoles
+            Kind::GroupMetadata | Kind::GroupAdmins | Kind::GroupRoles | Kind::GroupMembers
         ) {
             // Channels, roles or a channel's permissions changed: what I may see too.
             // Fetch the history of channels just opened to me; follow new channels.
+            // Then who should be in each MLS group (spec § 13).
             let id = ev.tags.identifier()?;
             if let Some((community, relay)) = self.community_of(ev.pubkey, &id).await {
-                let _ = if ev.kind == Kind::GroupMetadata && community == id {
-                    self.sync_community(&community, &relay).await
-                } else {
-                    self.catch_up(&community, &relay).await.map(drop)
+                let _ = match ev.kind {
+                    Kind::GroupMetadata if community == id => {
+                        self.sync_community(&community, &relay).await
+                    }
+                    Kind::GroupMembers => self.sync_mls(&community, &relay).await,
+                    _ => match self.catch_up(&community, &relay).await {
+                        Ok(_) => self.sync_mls(&community, &relay).await,
+                        Err(e) => Err(e),
+                    },
                 };
             }
         }
@@ -1608,7 +1702,7 @@ impl Session {
     }
 
     /// Builds, signs and publishes a group event to `relay`, and keeps it locally.
-    async fn group_event<I>(
+    pub(crate) async fn group_event<I>(
         &self,
         relay: &str,
         kind: Kind,

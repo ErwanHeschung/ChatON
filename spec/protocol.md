@@ -542,7 +542,7 @@ Le contenu d'une communauté est chiffré de bout en bout avec **MLS** (RFC 9420
 ### Groupes
 
 - Suite MLS : `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519` (0x0001).
-- **Un groupe MLS par audience** : un pour la communauté C (tous ses salons publics, texte et vocaux), un par salon privé S. Ci-dessous, G désigne l'identifiant NIP-29 de cette audience (C ou S). L'identifiant MLS du groupe est tiré au hasard par son créateur.
+- **Un groupe MLS par audience** : un pour la communauté C (tous ses salons publics, texte et vocaux), un par salon privé S. Ci-dessous, G désigne l'identifiant NIP-29 de cette audience (C ou S). L'identifiant MLS du groupe est G (ses octets ASCII) : un client refuse un GroupInfo d'un autre identifiant.
 - **Qui doit être dans G** : les membres de C (`39002`) ; pour un salon privé, ceux qui y ont `view_channel` (§ 9). La liste NIP-29, tenue par le relais, fait autorité ; le groupe MLS la suit.
 - **Un membre MLS = un appareil.** Sa credential est `basic`, d'identité la clé publique Nostr de l'utilisateur (32 octets). Sa clé de signature MLS est propre à l'appareil et ne le quitte pas. Le lien entre les deux, c'est l'enveloppe : chaque changement voyage dans un événement signé par l'identité, et les clients vérifient que l'identité MLS concernée est bien son auteur.
 - **On entre seul**, par *external commit* (RFC 9420 § 12.4.3.2), à partir de l'état publié du groupe (`9013`). Personne n'a besoin d'être en ligne. Pas de KeyPackage pour les communautés (les MP en MLS, plus tard, utiliseront ceux de Marmot, kind `30443`).
@@ -564,7 +564,7 @@ Le contenu de chacun est le message MLS (encodage TLS de RFC 9420) en base64. Co
 `9013` `["h", G], ["epoch", n]`, contenu = GroupInfo.
 
 - **`epoch` = 0 : nouveau groupe**, à la création ou pour repartir de zéro. Il faut `manage_community` pour une communauté, `manage_channels` ou `manage_roles` dans le salon pour un salon privé. Le relais efface alors tous les `9012` et `9013` précédents de G.
-- **`epoch` > 0** : publié par un membre de G après un changement. n doit être l'epoch courant du relais pour G. Le relais efface les `9013` de G plus anciens.
+- **`epoch` > 0** : publié par un membre de G après un changement. n doit être l'epoch courant du relais pour G. Le relais efface les `9013` de G plus anciens, sauf celui d'epoch 0 : son id marque la **génération** du groupe, et un client qui en voit un autre que le sien sait que le groupe a été recréé.
 - 1 Mio au plus (l'arbre pèse environ 300 octets par appareil, soit 90 ko pour 300 appareils).
 
 ### Changements (`9012`)
@@ -581,7 +581,7 @@ Le contenu de chacun est le message MLS (encodage TLS de RFC 9420) en base64. Co
 **Vérifié par chaque client avant d'appliquer un commit** :
 
 - l'expéditeur MLS est l'auteur : l'identité de sa feuille pour un commit de membre, celle de la nouvelle feuille pour un external commit ;
-- les identités ajoutées sont exactement les `add`, les identités retirées exactement les `remove` ;
+- les identités ajoutées sont exactement les `add`, les identités retirées, hors l'auteur, exactement les `remove` (un external commit retire de lui-même une ancienne feuille de l'auteur qui avait la même clé de signature) ;
 - `epoch` est l'epoch MLS du commit ;
 - il ne contient que des propositions Add (par external commit), Remove, Update et ExternalInit.
 
@@ -593,9 +593,9 @@ Un commit qui échoue à ces vérifications, ou que MLS refuse, **bloque** le gr
 
 1. **Crée le groupe** s'il n'existe pas (aucun `9013`) et qu'il en a la permission.
 2. **Rattrape** : il applique les `9012` qui lui manquent, dans l'ordre des epochs.
-3. **Entre** s'il n'est pas dans le groupe courant (nouveau membre, nouvel appareil, groupe recréé, accès à un salon privé) : external commit sur le dernier `9013`, avec `["add", moi]`. S'il reste une feuille avec sa clé de signature, MLS la retire dans le même commit, avec `["remove", moi]`.
-4. **Retire** les feuilles dont l'identité ne doit plus être dans G, après un délai au hasard de 0 à 10 s : le premier commit accepté suffit, les autres clients le voient et n'ont plus rien à faire. Le client du modérateur qui retire ou bannit le fait sans délai.
-5. **Publie l'état** : l'auteur d'un commit publie le `9013` du nouvel epoch. Si le dernier `9013` est en retard sur les commits, un membre le publie, après le même délai.
+3. **Entre** s'il n'est pas dans le groupe courant (nouveau membre, nouvel appareil, groupe recréé, accès à un salon privé) : external commit sur le `9013` d'epoch le plus haut, avec `["add", moi]`.
+4. **Retire** les feuilles dont l'identité ne doit plus être dans G. Plusieurs clients le tentent en même temps : le premier commit accepté suffit, les autres reçoivent `invalid: epoch taken`, l'appliquent et n'ont plus rien à faire.
+5. **Publie l'état** : si le dernier `9013` est en retard sur son epoch (après son propre commit, par exemple), il publie le sien.
 
 Partir (`9022`) ne demande rien de plus : les autres retirent la feuille (4).
 

@@ -66,6 +66,7 @@ type Directory interface {
 
 func New(cfg Config, db eventstore.Store, dir Directory, groups *community.Groups) *khatru.Relay {
 	rl := khatru.NewRelay()
+	rl.MaxMessageSize = community.MaxMessageSize
 	rl.Info.Name = cfg.Name
 	rl.Info.Description = cfg.Description
 	rl.Info.RelayCountries = cfg.Countries
@@ -93,6 +94,8 @@ func New(cfg Config, db eventstore.Store, dir Directory, groups *community.Group
 		// Last: only events that passed count. Per IP (localhost is exempt).
 		policies.EventIPRateLimiter(limits.EventsPerMinute, time.Minute, limits.EventsBurst),
 		wrapsPerRecipient(limits.WrapsPerRecipientPerMinute),
+		// Very last: it moves an MLS group's epoch (spec § 13).
+		groups.CheckMLS,
 	)
 	rl.OnRequest = policies.SeqRequest(giftWrapsOnlyForRecipient, oneLinkChannel, groups.CheckFilter)
 	groups.Bind(rl)

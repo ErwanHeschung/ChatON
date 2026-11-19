@@ -54,6 +54,8 @@ var ClientKinds = []nostr.Kind{
 	nostr.KindSimpleGroupCreateInvite,
 	nostr.KindSimpleGroupJoinRequest,
 	nostr.KindSimpleGroupLeaveRequest,
+	KindCommit,
+	KindGroupInfo,
 }
 
 var stateKinds = []nostr.Kind{
@@ -108,6 +110,8 @@ type Groups struct {
 	timeouts map[string]map[nostr.PubKey]nostr.Timestamp
 	// Invite codes of each community, with their limits and uses (spec § 9, Invitations).
 	invites map[string]map[string]*invite
+	// The current epoch of each MLS group, by group id (spec § 13).
+	epochs map[string]uint64
 }
 
 // Moderation limits (spec § 9, Modération).
@@ -154,6 +158,7 @@ func New(key nostr.SecretKey, relayURL string, store eventstore.Store, dir Direc
 		bans:     map[string]map[nostr.PubKey]nostr.ID{},
 		timeouts: map[string]map[nostr.PubKey]nostr.Timestamp{},
 		invites:  map[string]map[string]*invite{},
+		epochs:   map[string]uint64{},
 	}
 	owners, roles := map[string]nostr.PubKey{}, map[string][]Role{}
 	// Metadata first: it creates the group the other state events merge into.
@@ -241,6 +246,7 @@ func New(key nostr.SecretKey, relayURL string, store eventstore.Store, dir Direc
 	for ev := range g.query(nostr.Filter{Kinds: []nostr.Kind{nostr.KindSimpleGroupDeleteEvent}, Tags: nostr.TagMap{"k": {"9001"}}}, loadLimit) {
 		g.unban(groupID(ev), ev)
 	}
+	g.loadEpochs()
 	return g, nil
 }
 
@@ -536,6 +542,8 @@ func (g *Groups) Check(ctx context.Context, ev nostr.Event) (bool, string) {
 	can := g.perms(c, author, group)
 
 	switch ev.Kind {
+	case KindCommit, KindGroupInfo:
+		return false, "" // CheckMLS, last
 	case nostr.KindSimpleGroupChatMessage:
 		switch {
 		case group == c || group.LiveKit:
@@ -916,6 +924,10 @@ func (g *Groups) Readable(readers []nostr.PubKey, ev nostr.Event) bool {
 			} else if g.perms(c, pk, g.groups[groupID(ev)]).Has("view_channel") {
 				return true
 			}
+		case KindCommit, KindGroupInfo:
+			if g.inMLS(c, g.groups[groupID(ev)], pk) {
+				return true
+			}
 		case nostr.KindSimpleGroupCreateInvite, nostr.KindSimpleGroupJoinRequest:
 			if can := g.perms(c, pk, nil); can.Has("view_audit_log") || can.Has("manage_invites") {
 				return true
@@ -953,7 +965,7 @@ func (g *Groups) seesChannel(readers []nostr.PubKey, id string) bool {
 
 // saved applies an accepted group event and publishes the new state.
 func (g *Groups) saved(ctx context.Context, ev nostr.Event) {
-	if !slices.Contains(ClientKinds, ev.Kind) || ev.Kind == nostr.KindSimpleGroupChatMessage || ev.Kind == nostr.KindReaction {
+	if !slices.Contains(ClientKinds, ev.Kind) || ev.Kind == nostr.KindSimpleGroupChatMessage || ev.Kind == nostr.KindReaction || ev.Kind == KindCommit || ev.Kind == KindGroupInfo {
 		return
 	}
 	if ev.Kind == KindSetPins {
