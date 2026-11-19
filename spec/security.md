@@ -36,7 +36,8 @@ C'est ce dont elle a besoin pour faire son travail, et rien ne le cache aujourd'
 ## Ce qui n'est pas protégé
 
 - **Un membre lit ce qu'il a le droit de lire**, et peut le copier ou le montrer. Les messages de communauté sont signés : il peut prouver à un tiers qui a écrit quoi.
-- **Historique pour un nouveau venu** : il ne lit que ce qui suit son arrivée. C'est voulu.
+- **Historique pour un nouveau venu** : il ne lit que ce qui suit son arrivée, et un nouvel appareil aussi. C'est voulu.
+- **Ce qui a été envoyé avant le chiffrement** (étape 13c) reste en clair sur le relais.
 - **Messages privés sans confidentialité persistante** (NIP-17) : qui vole ma clé (`nsec`) lit tous mes MP passés stockés sur les relais. Les MP passeront en MLS plus tard (étape 13h).
 - **Première rencontre** : je trouve la clé d'un contact par l'annuaire de son instance (NIP-05). Une instance malveillante pourrait donner une fausse clé. La vérification des empreintes viendra à l'étape 13g ; d'ici là, les clés se comparent hors de l'app.
 - **Déni de service** : une instance peut refuser de servir, effacer, retarder. Un membre peut bloquer un groupe MLS avec un commit invalide ; un modérateur le recrée et bannit l'auteur (§ 13).

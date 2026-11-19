@@ -803,9 +803,20 @@ impl Session {
                     continue;
                 }
             };
-            let ClientNotification::Event { event, .. } = notification else {
+            let ClientNotification::Event {
+                event,
+                subscription_id,
+                ..
+            } = notification
+            else {
                 continue;
             };
+            // A 9011 fetched by a catch-up is opened there, in order with the commits.
+            if event.kind == crate::mls::MESSAGE
+                && !subscription_id.as_str().starts_with("community:")
+            {
+                continue;
+            }
             if event.kind == Kind::GiftWrap {
                 if let Ok(message) = dm::unwrap(&self.keys, &event) {
                     self.hint(&message);

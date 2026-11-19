@@ -266,10 +266,11 @@ async fn a_community_with_channels_invites_and_moderation() {
         register("carol").await,
     );
 
-    // Alice listens from the start, like the app.
+    // Alice listens from the start, like the app; Bob too.
     let (tx, mut alice_rx) = tokio::sync::mpsc::unbounded_channel();
     let listener = alice.clone();
     tokio::spawn(async move { listener.listen(move |u| drop(tx.send(u))).await });
+    listen(&bob);
 
     // Alice creates a community: she's admin, it comes with #general; she adds #random.
     let community = alice.create_community("Les chats").await.unwrap();
@@ -324,15 +325,21 @@ async fn a_community_with_channels_invites_and_moderation() {
     );
     assert_eq!(message.author, bob.account().pubkey);
 
-    // Bob can't delete Alice's message; once moderator he can.
+    // Bob can't delete Alice's message: encrypted, the relay can't tell, so
+    // clients judge it (spec § 13), his own first. Once moderator he can.
     let alices = alice
         .send(&community.id, &general.id, "règle n°1")
         .await
         .unwrap();
+    eventually("bob has alice's message", || async {
+        let msgs = bob.channel_messages(&general.id).await.ok()?;
+        msgs.iter().any(|m| m.id == alices.id).then_some(())
+    })
+    .await;
     let res = bob
         .delete_message(&community.id, &general.id, alices.id)
         .await;
-    assert!(matches!(res, Err(Error::NotDelivered(_))), "{res:?}");
+    assert!(matches!(res, Err(Error::Invalid(_))), "{res:?}");
     alice
         .set_roles(&community.id, bob.account().pubkey, &["moderator"])
         .await
@@ -453,8 +460,25 @@ async fn a_community_with_channels_invites_and_moderation() {
     let on_laptop = laptop.communities().await.unwrap();
     assert_eq!(on_laptop.len(), 1, "{on_laptop:?}");
     assert_eq!(names(&on_laptop[0]), ["general", "random"]);
+    // A new device reads what's sent after it came in, not before (spec § 13).
     let history = laptop.channel_messages(&random.id).await.unwrap();
-    assert_eq!(history.len(), 1, "{history:?}");
+    assert!(history.is_empty(), "{history:?}");
+}
+
+/// Listens like the app, the updates dropped: what comes in is opened and stored.
+fn listen(s: &Arc<Session>) {
+    let listener = s.clone();
+    tokio::spawn(async move { listener.listen(|_| {}).await });
+}
+
+/// Until `s` has `who` in MLS group `group`: what it sends then reaches them
+/// (spec § 13, a newcomer reads what's sent after they came in).
+async fn in_group(s: &Session, group: &str, who: &Session) {
+    let pk = who.account().pubkey;
+    eventually("in the MLS group", || async {
+        s.encrypted_members(group).ok()?.contains(&pk).then_some(())
+    })
+    .await;
 }
 
 /// Polls `f` until it returns `Some`, for at most 5 s.
@@ -477,17 +501,30 @@ where
 async fn files_in_channels_dms_and_pictures() {
     use chaton_core::media::{Attachment, MAX_SIZE};
     let (server, _) = setup();
-    let alice = Session::register(&temp_dir("alice"), &server, &unique("alice"))
+    let alice = Arc::new(
+        Session::register(&temp_dir("alice"), &server, &unique("alice"))
+            .await
+            .unwrap(),
+    );
+    let bob = Arc::new(
+        Session::register(&temp_dir("bob"), &server, &unique("bob"))
+            .await
+            .unwrap(),
+    );
+    // Before Bob, listening, keeps her profile.
+    let png = b"\x89PNG\r\n\x1a\n pretend".to_vec();
+    alice
+        .set_profile_picture(png.clone(), "image/png")
         .await
         .unwrap();
-    let bob = Session::register(&temp_dir("bob"), &server, &unique("bob"))
-        .await
-        .unwrap();
+    listen(&alice);
+    listen(&bob);
     let community = alice.create_community("Photos").await.unwrap();
     let general = community.channels[0].id.clone();
     bob.join(&alice.invite(&community.id).await.unwrap())
         .await
         .unwrap();
+    in_group(&alice, &community.id, &bob).await;
     let file: Vec<u8> = (0..300_000u32).map(|i| (i * 7 % 251) as u8).collect();
 
     // Channel: Alice posts an encrypted file, Bob gets the same bytes.
@@ -565,7 +602,6 @@ async fn files_in_channels_dms_and_pictures() {
     assert_eq!(bob.open_attachment(&got, false).await.unwrap(), pdf);
 
     // Pictures: public, shown when hosted by their own instance.
-    let png = b"\x89PNG\r\n\x1a\n pretend".to_vec();
     alice
         .set_community_picture(&community.id, png.clone(), "image/png", false)
         .await
@@ -575,10 +611,6 @@ async fn files_in_channels_dms_and_pictures() {
     })
     .await;
     assert_eq!(bob.picture(&url).await.unwrap(), png);
-    alice
-        .set_profile_picture(png.clone(), "image/png")
-        .await
-        .unwrap();
     let alice_seen = bob.peer(alice.account().pubkey).await;
     let url = alice_seen.picture.expect("alice's picture");
     assert_eq!(bob.picture(&url).await.unwrap(), png);
@@ -1152,16 +1184,18 @@ async fn channels_categories_and_a_foreign_admin() {
 async fn a_private_channel() {
     use chaton_core::community::{ChannelEdit, ChannelOverride};
     let (server, _) = setup();
-    let alice = Session::register(&temp_dir("alice"), &server, &unique("alice"))
-        .await
-        .unwrap();
+    let alice = Arc::new(
+        Session::register(&temp_dir("alice"), &server, &unique("alice"))
+            .await
+            .unwrap(),
+    );
     let bob = Arc::new(
         Session::register(&temp_dir("bob"), &server, &unique("bob"))
             .await
             .unwrap(),
     );
-    let listener = bob.clone();
-    tokio::spawn(async move { listener.listen(|_| {}).await });
+    listen(&alice);
+    listen(&bob);
 
     let community = alice.create_community("Les chats").await.unwrap();
     let invite = alice.invite(&community.id).await.unwrap();
@@ -1208,9 +1242,14 @@ async fn a_private_channel() {
     .await;
     assert!(bob.channel_messages(&staff.id).await.unwrap().is_empty());
 
-    // Moderator: the channel and its whole history.
+    // Moderator: the channel, and what's said there from now on (spec § 13).
     alice
         .set_roles(&community.id, bob.account().pubkey, &["moderator"])
+        .await
+        .unwrap();
+    in_group(&alice, &staff.id, &bob).await;
+    alice
+        .send(&community.id, &staff.id, "bienvenue")
         .await
         .unwrap();
     let history = eventually("bob reads staff", || async {
@@ -1218,7 +1257,8 @@ async fn a_private_channel() {
         (visible(bob.clone(), staff.id.clone()).await == Some(true) && !m.is_empty()).then_some(m)
     })
     .await;
-    assert_eq!(history[0].text, "entre nous");
+    let texts: Vec<&str> = history.iter().map(|m| m.text.as_str()).collect();
+    assert_eq!(texts, ["bienvenue"]);
 
     // Back to member: gone again.
     alice
@@ -1237,9 +1277,12 @@ async fn a_private_channel() {
 async fn bans_timeouts_and_the_audit_log() {
     use chaton_core::nostr::prelude::Timestamp;
     let (server, _) = setup();
-    let alice = Session::register(&temp_dir("alice"), &server, &unique("alice"))
-        .await
-        .unwrap();
+    let alice = Arc::new(
+        Session::register(&temp_dir("alice"), &server, &unique("alice"))
+            .await
+            .unwrap(),
+    );
+    listen(&alice);
     let bob = Session::register(&temp_dir("bob"), &server, &unique("bob"))
         .await
         .unwrap();
@@ -1295,6 +1338,11 @@ async fn bans_timeouts_and_the_audit_log() {
         .send(&community.id, &general.id, "pardon")
         .await
         .unwrap();
+    eventually("alice has carol's message", || async {
+        let msgs = alice.channel_messages(&general.id).await.ok()?;
+        msgs.iter().any(|m| m.id == message.id).then_some(())
+    })
+    .await;
     alice
         .delete_message(&community.id, &general.id, message.id)
         .await
@@ -1551,6 +1599,7 @@ async fn replies_reactions_and_pins() {
     bob.join(&alice.invite(&community.id).await.unwrap())
         .await
         .unwrap();
+    in_group(&alice, &community.id, &bob).await;
     let hi = alice
         .send(&community.id, &general, "Qui a faim ?")
         .await
