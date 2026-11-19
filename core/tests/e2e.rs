@@ -1794,3 +1794,110 @@ async fn presence_in_dms_and_communities() {
     sees(&mut at_carol, None).await;
     assert_eq!(alice.my_status(), Status::Invisible);
 }
+
+/// Step 13b (spec § 13): each device follows the MLS group of its community
+/// and of the private channels it sees, in and out with the relay's members.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server, see the module docs"]
+async fn mls_groups_follow_members() {
+    use chaton_core::community::{ChannelEdit, ChannelOverride};
+    use chaton_core::nostr::prelude::PublicKey;
+    let (server, _) = setup();
+    let bob_dir = temp_dir("bob");
+    let mut users = Vec::new();
+    for (name, dir) in [
+        ("alice", temp_dir("alice")),
+        ("bob", bob_dir.clone()),
+        ("carol", temp_dir("carol")),
+    ] {
+        let s = Arc::new(
+            Session::register(&dir, &server, &unique(name))
+                .await
+                .unwrap(),
+        );
+        let listener = s.clone();
+        tokio::spawn(async move { listener.listen(|_| {}).await });
+        users.push(s);
+    }
+    let [alice, bob, carol] = [users[0].clone(), users[1].clone(), users[2].clone()];
+    let key = |s: &Session| s.account().pubkey;
+    let sorted = |mut v: Vec<PublicKey>| {
+        v.sort();
+        v
+    };
+    let sees = |who: &[&Arc<Session>], group: String, want: Vec<PublicKey>| {
+        let who: Vec<Arc<Session>> = who.iter().map(|s| (*s).clone()).collect();
+        let want = sorted(want);
+        async move {
+            eventually(&format!("{group}: {want:?}"), || async {
+                for s in &who {
+                    if s.encrypted_members(&group).ok()? != want {
+                        return None;
+                    }
+                }
+                Some(())
+            })
+            .await
+        }
+    };
+
+    let community = alice.create_community("Les chats").await.unwrap();
+    let c = community.id.clone();
+    sees(&[&alice], c.clone(), vec![key(&alice)]).await;
+    let invite = alice.invite(&c).await.unwrap();
+    bob.join(&invite).await.unwrap();
+    carol.join(&invite).await.unwrap();
+    let all = vec![key(&alice), key(&bob), key(&carol)];
+    sees(&[&alice, &bob, &carol], c.clone(), all.clone()).await;
+
+    // A private channel: its own group, for who sees it.
+    let staff = alice
+        .create_channel(&c, "staff", false, None)
+        .await
+        .unwrap();
+    let private = ChannelEdit {
+        overrides: Some(vec![
+            ChannelOverride {
+                target: "everyone".into(),
+                allow: vec![],
+                deny: vec!["view_channel".into()],
+            },
+            ChannelOverride {
+                target: "moderator".into(),
+                allow: vec!["view_channel".into()],
+                deny: vec![],
+            },
+        ]),
+        ..Default::default()
+    };
+    alice.edit_channel(&c, &staff.id, private).await.unwrap();
+    sees(&[&alice], staff.id.clone(), vec![key(&alice)]).await;
+    alice
+        .set_roles(&c, key(&bob), &["moderator"])
+        .await
+        .unwrap();
+    sees(
+        &[&alice, &bob],
+        staff.id.clone(),
+        vec![key(&alice), key(&bob)],
+    )
+    .await;
+    assert!(carol.encrypted_members(&staff.id).unwrap().is_empty());
+
+    // Carol removed: out of the group, on every device, hers included.
+    alice.remove_member(&c, key(&carol), "").await.unwrap();
+    sees(&[&alice, &bob], c.clone(), vec![key(&alice), key(&bob)]).await;
+    sees(&[&carol], c.clone(), vec![]).await;
+    // Bob loses the private channel.
+    alice.set_roles(&c, key(&bob), &[]).await.unwrap();
+    sees(&[&alice], staff.id.clone(), vec![key(&alice)]).await;
+
+    // Bob's state survives a restart: same device, no second leaf.
+    bob.close().await;
+    drop(bob);
+    let bob = Arc::new(Session::open(&bob_dir).await.unwrap().unwrap());
+    assert_eq!(
+        bob.encrypted_members(&c).unwrap(),
+        sorted(vec![key(&alice), key(&bob)])
+    );
+}
