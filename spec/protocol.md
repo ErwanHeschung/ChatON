@@ -71,7 +71,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | 39000–39003 | État d'un groupe : métadonnées (dont `owner`), rôles des membres, membres, définition des rôles (§ 9). **Signés par le relais** | 29 | oui (relais) | 6, 12 |
 | 39004 | Participants d'un salon vocal (`participant`, § 11). **Signé par le relais** | 29 | oui (relais) | 9 |
 | **9010** | **Épingles d'un salon** : la liste entière (propre à ChatON, § 9, « Messages ») | — | oui | 12 |
-| **39005** | **Messages épinglés d'un salon** (propre à ChatON). **Signé par le relais** | — | oui (relais) | 12 |
+| **39005** | **Messages épinglés d'un salon** (propre à ChatON). **Signé par le relais**. Plus publié depuis l'étape 13c (§ 13) | — | oui (relais) | 12 |
 | 10009 | Mes communautés (`group`) | 51 | oui | 6 |
 | **9011**, **9012**, **9013** | **Communauté chiffrée** : message, changement et état d'un groupe MLS (§ 13) | — | oui | 13 |
 | 10000 | Mes blocages (sourdine) : clés et instances, **contenu privé** chiffré pour moi (§ 5) | 51 | oui | 10 |
@@ -408,11 +408,11 @@ Un rôle supprimé est retiré de ses membres (`39001`). Changer `owner` est ré
 ### Messages
 
 - `9` `["h", S]` + `["v","0"]`, signé par l'auteur. Dans un salon, les `9`, `7`, `9010` et les suppressions de messages voyagent **chiffrés** dans un `9011` (§ 13) : ce qui suit décrit leur forme intérieure.
-- Suppression : `9005` `["h", S], ["e", id], ["k", "9"]`. Le relais efface l'événement visé et diffuse le `9005` ; un client masque tout message visé par un `9005` accepté.
+- Suppression : `9005` `["h", S], ["e", id], ["k", "9"]`. Un client qui l'accepte (§ 13) efface l'événement visé de sa base ; un message visé par un `9005` accepté n'est jamais affiché.
 - **Réponse** : un `9` qui porte aussi `["q", <id du parent>, <url du relais>, <clé de son auteur>]` (NIP-C7) et `["p", <clé de son auteur>]` (vecteur `group_reply`). Le parent est un message du même salon ; s'il a disparu, le client l'affiche comme « message supprimé ».
 - **Réaction** : `7` `["h", S], ["e", <id du message>], ["p", <clé de son auteur>], ["k", "9"]`, l'emoji dans `content` (NIP-25), 64 octets au plus (vecteur `group_reaction`). Le message visé est un `9` de ce salon ; une même clé ne met pas deux fois le même emoji sur un message. Il faut `add_reactions` (une exclusion temporaire le retire). La retirer : `9005` `["h", S], ["e", <id de la réaction>], ["k", "7"]` (vecteur `group_unreact`). Un client compte, pour chaque message, les réactions par emoji, moins celles visées par un `9005`.
-- **Mentions** : un `9` porte `["p", <clé>]` pour chaque personne mentionnée et `["mention", <id de rôle>]` pour un rôle, `["mention", "everyone"]` pour tout le monde (vecteur `group_mention`). Le contenu garde le texte lisible (`@pseudo@instance`, `@Nom du rôle`, `@everyone`) : ce sont les tags qui comptent. Le relais refuse un rôle inconnu, et `everyone` ou un rôle sans `mentionable` sans `mention_everyone` dans le salon. Un message me mentionne s'il porte `["p", <ma clé>]` (une réponse à l'un de mes messages aussi), `everyone`, ou l'un de mes rôles.
-- **Épingles** : `9010` `["h", S]` puis un `["e", id]` par message épinglé, la liste **entière**, du plus récent épinglé au plus ancien, 50 au plus (vecteur `group_pins`). Chaque `e` est un `9` de ce salon. Il faut `manage_messages`. Le relais publie alors `39005` `["d", S]` avec les mêmes `e` (vecteur `group_pins_state`), qu'il garde comme le reste de l'état. Pour épingler ou désépingler, le client relit le `39005` et renvoie la liste modifiée ; deux modérateurs en même temps : le dernier gagne. Un message supprimé reste dans la liste jusqu'au prochain `9010` ; le client l'ignore.
+- **Mentions** : un `9` porte `["p", <clé>]` pour chaque personne mentionnée et `["mention", <id de rôle>]` pour un rôle, `["mention", "everyone"]` pour tout le monde (vecteur `group_mention`). Le contenu garde le texte lisible (`@pseudo@instance`, `@Nom du rôle`, `@everyone`) : ce sont les tags qui comptent. Un client ignore un message qui mentionne un rôle inconnu, ou `everyone` ou un rôle sans `mentionable` sans avoir `mention_everyone` dans le salon (§ 13). Un message me mentionne s'il porte `["p", <ma clé>]` (une réponse à l'un de mes messages aussi), `everyone`, ou l'un de mes rôles.
+- **Épingles** : `9010` `["h", S]` puis un `["e", id]` par message épinglé, la liste **entière**, du plus récent épinglé au plus ancien, 50 au plus (vecteur `group_pins`). Chaque `e` est un `9` de ce salon. Il faut `manage_messages`. La liste qui fait foi est le `9010` le plus récent (`created_at`, puis le plus grand id). Pour épingler ou désépingler, le client part de cette liste et envoie la liste modifiée, datée au moins une seconde après elle ; deux modérateurs en même temps : le dernier gagne. Un message supprimé reste dans la liste jusqu'au prochain `9010` ; le client l'ignore. (Avant l'étape 13c, le relais publiait la liste en `39005` `["d", S]`, vecteur `group_pins_state`.)
 
 ### Non-lus et notifications
 
@@ -616,17 +616,19 @@ Le message applicatif contient un **événement Nostr complet, signé par l'aute
 
 **Le client**, après déchiffrement, ignore le message sauf si l'événement intérieur est valide (id, signature), que son auteur est à la fois l'auteur de l'enveloppe et l'identité MLS de l'expéditeur, que son kind est `k`, son `h` est S, et son `created_at` à 10 minutes près de celui de l'enveloppe. Il applique ensuite les règles que le relais appliquait au clair (§ 9, « Messages ») :
 
-- mentions : `everyone`, ou un rôle sans `mentionable`, exige `mention_everyone` (sinon le tag `mention` est ignoré) ;
-- réaction : sur un `9` connu du même salon, une seule fois par emoji et par clé ;
-- suppression (`9005` intérieur) : par l'auteur de la cible, ou avec `manage_messages` ;
-- épingles : le `9010` le plus récent fait foi (pas de `39005` dans un salon chiffré).
+- mentions : un rôle connu ; `everyone`, ou un rôle sans `mentionable`, exige `mention_everyone`. Sinon le message est ignoré ;
+- réaction : un emoji de 1 à 64 octets, sur un `9` connu du même salon, une seule fois par emoji et par clé ;
+- suppression (`9005` intérieur) : chaque cible est un `9` ou un `7` connu du même salon, de l'auteur de la suppression ou avec `manage_messages`. Acceptée, elle efface ses cibles de la base ;
+- épingles : `manage_messages`, 50 au plus ; le `9010` le plus récent fait foi (§ 9, « Messages »).
+
+Les permissions sont celles que le client connaît au moment où il ouvre le message. Une cible inconnue (pas encore reçue, ou déjà supprimée) fait ignorer la réaction ou la suppression. Le client s'applique les mêmes règles avant d'envoyer : il refuse ce que les autres ignoreraient.
 
 Ensuite :
 
 - Le client **garde l'événement intérieur dans sa base**, comme s'il l'avait reçu en clair. Les réponses (`q`), réactions, épingles et suppressions visent l'**id de l'événement intérieur**. Le relais ne peut donc pas effacer le chiffré d'un message supprimé : il reste stocké, illisible pour lui comme pour les nouveaux venus.
-- **Ordre** : l'en-tête MLS d'un message porte son epoch. Le client traite les messages d'un epoch, puis le commit qui suit, et ainsi de suite.
-- **Historique** : un nouveau membre lit ce qui est envoyé **après** son entrée.
-- Le relais refuse un `9`, un `7` ou un `9010` en clair dans un salon.
+- **Ordre** : l'en-tête MLS d'un message porte son epoch. En rattrapage, le client traite les messages d'un epoch, puis le commit qui suit, et ainsi de suite. Reçu en direct d'un epoch qu'il n'a pas atteint, un message attend que le client ait rattrapé les commits. Chaque message ne s'ouvre qu'une fois (MLS efface la clé après usage) : le client garde l'événement intérieur, pas de quoi le rouvrir.
+- **Historique** : un nouveau membre, ou un nouvel appareil, lit ce qui est envoyé **après** son entrée. Un message chiffré par un membre qui n'a pas encore vu l'entrée d'un autre ne sera pas lisible par ce dernier.
+- Le relais refuse un `9`, un `7` ou un `9010` en clair, et un `9005` en clair qui vise un `9011`. Ce qui a été envoyé en clair avant l'étape 13c reste lisible et le client l'affiche.
 
 ### Vocal (étape 13d)
 

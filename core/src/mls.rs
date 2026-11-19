@@ -27,6 +27,7 @@ use crate::community::tag_values;
 use crate::session::{Session, TIMEOUT};
 use crate::{Error, Result};
 
+pub(crate) const MESSAGE: Kind = Kind::Custom(9011);
 pub(crate) const COMMIT: Kind = Kind::Custom(9012);
 pub(crate) const GROUP_INFO: Kind = Kind::Custom(9013);
 pub(crate) const FILE: &str = "mls.bin";
@@ -96,6 +97,24 @@ fn identity(credential: &Credential) -> Result<PublicKey> {
 
 fn group_id(group: &str) -> GroupId {
     GroupId::from_slice(group.as_bytes())
+}
+
+/// A 9011 MLS let me read: whose leaf sent it, in which group, and what.
+pub(crate) struct Opened {
+    pub envelope: Event,
+    pub group: String,
+    pub sender: PublicKey,
+    pub plain: Vec<u8>,
+}
+
+/// The MLS application message a 9011 carries.
+fn sealed(ev: &Event) -> Option<ProtocolMessage> {
+    let bytes = B64.decode(&ev.content).ok()?;
+    let msg = MlsMessageIn::tls_deserialize_exact(&bytes)
+        .ok()?
+        .try_into_protocol_message()
+        .ok()?;
+    (msg.content_type() == ContentType::Application).then_some(msg)
 }
 
 /// A commit's effect, as its 9012 declares it.
@@ -350,6 +369,56 @@ impl Mls {
         Ok(Some(commit.tls_serialize_detached().map_err(mls_err)?))
     }
 
+    /// `plain` encrypted in my group `group`; `NotFound` if I'm not in it.
+    fn seal(&mut self, group: &str, plain: &[u8]) -> Result<Vec<u8>> {
+        let mut g = self
+            .load(group)?
+            .filter(MlsGroup::is_active)
+            .ok_or(Error::NotFound)?;
+        let msg = g
+            .create_message(&self.provider, &self.signer, plain)
+            .map_err(mls_err)?;
+        self.save()?;
+        msg.tls_serialize_detached().map_err(mls_err)
+    }
+
+    /// Takes out of `pending` the 9011s of `g` it can read now (its epoch or
+    /// an earlier one) and opens them; those it can't (sent before I came in,
+    /// or already read) are dropped.
+    fn open_due(
+        &mut self,
+        g: &mut MlsGroup,
+        pending: &mut Vec<Event>,
+        opened: &mut Vec<Opened>,
+    ) -> Result<()> {
+        let at = g.epoch();
+        let (due, later) = std::mem::take(pending).into_iter().partition(|ev| {
+            sealed(ev).is_some_and(|m| m.group_id() == g.group_id() && m.epoch() <= at)
+        });
+        *pending = later;
+        let group = String::from_utf8_lossy(g.group_id().as_slice()).into_owned();
+        for envelope in due {
+            let Some(msg) = sealed(&envelope) else {
+                continue;
+            };
+            let Ok(processed) = g.process_message(&self.provider, msg) else {
+                continue;
+            };
+            let Ok(sender) = identity(processed.credential()) else {
+                continue;
+            };
+            if let ProcessedMessageContent::ApplicationMessage(app) = processed.into_content() {
+                opened.push(Opened {
+                    envelope,
+                    group: group.clone(),
+                    sender,
+                    plain: app.into_bytes(),
+                });
+            }
+        }
+        self.save()
+    }
+
     /// The Nostr keys in `g`.
     fn members(g: &MlsGroup) -> HashSet<PublicKey> {
         g.members()
@@ -400,19 +469,77 @@ impl Session {
     /// Brings my MLS groups of `community` in line with who should be in them
     /// (spec § 13, Suivre les membres).
     pub(crate) async fn sync_mls(&self, community: &str, relay: &str) -> Result<()> {
+        self.sync_mls_with(community, relay, Vec::new())
+            .await
+            .map(drop)
+    }
+
+    /// `sync_mls`, opening the 9011s of `pending` on the way, each before the
+    /// commit that ends its epoch (spec § 13, Messages: Ordre).
+    pub(crate) async fn sync_mls_with(
+        &self,
+        community: &str,
+        relay: &str,
+        mut pending: Vec<Event>,
+    ) -> Result<Vec<Opened>> {
         let _one_at_a_time = self.mls_sync.lock().await;
+        let mut opened = Vec::new();
         for audience in self.audiences(community, relay).await? {
             if !audience.members.contains(&self.account().pubkey) {
                 self.mls()?.forget(&audience.group)?;
                 continue;
             }
             for _ in 0..ROUNDS {
-                if self.sync_group(relay, &audience).await? {
+                if self
+                    .sync_group(relay, &audience, &mut pending, &mut opened)
+                    .await?
+                {
                     break;
                 }
             }
         }
-        Ok(())
+        Ok(opened)
+    }
+
+    /// Opens a 9011 of my live subscription: with my group as it is, or once
+    /// caught up if it comes from a later epoch.
+    pub(crate) async fn open_message(&self, community: &str, ev: &Event) -> Result<Vec<Opened>> {
+        let mut pending = vec![ev.clone()];
+        let mut opened = Vec::new();
+        {
+            let _one_at_a_time = self.mls_sync.lock().await;
+            let group = sealed(ev).ok_or_else(|| Error::Mls("not a message".into()))?;
+            let mut mls = self.mls()?;
+            let mine = MlsGroup::load(&mls.provider.storage, group.group_id()).map_err(mls_err)?;
+            if let Some(mut g) = mine.filter(MlsGroup::is_active) {
+                mls.open_due(&mut g, &mut pending, &mut opened)?;
+            }
+        }
+        if pending.is_empty() {
+            return Ok(opened);
+        }
+        let relay = self.relay_of(community).await?;
+        self.sync_mls_with(community, &relay, pending).await
+    }
+
+    /// `plain` encrypted in `group` of `community`, entering it first if I'm not in it yet.
+    pub(crate) async fn seal(&self, community: &str, group: &str, plain: &[u8]) -> Result<Vec<u8>> {
+        {
+            let _one_at_a_time = self.mls_sync.lock().await;
+            match self.mls()?.seal(group, plain) {
+                Err(Error::NotFound) => {}
+                done => return done,
+            }
+        }
+        let relay = self.relay_of(community).await?;
+        self.sync_mls(community, &relay).await?;
+        let _one_at_a_time = self.mls_sync.lock().await;
+        match self.mls()?.seal(group, plain) {
+            Err(Error::NotFound) => Err(Error::NotDelivered(
+                "restricted: not in this channel's group".into(),
+            )),
+            done => done,
+        }
     }
 
     /// The Nostr key of each device my device has in `group`'s MLS group, sorted.
@@ -435,7 +562,13 @@ impl Session {
 
     /// One round on one group: `true` once it's in line, `false` to go again
     /// (something changed, or the relay took another commit first).
-    async fn sync_group(&self, relay: &str, a: &Audience) -> Result<bool> {
+    async fn sync_group(
+        &self,
+        relay: &str,
+        a: &Audience,
+        pending: &mut Vec<Event>,
+        opened: &mut Vec<Opened>,
+    ) -> Result<bool> {
         let g = a.group.as_str();
         let filter = Filter::new()
             .kinds([COMMIT, GROUP_INFO])
@@ -494,6 +627,7 @@ impl Session {
             if epoch(ev) != group.epoch().as_u64() {
                 break; // a hole: the next round sees more
             }
+            self.mls()?.open_due(&mut group, pending, opened)?;
             let applied = B64.decode(&ev.content).map_err(mls_err).and_then(|commit| {
                 self.mls()?
                     .apply(&mut group, &commit, ev.pubkey, &Effect::of(ev))
@@ -510,6 +644,8 @@ impl Session {
                 return Ok(false);
             }
         }
+
+        self.mls()?.open_due(&mut group, pending, opened)?;
 
         // 4. Remove who has to go.
         let extra: HashSet<PublicKey> = Mls::members(&group)
@@ -651,6 +787,52 @@ mod tests {
             .unwrap();
         assert!(!gb.is_active());
         assert!(b.current("c", "gen").unwrap().is_none());
+        for d in [a_dir, b_dir] {
+            std::fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    #[test]
+    fn seal_and_open() {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
+        let (a_dir, b_dir) = (dir(), dir());
+        let mut a = Mls::open(&a_dir, &alice).unwrap();
+        let mut b = Mls::open(&b_dir, &bob).unwrap();
+        let info = a.create("c").unwrap();
+        let before = a.seal("c", b"avant").unwrap();
+        let join = b.join("c", "gen", &info).unwrap();
+        let mut g = a.load("c").unwrap().unwrap();
+        let bob_in = Effect {
+            add: [bob.public_key()].into(),
+            remove: HashSet::new(),
+        };
+        a.apply(&mut g, &join, bob.public_key(), &bob_in).unwrap();
+        let after = a.seal("c", b"apres").unwrap();
+
+        // Bob reads what came after him, once; the rest is dropped.
+        let env = |bytes: &[u8]| {
+            let h = Tag::parse(["h", "c"]).unwrap();
+            crate::event::build(&alice, MESSAGE, [h], &B64.encode(bytes)).unwrap()
+        };
+        let mut pending = vec![env(&before), env(&after), env(&after)];
+        let mut opened = Vec::new();
+        let mut gb = b.load("c").unwrap().unwrap();
+        b.open_due(&mut gb, &mut pending, &mut opened).unwrap();
+        assert!(pending.is_empty());
+        let got: Vec<_> = opened
+            .iter()
+            .map(|o| (o.sender, o.group.as_str(), o.plain.as_slice()))
+            .collect();
+        assert_eq!(got, [(alice.public_key(), "c", b"apres".as_slice())]);
+
+        // From an epoch Bob hasn't reached: kept for later.
+        let mut ga = a.load("c").unwrap().unwrap();
+        a.remove(&mut ga, &[bob.public_key()].into()).unwrap();
+        ga.merge_pending_commit(&a.provider).unwrap();
+        a.save().unwrap();
+        let mut pending = vec![env(&a.seal("c", b"plus tard").unwrap())];
+        b.open_due(&mut gb, &mut pending, &mut opened).unwrap();
+        assert_eq!(pending.len(), 1);
         for d in [a_dir, b_dir] {
             std::fs::remove_dir_all(d).unwrap();
         }

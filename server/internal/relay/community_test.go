@@ -21,6 +21,11 @@ const (
 
 func h(id string) nostr.Tag { return nostr.Tag{"h", id} }
 
+// msg: a message in channel ch, encrypted (9011); the relay only sees k.
+func msg(u user, ch string, at time.Time, tags ...nostr.Tag) nostr.Event {
+	return event(u, community.KindMLSMessage, append(nostr.Tags{h(ch), {"k", "9"}}, tags...), at)
+}
+
 // channel: u's 9007 creating channel id in the test community (spec § 9).
 func channel(u user, id, name string, at time.Time, extra ...nostr.Tag) nostr.Event {
 	return event(u, nostr.KindSimpleGroupCreateGroup, append(nostr.Tags{h(id), {"parent", communityID}, {"name", name}}, extra...), at)
@@ -94,17 +99,17 @@ func TestCommunity(t *testing.T) {
 	mustReject(t, b, channel(bob, "bbbbbbbbbbbb", "mine", at(1)), "channel by a non-admin")
 
 	// Outsiders neither read nor write.
-	inChannel := nostr.Filter{Kinds: []nostr.Kind{nostr.KindSimpleGroupChatMessage}, Tags: nostr.TagMap{"h": {channelID}}}
+	inChannel := nostr.Filter{Kinds: []nostr.Kind{community.KindMLSMessage}, Tags: nostr.TagMap{"h": {channelID}}}
 	if _, closed := query(t, b, inChannel); !strings.HasPrefix(closed, "restricted:") {
 		t.Errorf("non-member read: closed %q", closed)
 	}
 	if _, closed := query(t, connect(t, url, nil), inChannel); !strings.HasPrefix(closed, "auth-required:") {
 		t.Errorf("anonymous read: closed %q", closed)
 	}
-	if _, closed := query(t, a, nostr.Filter{Kinds: []nostr.Kind{nostr.KindSimpleGroupChatMessage}}); !strings.HasPrefix(closed, "restricted:") {
+	if _, closed := query(t, a, nostr.Filter{Kinds: []nostr.Kind{community.KindMLSMessage}}); !strings.HasPrefix(closed, "restricted:") {
 		t.Errorf("messages without #h: closed %q", closed)
 	}
-	mustReject(t, b, event(bob, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID)}, at(2)), "message by a non-member")
+	mustReject(t, b, msg(bob, channelID, at(2)), "message by a non-member")
 
 	// Invite: wrong code refused, right code lets Bob and Carol (other instance) in.
 	mustReject(t, b, event(bob, nostr.KindSimpleGroupCreateInvite, nostr.Tags{h(communityID), {"code", "BOBCODE1"}}, at(2)), "invite by a non-member")
@@ -117,20 +122,16 @@ func TestCommunity(t *testing.T) {
 	}
 
 	// Members chat; only their own messages, unless moderator.
-	hi := event(alice, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID)}, at(3))
+	hi := msg(alice, channelID, at(3))
 	mustPublish(t, a, hi)
-	mustPublish(t, c, event(carol, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID)}, at(3)))
+	mustPublish(t, c, msg(carol, channelID, at(3)))
 	if evs, closed := query(t, b, inChannel); len(evs) != 2 || closed != "" {
 		t.Fatalf("bob reads %d messages, closed %q", len(evs), closed)
 	}
-	deleteHi := nostr.Tags{h(channelID), {"e", hi.ID.Hex()}}
-	mustReject(t, b, event(bob, nostr.KindSimpleGroupDeleteEvent, deleteHi, at(4)), "member deletes someone else's message")
+	// Encrypted, a message is deleted inside a 9011: the relay can't erase it (spec § 13).
+	mustReject(t, a, event(alice, nostr.KindSimpleGroupDeleteEvent, nostr.Tags{h(channelID), {"e", hi.ID.Hex()}}, at(4)), "erasing an encrypted message")
 	mustReject(t, b, event(bob, nostr.KindSimpleGroupPutUser, nostr.Tags{h(communityID), {"p", bob.pk.Hex(), "admin"}}, at(4)), "self-promotion")
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupPutUser, nostr.Tags{h(communityID), {"p", bob.pk.Hex(), "moderator"}}, at(4)))
-	mustPublish(t, b, event(bob, nostr.KindSimpleGroupDeleteEvent, deleteHi, at(5)))
-	if evs, _ := query(t, b, inChannel); len(evs) != 1 {
-		t.Fatalf("after delete: %d messages, want 1", len(evs))
-	}
 	mustReject(t, b, event(bob, nostr.KindSimpleGroupRemoveUser, nostr.Tags{h(communityID), {"p", alice.pk.Hex()}}, at(5)), "moderator removes an admin")
 
 	// Removed: Carol can't post anymore, and her open subscription goes quiet.
@@ -138,8 +139,8 @@ func TestCommunity(t *testing.T) {
 	defer cancel()
 	carolLive, bobLive := subscribe(ctx, t, c, inChannel), subscribe(ctx, t, b, inChannel)
 	mustPublish(t, b, event(bob, nostr.KindSimpleGroupRemoveUser, nostr.Tags{h(communityID), {"p", carol.pk.Hex()}}, at(6)))
-	mustReject(t, c, event(carol, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID)}, at(7)), "message by a removed member")
-	mustPublish(t, a, event(alice, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID)}, at(7)))
+	mustReject(t, c, msg(carol, channelID, at(7)), "message by a removed member")
+	mustPublish(t, a, msg(alice, channelID, at(7)))
 	select {
 	case <-bobLive.Events: // a member still gets it live
 	case <-ctx.Done():
@@ -155,9 +156,9 @@ func TestCommunity(t *testing.T) {
 	stop()
 	url, _ = serve(t, path, key, alice, bob)
 	b = connect(t, url, &bob)
-	mustPublish(t, b, event(bob, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID)}, at(8)))
+	mustPublish(t, b, msg(bob, channelID, at(8)))
 	c = connect(t, url, &carol)
-	mustReject(t, c, event(carol, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID)}, at(8)), "removed member after restart")
+	mustReject(t, c, msg(carol, channelID, at(8)), "removed member after restart")
 	mustPublish(t, c, event(carol, nostr.KindSimpleGroupJoinRequest, nostr.Tags{h(communityID), {"code", "AB12CD34"}}, at(8))) // invite codes survive too
 	if admins := state(t, url, nostr.KindSimpleGroupAdmins, communityID); !hasP(admins, bob.pk, "moderator") {
 		t.Fatalf("admins after restart: %v", admins.Tags)
@@ -272,14 +273,14 @@ func TestCommunityReads(t *testing.T) {
 	// Live: a new invite reaches Carol, not Bob; the message after it reaches both.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	live := nostr.Filter{Kinds: []nostr.Kind{nostr.KindSimpleGroupCreateInvite, nostr.KindSimpleGroupChatMessage}, Tags: nostr.TagMap{"h": {communityID, channelID}}}
+	live := nostr.Filter{Kinds: []nostr.Kind{nostr.KindSimpleGroupCreateInvite, community.KindMLSMessage}, Tags: nostr.TagMap{"h": {communityID, channelID}}}
 	bs, cs := subscribe(ctx, t, b, live), subscribe(ctx, t, c, live)
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupCreateInvite, nostr.Tags{h(communityID), {"code", "LIVE0001"}}, at(2)))
-	mustPublish(t, a, event(alice, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID)}, at(2)))
+	mustPublish(t, a, msg(alice, channelID, at(2)))
 	for name, s := range map[string]*nostr.Subscription{"bob": bs, "carol": cs} {
 		select {
 		case ev := <-s.Events:
-			if want := map[string]nostr.Kind{"bob": nostr.KindSimpleGroupChatMessage, "carol": nostr.KindSimpleGroupCreateInvite}[name]; ev.Kind != want {
+			if want := map[string]nostr.Kind{"bob": community.KindMLSMessage, "carol": nostr.KindSimpleGroupCreateInvite}[name]; ev.Kind != want {
 				t.Errorf("%s got %d first, want %d", name, ev.Kind, want)
 			}
 		case <-ctx.Done():
@@ -422,15 +423,15 @@ func TestChannels(t *testing.T) {
 	}
 
 	// Slow mode: Bob waits; Alice (manage_messages) doesn't.
-	mustPublish(t, b, event(bob, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(mine)}, at(4)))
-	if err := publish(t, b, event(bob, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(mine)}, at(4))); err == nil || !strings.Contains(err.Error(), "slow-mode: wait") {
+	mustPublish(t, b, msg(bob, mine, at(4)))
+	if err := publish(t, b, msg(bob, mine, at(4))); err == nil || !strings.Contains(err.Error(), "slow-mode: wait") {
 		t.Errorf("second message in slow mode: %v", err)
 	}
-	mustPublish(t, a, event(alice, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(mine)}, at(4)))
-	mustPublish(t, a, event(alice, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(mine)}, at(4)))
-	mustPublish(t, b, event(bob, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(theirs)}, at(4))) // other channel: no wait
-	mustReject(t, b, event(bob, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(voiceID)}, at(4)), "message in a voice channel")
-	mustReject(t, a, event(alice, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(communityID)}, at(4)), "message in the community itself")
+	mustPublish(t, a, msg(alice, mine, at(4)))
+	mustPublish(t, a, msg(alice, mine, at(4)))
+	mustPublish(t, b, msg(bob, theirs, at(4))) // other channel: no wait
+	mustReject(t, b, msg(bob, voiceID, at(4)), "message in a voice channel")
+	mustReject(t, a, msg(alice, communityID, at(4)), "message in the community itself")
 
 	// Deleting a channel takes it off the community.
 	mustPublish(t, c, event(carol, nostr.KindSimpleGroupDeleteGroup, nostr.Tags{h(theirs)}, at(5)))
@@ -483,10 +484,10 @@ func TestPrivateChannels(t *testing.T) {
 	mustReject(t, c, event(carol, nostr.KindSimpleGroupEditMetadata, private, at(1)), "overrides without manage_roles")
 	mustReject(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, append(slices.Clone(private), nostr.Tag{"allow", "everyone", "kick_members"}), at(1)), "a community permission in an override")
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, private, at(1)))
-	secret := event(alice, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(staff)}, at(2))
+	secret := msg(alice, staff, at(2))
 	mustPublish(t, a, secret)
 
-	inStaff := nostr.Filter{Kinds: []nostr.Kind{nostr.KindSimpleGroupChatMessage}, Tags: nostr.TagMap{"h": {staff}}}
+	inStaff := nostr.Filter{Kinds: []nostr.Kind{community.KindMLSMessage}, Tags: nostr.TagMap{"h": {staff}}}
 	staffState := nostr.Filter{Kinds: []nostr.Kind{nostr.KindSimpleGroupMetadata}, Tags: nostr.TagMap{"d": {staff}}}
 	count := func(r *nostr.Relay, f nostr.Filter) int {
 		evs, closed := query(t, r, f)
@@ -502,7 +503,7 @@ func TestPrivateChannels(t *testing.T) {
 	if n, m := count(c, inStaff), count(c, staffState); n != 1 || m != 1 {
 		t.Fatalf("carol reads %d messages and %d states", n, m)
 	}
-	mustReject(t, b, event(bob, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(staff)}, at(2)), "message without view_channel")
+	mustReject(t, b, msg(bob, staff, at(2)), "message without view_channel")
 	if _, closed := query(t, connect(t, url, nil), staffState); !strings.HasPrefix(closed, "auth-required:") {
 		t.Errorf("anonymous state of a private channel: closed %q", closed)
 	}
@@ -511,7 +512,7 @@ func TestPrivateChannels(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	bs, cs := subscribe(ctx, t, b, inStaff), subscribe(ctx, t, c, inStaff)
-	mustPublish(t, a, event(alice, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(staff)}, at(3)))
+	mustPublish(t, a, msg(alice, staff, at(3)))
 	select {
 	case <-cs.Events:
 	case <-ctx.Done():
@@ -564,7 +565,7 @@ func TestModeration(t *testing.T) {
 		return event(u, nostr.KindSimpleGroupJoinRequest, nostr.Tags{h(communityID), {"code", "AB12CD34"}}, at(s))
 	}
 	say := func(u user, s int) nostr.Event {
-		return event(u, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(general)}, at(s))
+		return msg(u, general, at(s))
 	}
 	timeout := func(by user, who user, until int64, s int, extra ...string) nostr.Event {
 		return event(by, nostr.KindSimpleGroupPutUser, nostr.Tags{h(communityID), append(nostr.Tag{"p", who.pk.Hex()}, extra...), {"timeout", strconv.FormatInt(until, 10)}}, at(s))
@@ -604,7 +605,7 @@ func TestModeration(t *testing.T) {
 		t.Fatal("a timeout removed carol")
 	}
 	mustReject(t, c, say(carol, 2), "message while timed out")
-	if _, closed := query(t, c, nostr.Filter{Kinds: []nostr.Kind{nostr.KindSimpleGroupChatMessage}, Tags: nostr.TagMap{"h": {general}}}); closed != "" {
+	if _, closed := query(t, c, nostr.Filter{Kinds: []nostr.Kind{community.KindMLSMessage}, Tags: nostr.TagMap{"h": {general}}}); closed != "" {
 		t.Fatalf("timed out, carol can't read: %s", closed) // view_channel stays
 	}
 	mustPublish(t, b, timeout(bob, carol, 0, 2))
@@ -737,95 +738,41 @@ func TestInvites(t *testing.T) {
 
 // Step 12i: replies, reactions, pins (spec § 9, Messages).
 func TestMessages(t *testing.T) {
-	alice, bob, carol := newUser(), newUser(), newUser()
-	path, key := filepath.Join(t.TempDir(), "r.bolt"), nostr.Generate()
-	url, stop := serve(t, path, key, alice, bob, carol)
+	alice, bob := newUser(), newUser()
+	url := startRelay(t, alice, bob)
 	a, b := connect(t, url, &alice), connect(t, url, &bob)
 	at := func(s int) time.Time { return time.Now().Add(time.Duration(s) * time.Second) }
-	const other = "o0000000000o"
+	const voice = "v0000000000v"
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupCreateGroup, nostr.Tags{h(communityID)}, at(0)))
 	mustPublish(t, a, channel(alice, channelID, "general", at(0)))
-	mustPublish(t, a, channel(alice, other, "other", at(0)))
+	mustPublish(t, a, channel(alice, voice, "voix", at(0), nostr.Tag{"livekit"}))
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupCreateInvite, nostr.Tags{h(communityID), {"code", "AB12CD34"}}, at(0)))
 	mustPublish(t, b, event(bob, nostr.KindSimpleGroupJoinRequest, nostr.Tags{h(communityID), {"code", "AB12CD34"}}, at(0)))
 
-	hi := event(alice, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID)}, at(1))
-	elsewhere := event(alice, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(other)}, at(1))
-	mustPublish(t, a, hi)
-	mustPublish(t, a, elsewhere)
-	// A reply is a message: the relay takes it as one.
-	mustPublish(t, b, event(bob, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID), {"q", hi.ID.Hex(), url, alice.pk.Hex()}, {"p", alice.pk.Hex()}}, at(2)))
+	// In the clear, messages, reactions and pins are refused (spec § 13, Messages).
+	mustReject(t, b, event(bob, nostr.KindSimpleGroupChatMessage, nostr.Tags{h(channelID)}, at(1)), "a message in the clear")
+	mustReject(t, b, event(bob, nostr.KindReaction, nostr.Tags{h(channelID), {"e", strings.Repeat("ab", 32)}}, at(1)), "a reaction in the clear")
+	mustReject(t, a, event(alice, community.KindSetPins, nostr.Tags{h(channelID)}, at(1)), "pins in the clear")
 
-	// Mentions: a person freely; @everyone and unmentionable roles need mention_everyone.
-	say := func(u user, s int, tags ...nostr.Tag) nostr.Event {
-		return event(u, nostr.KindSimpleGroupChatMessage, append(nostr.Tags{h(channelID)}, tags...), at(s))
+	// Encrypted, k says what it needs.
+	sealed := func(u user, k string, s int, group ...string) nostr.Event {
+		g := append(group, channelID)[0]
+		return event(u, community.KindMLSMessage, nostr.Tags{h(g), {"k", k}}, at(s))
 	}
-	mustPublish(t, b, say(bob, 1, nostr.Tag{"p", alice.pk.Hex()}))
-	mustReject(t, b, say(bob, 1, nostr.Tag{"mention", "everyone"}), "a member mentions everyone")
-	mustReject(t, b, say(bob, 1, nostr.Tag{"mention", "moderator"}), "a member mentions an unmentionable role")
-	mustReject(t, a, say(alice, 1, nostr.Tag{"mention", "nope"}), "an unknown role")
-	mustPublish(t, a, say(alice, 1, nostr.Tag{"mention", "everyone"}))
-	roles := community.DefaultRoles()
-	roles[1].Attrs = append(roles[1].Attrs, "mentionable")
-	roles[2].Attrs = append(roles[2].Attrs, "mentionable") // still not @everyone
-	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, append(nostr.Tags{h(communityID), {"name", "Les chatons"}, {"owner", alice.pk.Hex()}}, community.RoleTags(roles)...), at(1)))
-	mustPublish(t, b, say(bob, 2, nostr.Tag{"mention", "moderator"}))
-	mustReject(t, b, say(bob, 3, nostr.Tag{"mention", "everyone"}), "everyone, even mentionable")
+	mustPublish(t, b, sealed(bob, "9", 1))
+	mustPublish(t, b, sealed(bob, "7", 1))
+	mustPublish(t, b, sealed(bob, "9005", 1))
+	mustReject(t, b, sealed(bob, "9010", 1), "a member pinning")
+	mustPublish(t, a, sealed(alice, "9010", 1))
+	mustReject(t, b, sealed(bob, "1", 1), "an unknown k")
+	mustReject(t, b, sealed(bob, "", 1), "no k")
+	mustReject(t, a, sealed(alice, "9", 1, communityID), "a message in the community itself")
+	mustReject(t, a, sealed(alice, "9", 1, voice), "a message in a voice channel")
 
-	// Reactions: to a message of the channel, once per emoji, with add_reactions.
-	react := func(u user, target nostr.ID, emoji string, s int) nostr.Event {
-		ev := nostr.Event{Kind: nostr.KindReaction, Tags: nostr.Tags{h(channelID), {"e", target.Hex()}, {"p", alice.pk.Hex()}, {"k", "9"}}, CreatedAt: nostr.Timestamp(at(s).Unix()), Content: emoji}
-		_ = ev.Sign(u.sk)
-		return ev
-	}
-	cat := react(bob, hi.ID, "🐱", 2)
-	mustPublish(t, b, cat)
-	mustReject(t, b, react(bob, hi.ID, "🐱", 3), "the same emoji twice")
-	mustPublish(t, b, react(bob, hi.ID, "👍", 3))
-	mustReject(t, b, react(bob, elsewhere.ID, "🐱", 3), "a message of another channel")
-	mustReject(t, b, react(bob, hi.ID, "", 3), "an empty reaction")
-	mustReject(t, b, react(bob, hi.ID, strings.Repeat("x", 65), 3), "a 65-byte reaction")
-
-	// Bob takes his back; carol (a member) can't take another's.
-	thumb := react(bob, hi.ID, "🙂", 3)
-	mustPublish(t, b, thumb)
-	mustPublish(t, connect(t, url, &carol), event(carol, nostr.KindSimpleGroupJoinRequest, nostr.Tags{h(communityID), {"code", "AB12CD34"}}, at(3)))
-	mustReject(t, connect(t, url, &carol), event(carol, nostr.KindSimpleGroupDeleteEvent, nostr.Tags{h(channelID), {"e", thumb.ID.Hex()}, {"k", "7"}}, at(4)), "removing another's reaction")
-	mustPublish(t, a, event(alice, nostr.KindSimpleGroupDeleteEvent, nostr.Tags{h(channelID), {"e", thumb.ID.Hex()}, {"k", "7"}}, at(4)))
-	mustPublish(t, b, event(bob, nostr.KindSimpleGroupDeleteEvent, nostr.Tags{h(channelID), {"e", cat.ID.Hex()}, {"k", "7"}}, at(4)))
-	reactions := nostr.Filter{Kinds: []nostr.Kind{nostr.KindReaction}, Tags: nostr.TagMap{"h": {channelID}}}
-	if evs, _ := query(t, b, reactions); len(evs) != 1 || evs[0].Content != "👍" {
-		t.Errorf("reactions after removing one: %v", evs)
-	}
-	// Timed out: no reactions.
+	// Timed out: only view_channel stays, so deletions only.
 	until := strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)
-	mustPublish(t, a, event(alice, nostr.KindSimpleGroupPutUser, nostr.Tags{h(communityID), {"p", bob.pk.Hex()}, {"timeout", until}}, at(4)))
-	mustReject(t, b, react(bob, hi.ID, "🎉", 5), "a reaction while timed out")
-	mustPublish(t, a, event(alice, nostr.KindSimpleGroupPutUser, nostr.Tags{h(communityID), {"p", bob.pk.Hex()}, {"timeout", "0"}}, at(5)))
-
-	// Pins: manage_messages, messages of the channel, 50 at most.
-	pins := func(u user, s int, ids ...nostr.ID) nostr.Event {
-		tags := nostr.Tags{h(channelID)}
-		for _, id := range ids {
-			tags = append(tags, nostr.Tag{"e", id.Hex()})
-		}
-		return event(u, community.KindSetPins, tags, at(s))
-	}
-	mustReject(t, b, pins(bob, 6, hi.ID), "a member pinning")
-	mustReject(t, a, pins(alice, 6, elsewhere.ID), "pinning a message of another channel")
-	many := make([]nostr.ID, 51)
-	for i := range many {
-		many[i] = hi.ID
-	}
-	mustReject(t, a, pins(alice, 6, many...), "51 pins")
-	mustPublish(t, a, pins(alice, 6, hi.ID))
-	if got := state(t, url, community.KindPins, channelID); got.PubKey != key.Public() || got.Tags.Find("e")[1] != hi.ID.Hex() {
-		t.Errorf("39005: %v", got)
-	}
-
-	stop()
-	url, _ = serve(t, path, key, alice, bob, carol)
-	if got := state(t, url, community.KindPins, channelID); got.Tags.Find("e") == nil || got.Tags.Find("e")[1] != hi.ID.Hex() {
-		t.Errorf("39005 after restart: %v", got)
-	}
+	mustPublish(t, a, event(alice, nostr.KindSimpleGroupPutUser, nostr.Tags{h(communityID), {"p", bob.pk.Hex()}, {"timeout", until}}, at(2)))
+	mustReject(t, b, sealed(bob, "9", 3), "a message while timed out")
+	mustReject(t, b, sealed(bob, "7", 3), "a reaction while timed out")
+	mustPublish(t, b, sealed(bob, "9005", 3))
 }

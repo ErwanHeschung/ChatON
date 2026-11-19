@@ -5,12 +5,16 @@
 //!
 //! Everything received is in the local store (nostr-sdk saves it): reads come
 //! from there, `sync_community` fills it and keeps a live subscription.
+//! Messages, reactions, deletions and pins travel encrypted in 9011s (spec
+//! § 13): the event inside is checked here, as the relay can't, then stored.
 
 use std::collections::{HashMap, HashSet};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as B64;
 use nostr_sdk::prelude::{
-    Event, EventId, Filter, FinalizeEvent, Kind, PublicKey, ReqTarget, SingleLetterTag,
-    SubscriptionId, Tag, Timestamp,
+    Event, EventBuilder, EventId, Filter, FinalizeEvent, Kind, PublicKey, ReqTarget,
+    SingleLetterTag, SubscriptionId, Tag, Timestamp,
 };
 use serde::{Deserialize, Serialize};
 
@@ -24,20 +28,33 @@ use crate::{Error, Result, event, link};
 pub const ROLE_ADMIN: &str = "admin";
 pub const ROLE_MODERATOR: &str = "moderator";
 
-const STATE_KINDS: [Kind; 6] = [
+const STATE_KINDS: [Kind; 5] = [
     Kind::GroupMetadata,
     Kind::GroupAdmins,
     Kind::GroupMembers,
     Kind::GroupRoles,
     Kind::GroupLivekitParticipants,
-    PINS,
 ];
-/// ChatON's pins (spec § 9, Messages): the list a moderator sends, and the
-/// relay's copy.
+/// ChatON's pins (spec § 9, Messages): the whole list, from a moderator.
 const SET_PINS: Kind = Kind::Custom(9010);
-const PINS: Kind = Kind::Custom(39005);
-/// What a channel's history holds.
-const CHAT_KINDS: [Kind; 3] = [Kind::ChatMessage, Kind::GroupDeleteEvent, Kind::Reaction];
+/// What a channel's history holds: 9011s, and events in the clear from before (spec § 13).
+const CHAT_KINDS: [Kind; 4] = [
+    mls::MESSAGE,
+    Kind::ChatMessage,
+    Kind::GroupDeleteEvent,
+    Kind::Reaction,
+];
+/// What a 9011 may carry (spec § 13, Messages).
+const SEALED_KINDS: [Kind; 4] = [
+    Kind::ChatMessage,
+    Kind::Reaction,
+    Kind::GroupDeleteEvent,
+    SET_PINS,
+];
+/// Between a 9011 and the event inside, at most.
+const SEAL_SKEW_SECS: u64 = 600;
+const MAX_PINS: usize = 50;
+const MAX_REACTION: usize = 64;
 const ID_LEN: usize = 12;
 /// Lines of the audit log fetched at once.
 // ponytail: the last 500 only; page with `until` if a community needs more history.
@@ -906,11 +923,13 @@ impl Session {
             ])
             .custom_tags(SingleLetterTag::LOWERCASE_H, groups)
             .limit(AUDIT_LIMIT);
-        let events = self
+        let mut events = self
             .client
-            .fetch_events(ReqTarget::single(&relay, [filter]))
+            .fetch_events(ReqTarget::single(&relay, [filter.clone()]))
             .timeout(TIMEOUT)
             .await?;
+        // And the message deletions I opened: the relay doesn't see them (spec § 13).
+        events.extend(self.client.database().query(filter).await?);
         // The relay's own (joins, departures it records) aren't anyone's action.
         let mut log: Vec<AuditEntry> = events
             .iter()
@@ -929,10 +948,8 @@ impl Session {
         let deletions = db
             .query(in_channel.clone().kind(Kind::GroupDeleteEvent))
             .await?;
-        let reactions = db.query(in_channel.kind(Kind::Reaction)).await?;
-        let pins = db
-            .query(Filter::new().kind(PINS).identifier(channel))
-            .await?;
+        let reactions = db.query(in_channel.clone().kind(Kind::Reaction)).await?;
+        let pins = db.query(in_channel.kind(SET_PINS)).await?;
         let blocked = self.blocks().await?.keys;
         let shown = messages.iter().filter(|m| !blocked.contains(&m.pubkey));
         let mut all = visible(shown, deletions.iter());
@@ -943,8 +960,7 @@ impl Session {
             .collect();
         let pinned: HashSet<&str> = pins
             .iter()
-            .filter(|p| self.is_relay_key(p.pubkey))
-            .max_by_key(|p| p.created_at)
+            .max_by_key(|p| (p.created_at, p.id))
             .map(|p| tag_values(p, "e").collect())
             .unwrap_or_default();
         let me = self.account().pubkey;
@@ -1020,7 +1036,7 @@ impl Session {
         }
         tags.extend(people.into_iter().map(Tag::public_key));
         let ev = self
-            .group_event(&relay, Kind::ChatMessage, channel, tags, text)
+            .seal_event(community, channel, Kind::ChatMessage, tags, text)
             .await?;
         message(&ev).ok_or_else(|| Error::Invalid("empty message".into()))
     }
@@ -1033,14 +1049,13 @@ impl Session {
         id: EventId,
         emoji: &str,
     ) -> Result<()> {
-        let relay = self.relay_of(community).await?;
         let author = self.author_of(id).await?;
         let tags = [
             Tag::event(id),
             Tag::public_key(author),
             Tag::parse(["k", "9"])?,
         ];
-        self.group_event(&relay, Kind::Reaction, channel, tags, emoji)
+        self.seal_event(community, channel, Kind::Reaction, tags, emoji)
             .await
             .map(drop)
     }
@@ -1053,7 +1068,6 @@ impl Session {
         id: EventId,
         emoji: &str,
     ) -> Result<()> {
-        let relay = self.relay_of(community).await?;
         let mine = Filter::new()
             .kind(Kind::Reaction)
             .author(self.account().pubkey)
@@ -1061,7 +1075,7 @@ impl Session {
         let events = self.client.database().query(mine).await?;
         for r in events.iter().filter(|r| r.content == emoji) {
             let tags = [Tag::event(r.id), Tag::parse(["k", "7"])?];
-            self.group_event(&relay, Kind::GroupDeleteEvent, channel, tags, "")
+            self.seal_event(community, channel, Kind::GroupDeleteEvent, tags, "")
                 .await?;
         }
         Ok(())
@@ -1075,20 +1089,18 @@ impl Session {
         id: EventId,
         pinned: bool,
     ) -> Result<()> {
-        let relay = self.relay_of(community).await?;
-        let key = self.relay_key(&relay).await?;
-        // The relay's list as it is now: the last one sent wins.
+        // The list as I have it: the last one sent wins, mine after it.
         let current = self
             .client
-            .fetch_events(ReqTarget::single(
-                &relay,
-                [Filter::new().author(key).kind(PINS).identifier(channel)],
-            ))
-            .timeout(TIMEOUT)
+            .database()
+            .query(
+                Filter::new()
+                    .kind(SET_PINS)
+                    .custom_tag(SingleLetterTag::LOWERCASE_H, channel),
+            )
             .await?;
-        let mut ids: Vec<EventId> = current
-            .iter()
-            .max_by_key(|p| p.created_at)
+        let last = current.iter().max_by_key(|p| (p.created_at, p.id));
+        let mut ids: Vec<EventId> = last
             .map(|p| {
                 tag_values(p, "e")
                     .filter_map(|e| EventId::from_hex(e).ok())
@@ -1099,10 +1111,12 @@ impl Session {
         if pinned {
             ids.insert(0, id);
         }
-        let tags: Vec<Tag> = ids.into_iter().map(Tag::event).collect();
-        self.group_event(&relay, SET_PINS, channel, tags, "")
-            .await
-            .map(drop)
+        let mut tags = vec![Tag::parse(["h", channel])?];
+        tags.extend(ids.into_iter().map(Tag::event));
+        let after = last.map_or(0, |p| p.created_at.as_secs() + 1);
+        let at = Timestamp::from(Timestamp::now().as_secs().max(after));
+        let list = event::builder(SET_PINS, tags, "")?.custom_created_at(at);
+        self.send_sealed(community, channel, list).await.map(drop)
     }
 
     async fn author_of(&self, id: EventId) -> Result<PublicKey> {
@@ -1124,13 +1138,12 @@ impl Session {
         name: &str,
         caption: &str,
     ) -> Result<ChannelMessage> {
-        let relay = self.relay_of(community).await?;
         let file = self.upload_attachment(bytes, mime, name).await?;
         let ev = self
-            .group_event(
-                &relay,
-                Kind::ChatMessage,
+            .seal_event(
+                community,
                 channel,
+                Kind::ChatMessage,
                 [file.to_imeta()?],
                 caption,
             )
@@ -1197,7 +1210,6 @@ impl Session {
 
     /// My own messages; any message for admins and moderators.
     pub async fn delete_message(&self, community: &str, channel: &str, id: EventId) -> Result<()> {
-        let relay = self.relay_of(community).await?;
         // k and p say what went, and whose, for the audit log (spec § 9, Modération).
         let mut tags = vec![Tag::event(id), Tag::parse(["k", "9"])?];
         if let Some(author) = self
@@ -1209,7 +1221,7 @@ impl Session {
         {
             tags.push(Tag::parse(["p", &author.to_hex()])?);
         }
-        self.group_event(&relay, Kind::GroupDeleteEvent, channel, tags, "")
+        self.seal_event(community, channel, Kind::GroupDeleteEvent, tags, "")
             .await
             .map(drop)
     }
@@ -1255,7 +1267,7 @@ impl Session {
     /// Fetches the state and new messages of a community, then subscribes to it.
     /// Called again when its channels change, to follow the new ones.
     pub(crate) async fn sync_community(&self, id: &str, relay: &str) -> Result<()> {
-        let channels = self.catch_up(id, relay).await?;
+        let (channels, pending) = self.catch_up(id, relay).await?;
         let key = self.relay_key(relay).await?;
         let mut groups = channels.clone();
         groups.push(id.to_string());
@@ -1276,7 +1288,216 @@ impl Session {
             filters.push(live.since(Timestamp::now()));
         }
         self.resubscribe(subscription(id), relay, filters).await?;
-        self.sync_mls(id, relay).await
+        self.sync_and_open(id, relay, pending).await
+    }
+
+    /// Brings `community`'s MLS groups in line, opening the 9011s of `pending`
+    /// on the way; tells the app as if they came live.
+    async fn sync_and_open(&self, id: &str, relay: &str, pending: Vec<Event>) -> Result<()> {
+        let opened = self.sync_mls_with(id, relay, pending).await?;
+        for ev in self.accept(id, relay, opened).await {
+            if let Some(update) = self.message_update(&ev).await {
+                drop(self.updates.send(update));
+            }
+        }
+        Ok(())
+    }
+
+    /// The events inside `opened` that hold up (spec § 13, Messages), oldest
+    /// first, stored. A deletion erases its targets from the store.
+    pub(crate) async fn accept(
+        &self,
+        community: &str,
+        relay: &str,
+        mut opened: Vec<mls::Opened>,
+    ) -> Vec<Event> {
+        let Ok(audiences) = self.audiences(community, relay).await else {
+            return Vec::new();
+        };
+        let private: HashSet<String> = audiences
+            .into_iter()
+            .map(|a| a.group)
+            .filter(|g| g != community)
+            .collect();
+        opened.sort_by_key(|o| o.envelope.created_at);
+        let mut out = Vec::new();
+        for o in opened {
+            let Some(ev) = self.allowed(community, &private, &o).await else {
+                continue;
+            };
+            if self.store(&ev).await.is_ok() {
+                out.push(ev);
+            }
+        }
+        out
+    }
+
+    /// Keeps an accepted event; a deletion erases what it targets.
+    async fn store(&self, ev: &Event) -> Result<()> {
+        let db = self.client.database();
+        if ev.kind == Kind::GroupDeleteEvent {
+            let gone = tag_values(ev, "e").filter_map(|id| EventId::from_hex(id).ok());
+            db.delete(Filter::new().ids(gone)).await?;
+        }
+        db.save_event(ev).await?;
+        Ok(())
+    }
+
+    /// The event inside `o`, if it holds up: mine are held to the same rules.
+    async fn allowed(
+        &self,
+        community: &str,
+        private: &HashSet<String>,
+        o: &mls::Opened,
+    ) -> Option<Event> {
+        let channel = tag_values(&o.envelope, "h").next()?;
+        let group = match private.contains(channel) {
+            true => channel,
+            false => community,
+        };
+        let ev = inner(o, group)?;
+        let key = self.cached_relay_key(&self.relay_of(community).await.ok()?)?;
+        let (policy, can) = self
+            .perms_in(key, community, channel, ev.pubkey)
+            .await
+            .ok()?;
+        let db = self.client.database();
+        // In this channel's store: what a reaction or deletion targets.
+        let target = |id: &str| {
+            let id = EventId::from_hex(id).ok();
+            async move {
+                let t = db.event_by_id(&id?).await.ok()??;
+                let here = tag_values(&t, "h").next() == Some(channel);
+                here.then_some(t)
+            }
+        };
+        let allowed = match ev.kind {
+            Kind::ChatMessage => tag_values(&ev, "mention").all(|r| mentionable(&policy, can, r)),
+            Kind::Reaction => {
+                let to = target(tag_values(&ev, "e").next()?).await?;
+                let again = Filter::new()
+                    .kind(Kind::Reaction)
+                    .author(ev.pubkey)
+                    .event(to.id);
+                (1..=MAX_REACTION).contains(&ev.content.len())
+                    && to.kind == Kind::ChatMessage
+                    && !db
+                        .query(again)
+                        .await
+                        .ok()?
+                        .iter()
+                        .any(|r| r.content == ev.content)
+            }
+            Kind::GroupDeleteEvent => {
+                let mut ok = true;
+                for id in tag_values(&ev, "e") {
+                    ok &= target(id).await.is_some_and(|t| {
+                        matches!(t.kind, Kind::ChatMessage | Kind::Reaction)
+                            && (t.pubkey == ev.pubkey || can.has("manage_messages"))
+                    });
+                }
+                ok
+            }
+            _ => can.has("manage_messages") && tag_values(&ev, "e").count() <= MAX_PINS,
+        };
+        allowed.then_some(ev)
+    }
+
+    /// `pk`'s permissions in `channel` of `community` (spec § 9), with the community's roles.
+    async fn perms_in(
+        &self,
+        key: PublicKey,
+        community: &str,
+        channel: &str,
+        pk: PublicKey,
+    ) -> Result<(Policy, perms::Perms)> {
+        let policy = self.policy(key, community).await?;
+        let roles = self
+            .state(key, Kind::GroupAdmins, community)
+            .await?
+            .and_then(|ev| admins(&ev).remove(&pk))
+            .unwrap_or_default();
+        let now = Timestamp::now().as_secs();
+        let timeout = self
+            .state(key, Kind::GroupMembers, community)
+            .await?
+            .and_then(|ev| timeouts(&ev, now).remove(&pk))
+            .unwrap_or_default();
+        let overrides = self
+            .metadata(key, channel)
+            .await?
+            .map(|m| m.overrides)
+            .unwrap_or_default();
+        let hex = pk.to_hex();
+        let m = perms::Member {
+            pubkey: &hex,
+            roles: &roles,
+            timeout,
+        };
+        let can = policy.effective(&m, Some(&overrides), now);
+        Ok((policy, can))
+    }
+
+    /// Signs `kind` for `channel`, encrypts it in the channel's MLS group and
+    /// sends it in a 9011 (spec § 13, Messages). Returns it, kept locally.
+    async fn seal_event<I>(
+        &self,
+        community: &str,
+        channel: &str,
+        kind: Kind,
+        tags: I,
+        content: &str,
+    ) -> Result<Event>
+    where
+        I: IntoIterator<Item = Tag>,
+    {
+        let mut all = vec![Tag::parse(["h", channel])?];
+        all.extend(tags);
+        self.send_sealed(community, channel, event::builder(kind, all, content)?)
+            .await
+    }
+
+    /// `seal_event` for an event built (with its `h`) by the caller.
+    async fn send_sealed(
+        &self,
+        community: &str,
+        channel: &str,
+        inner: EventBuilder,
+    ) -> Result<Event> {
+        let relay = self.relay_of(community).await?;
+        let inner = inner.finalize(&self.keys)?;
+        let kind = inner.kind;
+        let plain = inner.as_json().into_bytes();
+        let private: HashSet<String> = self
+            .audiences(community, &relay)
+            .await?
+            .into_iter()
+            .map(|a| a.group)
+            .filter(|g| g == channel)
+            .collect();
+        let group = match private.is_empty() {
+            true => community,
+            false => channel,
+        };
+        let sealed = self.seal(community, group, &plain).await?;
+        let tags = [
+            Tag::parse(["h", channel])?,
+            Tag::parse(["k", &kind.as_u16().to_string()])?,
+        ];
+        let envelope = event::build(&self.keys, mls::MESSAGE, tags, &B64.encode(sealed))?;
+        let mine = mls::Opened {
+            envelope: envelope.clone(),
+            group: group.into(),
+            sender: self.account().pubkey,
+            plain,
+        };
+        let inner = self
+            .allowed(community, &private, &mine)
+            .await
+            .ok_or_else(|| Error::Invalid("not allowed here".into()))?;
+        self.publish_to(&relay, &envelope).await?;
+        self.store(&inner).await?;
+        Ok(inner)
     }
 
     /// Who should be in each MLS group of `community` (spec § 13, Groupes):
@@ -1341,8 +1562,9 @@ impl Session {
     }
 
     /// Fetches community `id`'s state and the history of each channel I may
-    /// see since its newest stored message; returns its channel ids.
-    async fn catch_up(&self, id: &str, relay: &str) -> Result<Vec<String>> {
+    /// see since its newest stored message; returns its channel ids, and the
+    /// 9011s fetched, to open.
+    async fn catch_up(&self, id: &str, relay: &str) -> Result<(Vec<String>, Vec<Event>)> {
         self.ensure_relay(relay).await?;
         let key = self.relay_key(relay).await?;
         let answered = !self.fetch_state(relay, &[id.to_string()]).await?.is_empty();
@@ -1366,6 +1588,7 @@ impl Session {
         // Each channel I may see, since its newest stored message: one just
         // opened to me (spec § 9, Salons privés) comes whole.
         // ponytail: one REQ per channel; batch the ones with history if communities grow big.
+        let mut sealed = Vec::new();
         for channel in channels.iter().filter(|c| seen.contains(*c)) {
             let chat = Filter::new()
                 .kinds(CHAT_KINDS)
@@ -1375,6 +1598,7 @@ impl Session {
                 Some(last) => chat.since(last),
                 None => chat,
             };
+            let fetched = history.clone().kind(mls::MESSAGE);
             backfill(history, |f| async move {
                 let events = self
                     .client
@@ -1384,8 +1608,9 @@ impl Session {
                 Ok(events.into_iter().collect())
             })
             .await?;
+            sealed.extend(self.client.database().query(fetched).await?);
         }
-        Ok(channels)
+        Ok((channels, sealed))
     }
 
     /// Replaces the subscription `id`: nostr-sdk refuses an id already in use
@@ -1411,35 +1636,15 @@ impl Session {
 
     /// What a received event changes, if anything. `None` for events of other kinds.
     pub(crate) async fn community_update(&self, ev: &Event) -> Option<Update> {
-        if ev.kind == Kind::ChatMessage {
-            if self.blocks().await.ok()?.keys.contains(&ev.pubkey) {
-                return None;
-            }
-            let mut message = message(ev)?;
-            let (mention, notify) = self.alerting(ev, &message.channel).await;
-            message.mention = mention;
-            return Some(Update::ChannelMessage { message, notify });
+        if ev.kind == mls::MESSAGE {
+            let (community, _, _) = self.home(tag_values(ev, "h").next()?).await?;
+            let relay = self.relay_of(&community).await.ok()?;
+            let sealed = self.open_message(&community, ev).await.ok()?;
+            let opened = self.accept(&community, &relay, sealed).await.pop()?;
+            return self.message_update(&opened).await;
         }
-        let channel = || Some(tag_values(ev, "h").next()?.to_string());
-        if ev.kind == Kind::Reaction
-            || (ev.kind == Kind::GroupDeleteEvent && tag_values(ev, "k").any(|k| k == "7"))
-        {
-            return Some(Update::ChannelChanged {
-                channel: channel()?,
-            });
-        }
-        if ev.kind == PINS && self.is_relay_key(ev.pubkey) {
-            return Some(Update::ChannelChanged {
-                channel: ev.tags.identifier()?.to_string(),
-            });
-        }
-        if ev.kind == Kind::GroupDeleteEvent {
-            return Some(Update::Deleted {
-                channel: tag_values(ev, "h").next()?.to_string(),
-                ids: tag_values(ev, "e")
-                    .filter_map(|id| EventId::from_hex(id).ok())
-                    .collect(),
-            });
+        if SEALED_KINDS.contains(&ev.kind) {
+            return self.message_update(ev).await; // in the clear, from before (spec § 13)
         }
         if ev.kind == Kind::MuteList && ev.pubkey == self.account().pubkey {
             return Some(Update::Blocks);
@@ -1494,13 +1699,44 @@ impl Session {
                     }
                     Kind::GroupMembers => self.sync_mls(&community, &relay).await,
                     _ => match self.catch_up(&community, &relay).await {
-                        Ok(_) => self.sync_mls(&community, &relay).await,
+                        Ok((_, pending)) => self.sync_and_open(&community, &relay, pending).await,
                         Err(e) => Err(e),
                     },
                 };
             }
         }
         Some(Update::Communities)
+    }
+
+    /// What a message, reaction, deletion or pin list changes.
+    async fn message_update(&self, ev: &Event) -> Option<Update> {
+        if ev.kind == Kind::ChatMessage {
+            if self.blocks().await.ok()?.keys.contains(&ev.pubkey) {
+                return None;
+            }
+            let mut message = message(ev)?;
+            let (mention, notify) = self.alerting(ev, &message.channel).await;
+            message.mention = mention;
+            return Some(Update::ChannelMessage { message, notify });
+        }
+        let channel = || Some(tag_values(ev, "h").next()?.to_string());
+        if ev.kind == Kind::Reaction
+            || ev.kind == SET_PINS
+            || (ev.kind == Kind::GroupDeleteEvent && tag_values(ev, "k").any(|k| k == "7"))
+        {
+            return Some(Update::ChannelChanged {
+                channel: channel()?,
+            });
+        }
+        if ev.kind == Kind::GroupDeleteEvent {
+            return Some(Update::Deleted {
+                channel: tag_values(ev, "h").next()?.to_string(),
+                ids: tag_values(ev, "e")
+                    .filter_map(|id| EventId::from_hex(id).ok())
+                    .collect(),
+            });
+        }
+        None
     }
 
     /// The community of group `id` (itself, or the one listing it), with its relay.
@@ -2049,6 +2285,32 @@ fn message(ev: &Event) -> Option<ChannelMessage> {
     })
 }
 
+/// The event in a 9011 opened in `group`, if the envelope vouches for it
+/// (spec § 13, Messages): valid, by the envelope's author who is also the MLS
+/// sender, of kind `k`, in its channel, from about the same time.
+fn inner(o: &mls::Opened, group: &str) -> Option<Event> {
+    let env = &o.envelope;
+    let ev: Event = serde_json::from_slice(&o.plain).ok()?;
+    let sound = ev.verify().is_ok()
+        && ev.pubkey == env.pubkey
+        && ev.pubkey == o.sender
+        && o.group == group
+        && SEALED_KINDS.contains(&ev.kind)
+        && tag_values(env, "k").next() == Some(ev.kind.as_u16().to_string().as_str())
+        && tag_values(&ev, "h").next() == tag_values(env, "h").next()
+        && ev.created_at.as_secs().abs_diff(env.created_at.as_secs()) <= SEAL_SKEW_SECS;
+    sound.then_some(ev)
+}
+
+/// `can` lets its holder mention role `id` (spec § 9, Messages): `everyone`
+/// and roles without `mentionable` need `mention_everyone`.
+fn mentionable(policy: &Policy, can: perms::Perms, id: &str) -> bool {
+    policy.roles.iter().find(|r| r.id == id).is_some_and(|r| {
+        can.has("mention_everyone")
+            || (r.id != perms::EVERYONE && r.attrs.iter().any(|a| a == "mentionable"))
+    })
+}
+
 /// `ev` mentions me: my key, `everyone`, or one of my roles (spec § 9, Messages).
 fn mentions_me(ev: &Event, me: PublicKey, roles: &[String]) -> bool {
     let me = me.to_hex();
@@ -2192,6 +2454,41 @@ mod tests {
             message(&msgs[3]).unwrap().mentions,
             vec!["gardien".to_string()]
         );
+    }
+
+    #[test]
+    fn a_sealed_event_needs_its_envelope_to_vouch_for_it() {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
+        let sealed = |inner: &Event, env_by: &Keys, k: &str, sender: &Keys, group: &str| {
+            let tags = [&["h", "s"][..], &["k", k]];
+            mls::Opened {
+                envelope: ev(env_by, mls::MESSAGE, &tags, inner.created_at.as_secs()),
+                group: group.into(),
+                sender: sender.public_key(),
+                plain: inner.as_json().into_bytes(),
+            }
+        };
+        let now = Timestamp::now().as_secs();
+        let hi = ev(&alice, Kind::ChatMessage, &[&["h", "s"]], now);
+        assert_eq!(
+            inner(&sealed(&hi, &alice, "9", &alice, "c"), "c"),
+            Some(hi.clone())
+        );
+        // Another author or MLS sender, another group, kind, channel or time.
+        assert!(inner(&sealed(&hi, &bob, "9", &alice, "c"), "c").is_none());
+        assert!(inner(&sealed(&hi, &alice, "9", &bob, "c"), "c").is_none());
+        assert!(inner(&sealed(&hi, &alice, "9", &alice, "s"), "c").is_none());
+        assert!(inner(&sealed(&hi, &alice, "7", &alice, "c"), "c").is_none());
+        let elsewhere = ev(&alice, Kind::ChatMessage, &[&["h", "t"]], now);
+        assert!(inner(&sealed(&elsewhere, &alice, "9", &alice, "c"), "c").is_none());
+        let mut late = sealed(&hi, &alice, "9", &alice, "c");
+        late.envelope = ev(&alice, mls::MESSAGE, &[&["h", "s"], &["k", "9"]], now + 601);
+        assert!(inner(&late, "c").is_none());
+        let note = ev(&alice, Kind::TextNote, &[&["h", "s"]], now);
+        assert!(inner(&sealed(&note, &alice, "1", &alice, "c"), "c").is_none());
+        let mut forged = sealed(&hi, &alice, "9", &alice, "c");
+        forged.plain = hi.as_json().replace(&hi.content, "autre").into_bytes();
+        assert!(inner(&forged, "c").is_none());
     }
 
     #[test]

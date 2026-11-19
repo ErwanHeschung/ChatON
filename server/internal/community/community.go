@@ -32,12 +32,11 @@ const (
 
 var idRe = regexp.MustCompile(`^[a-z0-9]{12}$`)
 
-// ChatON's own kinds for pins (spec § 9, Messages): no NIP has them.
+// ChatON's own kinds for pins (spec § 9, Messages): no NIP has them. Both
+// stay in the clear only in stores from before encryption (spec § 13).
 const (
 	KindSetPins nostr.Kind = 9010  // a channel's whole pin list, from a moderator
 	KindPins    nostr.Kind = 39005 // the same, signed by the relay
-	maxPins                = 50
-	maxReaction            = 64 // bytes of an emoji
 )
 
 // Kinds a client may publish; 39000-39005 only come from the relay.
@@ -54,6 +53,7 @@ var ClientKinds = []nostr.Kind{
 	nostr.KindSimpleGroupCreateInvite,
 	nostr.KindSimpleGroupJoinRequest,
 	nostr.KindSimpleGroupLeaveRequest,
+	KindMLSMessage,
 	KindCommit,
 	KindGroupInfo,
 }
@@ -544,64 +544,25 @@ func (g *Groups) Check(ctx context.Context, ev nostr.Event) (bool, string) {
 	switch ev.Kind {
 	case KindCommit, KindGroupInfo:
 		return false, "" // CheckMLS, last
-	case nostr.KindSimpleGroupChatMessage:
+	case nostr.KindSimpleGroupChatMessage, nostr.KindReaction, KindSetPins:
+		return reject("invalid: messages, reactions and pins are encrypted (9011)")
+	case KindMLSMessage:
+		// What it carries, by k (spec § 13, Messages): the text, mentions and targets are hidden.
+		need := map[string]string{"9": "send_messages", "7": "add_reactions", "9005": "view_channel", "9010": "manage_messages"}[tagValue(ev, "k")]
 		switch {
 		case group == c || group.LiveKit:
 			return reject("invalid: write in a text channel")
-		case !can.Has("send_messages"):
-			return reject("restricted: you can't write here")
+		case need == "":
+			return reject("invalid: k is 9, 7, 9005 or 9010")
+		case !can.Has(need):
+			return reject("restricted: this needs %s here", need)
 		}
-		// Mentions (spec § 9, Messages): @everyone and unmentionable roles need mention_everyone.
-		for t := range ev.Tags.FindAll("mention") {
-			r, ok := policy.role(t[1])
-			switch {
-			case !ok:
-				return reject("invalid: unknown role %q", t[1])
-			case (r.ID == Everyone || !slices.Contains(r.Attrs, "mentionable")) && !can.Has("mention_everyone"):
-				return reject("restricted: mentioning %s needs mention_everyone", r.Name)
-			}
-		}
-		if s := g.layout(id).Slowmode; s > 0 && !can.Has("manage_messages") && !can.Has("manage_channels") {
+		if s := g.layout(id).Slowmode; s > 0 && need == "send_messages" && !can.Has("manage_messages") && !can.Has("manage_channels") {
 			now, key := nostr.Now(), id+author.Hex()
 			if wait := int64(g.spoke[key]) + int64(s) - int64(now); wait > 0 {
 				return reject("slow-mode: wait %ds", wait)
 			}
 			g.spoke[key] = now
-		}
-	case nostr.KindReaction:
-		target, _ := nostr.IDFromHex(tagValue(ev, "e"))
-		switch {
-		case group == c || group.LiveKit:
-			return reject("invalid: react in a text channel")
-		case !can.Has("add_reactions"):
-			return reject("restricted: you can't react here")
-		case ev.Content == "" || len(ev.Content) > maxReaction:
-			return reject("invalid: a reaction is 1 to %d bytes", maxReaction)
-		case !g.messageIn(id, target):
-			return reject("invalid: react to a message of this channel")
-		}
-		for prev := range g.query(nostr.Filter{Kinds: []nostr.Kind{nostr.KindReaction}, Authors: []nostr.PubKey{author}, Tags: nostr.TagMap{"e": {target.Hex()}}}, 100) {
-			if prev.Content == ev.Content {
-				return reject("duplicate: already reacted with this")
-			}
-		}
-	case KindSetPins:
-		switch {
-		case group == c || group.LiveKit:
-			return reject("invalid: pin in a text channel")
-		case !can.Has("manage_messages"):
-			return reject("restricted: pinning needs manage_messages")
-		}
-		n := 0
-		for t := range ev.Tags.FindAll("e") {
-			n++
-			target, err := nostr.IDFromHex(t[1])
-			if err != nil || !g.messageIn(id, target) {
-				return reject("invalid: pin messages of this channel")
-			}
-		}
-		if n > maxPins {
-			return reject("invalid: %d pins at most", maxPins)
 		}
 	case nostr.KindSimpleGroupEditMetadata:
 		return g.checkEdit(ev, group)
@@ -916,7 +877,7 @@ func (g *Groups) Readable(readers []nostr.PubKey, ev nostr.Event) bool {
 			return true
 		}
 		switch ev.Kind {
-		case nostr.KindSimpleGroupChatMessage, nostr.KindReaction, nostr.KindSimpleGroupDeleteEvent:
+		case KindMLSMessage, nostr.KindSimpleGroupChatMessage, nostr.KindReaction, nostr.KindSimpleGroupDeleteEvent:
 			if k := tagValue(ev, "k"); ev.Kind == nostr.KindSimpleGroupDeleteEvent && (k == "9001" || k == "9009") {
 				if can := g.perms(c, pk, nil); can.Has("view_audit_log") || (k == "9009" && can.Has("manage_invites")) {
 					return true
@@ -941,14 +902,6 @@ func (g *Groups) Readable(readers []nostr.PubKey, ev nostr.Event) bool {
 	return false
 }
 
-// messageIn: id is a message (9) of channel. g.mu held.
-func (g *Groups) messageIn(channel string, id nostr.ID) bool {
-	for ev := range g.query(nostr.Filter{IDs: []nostr.ID{id}}, 1) {
-		return ev.Kind == nostr.KindSimpleGroupChatMessage && groupID(ev) == channel
-	}
-	return false
-}
-
 // seesChannel: group id isn't a private channel, or one of readers has
 // view_channel in it (spec § 9, Salons privés). g.mu held.
 func (g *Groups) seesChannel(readers []nostr.PubKey, id string) bool {
@@ -965,17 +918,7 @@ func (g *Groups) seesChannel(readers []nostr.PubKey, id string) bool {
 
 // saved applies an accepted group event and publishes the new state.
 func (g *Groups) saved(ctx context.Context, ev nostr.Event) {
-	if !slices.Contains(ClientKinds, ev.Kind) || ev.Kind == nostr.KindSimpleGroupChatMessage || ev.Kind == nostr.KindReaction || ev.Kind == KindCommit || ev.Kind == KindGroupInfo {
-		return
-	}
-	if ev.Kind == KindSetPins {
-		g.mu.Lock()
-		defer g.unlock()
-		pins := nostr.Event{Kind: KindPins, Tags: nostr.Tags{{"d", groupID(ev)}}}
-		for t := range ev.Tags.FindAll("e") {
-			pins.Tags = append(pins.Tags, nostr.Tag{"e", t[1]})
-		}
-		g.emit(ctx, groupID(ev), pins)
+	if !slices.Contains(ClientKinds, ev.Kind) || ev.Kind == KindMLSMessage || ev.Kind == KindCommit || ev.Kind == KindGroupInfo {
 		return
 	}
 	g.mu.Lock()
