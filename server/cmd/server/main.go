@@ -140,7 +140,17 @@ func main() {
 	})
 
 	log.Printf("ChatON %s on %s (db %s)", s.PublicURL, s.Port, s.DBPath)
-	if err := http.ListenAndServe(s.Port, configs.SetupCORS(cfg, media.Guard(rl))); err != nil {
+	srv := &http.Server{
+		Addr:    s.Port,
+		Handler: configs.SecureHeaders(configs.SetupCORS(cfg, media.Guard(rl))),
+		// A client that never finishes its headers doesn't hold a connection.
+		// ponytail: no read timeout on bodies, it would cut WebSockets; a slow
+		// upload holds one connection, add a per-handler deadline if it matters.
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
 }

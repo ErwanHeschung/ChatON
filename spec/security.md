@@ -23,6 +23,7 @@ Ce que ChatON protège, contre qui, et ce qu'il ne protège pas. Les formats son
 - **Confidentialité persistante dans les communautés** : MLS efface les clés après usage. Qui vole un appareil ne déchiffre pas, avec ses clés, le chiffré que le relais a stocké hier (il lit en revanche ce que la base locale garde, ci-dessous).
 - **Liaison d'appareils** (§ 8) : la clé ne passe qu'entre mes deux appareils, chiffrée par SPAKE2 ; l'instance relaie sans pouvoir la lire, et ne la stocke jamais.
 - **Clés sur l'appareil** : dans le trousseau de l'OS (Keychain, Keystore, Secret Service), jamais en clair sur disque.
+- **Fichiers servis par l'instance** : chaque réponse porte `X-Content-Type-Options: nosniff` et `Content-Security-Policy: default-src 'none'; sandbox`. Un fichier envoyé (un SVG, une page HTML) n'exécute jamais de script sur l'origine de l'instance. Le serveur coupe une connexion qui n'envoie pas ses en-têtes en 10 s.
 
 ## Ce que l'instance hôte voit encore
 
@@ -32,6 +33,7 @@ C'est ce dont elle a besoin pour faire son travail, et rien ne le cache aujourd'
 - **Communautés** : la liste des membres, leurs rôles et les permissions de ces rôles, l'identifiant des salons et des catégories, les surcharges de permissions, le mode lent ; qui poste dans quel salon, quand, quel genre d'événement (`k` : message, réaction…), et la taille arrondie à 256 octets ; qui est dans quel salon vocal (`39004`) ; les invitations et leurs utilisations ; les bans et exclusions (pas leur raison). Des réglages chiffrés, quand ils changent et lesquels sont égaux, et la taille arrondie des noms (§ 13).
 - **Présence** : en MP, qu'une clé de présence est en ligne, sans savoir de qui ; dans une communauté, qui est en ligne (pas son statut).
 - **Appels en MP** : qui appelle qui, quand.
+- **MP en MLS** (§ 15) : l'instance du créateur d'un salon voit ses membres, qui écrit quand, et la taille arrondie des messages ; les instances des membres voient arriver un réveil (gift wrap) à chaque message.
 - **Fichiers** : leur taille et qui les envoie ; jamais leur contenu.
 
 ## Ce qui n'est pas protégé
@@ -40,7 +42,7 @@ C'est ce dont elle a besoin pour faire son travail, et rien ne le cache aujourd'
 - **Historique pour un nouveau venu** : il ne lit que ce qui suit son arrivée, et un nouvel appareil aussi. C'est voulu.
 - **Ce qui a été envoyé avant le chiffrement** (étapes 13c et 13e) reste en clair sur le relais. Une communauté créée avant 13e n'a pas de clé de métadonnées : ses noms restent en clair.
 - **La clé de métadonnées est dans le lien** : qui a le lien lit les noms, même sans entrer. Un membre retiré la garde ; on ne la change pas encore.
-- **Messages privés sans confidentialité persistante** (NIP-17) : qui vole ma clé (`nsec`) lit tous mes MP passés stockés sur les relais. Les MP passeront en MLS plus tard (étape 13h).
+- **MP restés en NIP-17** : avec qui n'a pas de client MLS, et l'historique d'avant l'étape 13h. Qui vole ma clé (`nsec`) lit ces MP-là, stockés sur les relais. Les MP en MLS (§ 15) ont la confidentialité persistante.
 - **Première rencontre** : je trouve la clé d'un contact par l'annuaire de son instance (NIP-05). Une instance malveillante pourrait donner une fausse clé dès le premier contact ; seul le numéro de sécurité, comparé en personne ou en appel, le révèle (§ 14). Si elle change la clé plus tard, l'app avertit. Ce qu'un appareil sait (clés vérifiées, première clé de chaque handle) n'est pas partagé avec mes autres appareils : chacun repart de zéro.
 - **Déni de service** : une instance peut refuser de servir, effacer, retarder. Un membre peut bloquer un groupe MLS avec un commit invalide ; un modérateur le recrée et bannit l'auteur (§ 13).
 - **Appareil volé** : la base locale garde les messages déchiffrés ; elle compte sur le chiffrement du disque par l'OS (activé par défaut sur Android et iOS, à activer sur un ordinateur). Déverrouillé, il lit tout ce que l'app affiche.
