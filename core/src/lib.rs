@@ -61,6 +61,8 @@ pub enum Error {
     WrongCode,
     #[error("wrong password for this encrypted key")]
     WrongPassword,
+    #[error("you're no longer in this group")]
+    NotInGroup,
     #[error("link code expired, or no device is showing it")]
     CodeExpired,
     #[error("the other device refused the link")]

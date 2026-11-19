@@ -78,6 +78,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | 30443 | KeyPackage MLS d'un appareil (§ 15), comme Marmot | — | oui | 13h |
 | 444 | Welcome MLS d'un salon de MP (« rumeur » dans un gift wrap, § 15), comme Marmot | 59 | **non** | 13h |
 | **9015** | **Réveil** d'un membre d'un salon de MP, pour sa notification push (« rumeur » dans un gift wrap, § 15) | 59 | **non** | 13h |
+| **9016** | **Retrait** d'un membre d'un salon de MP, par son propriétaire (« rumeur » dans un gift wrap, § 15) | 59 | **non** | 13j |
 | 10000 | Mes blocages (sourdine) : clés et instances, **contenu privé** chiffré pour moi (§ 5) | 51 | oui | 10 |
 | 24242 | Autorisation Blossom (envoi d'un fichier, § 10) | Blossom BUD-01 | oui | 6b |
 
@@ -700,6 +701,8 @@ Mêmes suite, credential, enveloppes et vérifications qu'au § 13 (`9012`, `901
 - **Plus tard** (nouvel appareil, appareil sans `30443`, groupe recréé) : external commit sur le dernier `9013`, comme au § 13. L'appareil lit ce qui suit son entrée : un appareil lié ne voit pas l'historique MLS d'avant sa liaison.
 - **Ajouter quelqu'un** : le propriétaire publie un nouveau `9014`, puis un commit avec ses appareils et un Welcome, comme à la création. **Retirer** : un nouveau `9014` sans lui ; les clients retirent ses feuilles (§ 13, « Suivre les membres »).
 - Côté client, seul un **groupe** (3 membres ou plus) change de membres, et il en garde au moins 3 : un 1:1 reste un 1:1 (§ 5). Ajouter à un 1:1 crée un nouveau groupe. Chaque nouveau membre doit avoir un `30443`.
+- **Prévenir qui est retiré** : il ne lit plus R, pas même le `9014` qui le retire. Le propriétaire lui envoie donc, dans un gift wrap, une rumeur `9016` `["h", R]` au contenu vide (vecteur `dm_removed_rumor`). Son client ne la croit que si son auteur est le propriétaire de R.
+- **Fin d'un salon pour moi** : quand je pars (`9022`), quand je suis retiré, ou quand un groupe tombe sous 3 membres par des départs (il se confondrait avec le 1:1 des deux qui restent), mon client oublie le groupe MLS et garde la conversation **en lecture seule** : il n'y écrit plus, ni en MLS ni en NIP-17, pour ne pas recréer le groupe sans le vouloir. Un nouveau Welcome dans R la rouvre.
 
 ### Messages
 
@@ -718,4 +721,4 @@ Le client écrit en MLS si **chaque autre membre** a au moins un `30443` ; sinon
 
 - Si l'instance hôte disparaît, le salon disparaît avec elle : ses membres en recréent un ailleurs (plus tard, le client le fera de lui-même).
 - Le relais hôte voit qui est dans quel salon, qui écrit quand, et la taille arrondie des messages ; pas leur contenu ni leur nom (`subject`).
-- Un membre retiré ne lit plus rien de R, pas même le `9014` qui le retire : son client ne l'apprend que par le refus du relais quand il écrit.
+- Le `9016` qui prévient un membre retiré n'est envoyé qu'une fois : perdu, son client ne l'apprend que par le refus du relais quand il écrit.

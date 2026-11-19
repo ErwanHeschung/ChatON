@@ -15,7 +15,7 @@
     <app-chat
       chat
       [messages]="messages()"
-      [disabled]="inChannel() ? !!timedOut() : !dm.selected()"
+      [disabled]="inChannel() ? !!timedOut() : !dm.selected() || dm.left()"
       [error]="inChannel() ? community.sendError() : dm.sendError()"
       [candidates]="candidates()"
       (send)="send($event)"
@@ -32,6 +32,14 @@
       }
       @if (!inChannel() && dm.keyChanged(); as pubkey) {
         <app-key-banner banner [pubkey]="pubkey" />
+      }
+      @if (!inChannel() && dm.left()) {
+        <p banner class="timeout" role="status">
+          <svg [lucideIcon]="out" size="16"></svg>
+          <span i18n="@@chat.left-group"
+            >You're no longer in this group: you can read, not write.</span
+          >
+        </p>
       }
       @if (timedOut(); as until) {
         <p banner class="timeout" role="status">

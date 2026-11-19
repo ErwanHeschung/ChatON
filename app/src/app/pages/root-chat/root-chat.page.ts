@@ -6,7 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { LucideClock, LucideDynamicIcon } from '@lucide/angular';
+import { LucideClock, LucideDynamicIcon, LucideLogOut } from '@lucide/angular';
 import { DatePipe } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
 import { Chat } from '@components/chats/chat/chat';
@@ -75,6 +75,7 @@ export class RootChat {
     return this.inChannel() && until > this.now() ? until : 0;
   });
   protected readonly clock = LucideClock;
+  protected readonly out = LucideLogOut;
 
   constructor() {
     // Lift the banner when the timeout ends: the relay doesn't announce it.

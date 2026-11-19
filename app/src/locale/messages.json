@@ -487,6 +487,8 @@
     "presence.dnd": "Do not disturb",
     "presence.invisible": "Invisible",
     "presence.offline": "Offline",
-    "channel.slowmode-off": "Off"
+    "channel.slowmode-off": "Off",
+    "group.leave": "Leave the group",
+    "chat.left-group": "You're no longer in this group: you can read, not write."
   }
 }

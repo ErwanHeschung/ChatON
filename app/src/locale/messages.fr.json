@@ -491,6 +491,8 @@
     "safety.unmark": " Retirer la vérification ",
     "safety.mark": " Marquer comme vérifié ",
     "safety.label": "Numéro de sécurité",
-    "safety.hint": " Comparez-le avec le sien, en personne ou en appel. Mêmes chiffres : c'est bien la bonne personne. "
+    "safety.hint": " Comparez-le avec le sien, en personne ou en appel. Mêmes chiffres : c'est bien la bonne personne. ",
+    "group.leave": "Quitter le groupe",
+    "chat.left-group": "Vous n'êtes plus dans ce groupe : vous pouvez lire, pas écrire."
   }
 }

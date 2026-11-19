@@ -51,6 +51,7 @@ impl From<Error> for CmdError {
             Error::KeyMismatch => "key_mismatch",
             Error::WrongCode => "wrong_code",
             Error::WrongPassword => "wrong_password",
+            Error::NotInGroup => "not_in_group",
             Error::CodeExpired => "code_expired",
             Error::LinkRefused => "link_refused",
             Error::InvalidInvite => "invalid_invite",
@@ -483,6 +484,12 @@ async fn set_room_members(
         .await?
         .set_room_members(&room, &members)
         .await?)
+}
+
+/// Leaves the MLS group `room`: its conversation stays, read-only.
+#[tauri::command]
+async fn leave_room(state: State<'_, App>, room: Vec<PublicKey>) -> Res<()> {
+    Ok(session(&state).await?.leave_room(&room).await?)
 }
 
 #[tauri::command]
@@ -1104,6 +1111,7 @@ pub fn run() {
             send_dm,
             name_group,
             set_room_members,
+            leave_room,
             conversations,
             messages,
             communities,

@@ -880,6 +880,38 @@ async fn a_group_grows_and_shrinks() {
     assert!(hers.iter().all(|c| c.last.text != "sans Carol"));
     let res = alice.set_room_members(&three, &[b]).await;
     assert!(matches!(res, Err(Error::Invalid(_))), "{res:?}");
+    // Carol is told (spec § 15): the group is read-only for her, not made anew.
+    // Under the members of the last message she could open: four, or three
+    // if she was out before reading "salut Dave".
+    let out = eventually("carol knows she's out", || async {
+        let convs = carol.conversations().await.ok()?;
+        convs.into_iter().find(|c| c.left && c.room.contains(&a))
+    })
+    .await;
+    let res = carol.send_dm(&out.room, "encore là ?").await;
+    assert!(matches!(res, Err(Error::NotInGroup)), "{res:?}");
+
+    // Dave leaves: down to two, the group is over for everyone; their 1:1 isn't.
+    dave.leave_room(&three).await.unwrap();
+    let res = dave.send_dm(&three, "oups").await;
+    assert!(matches!(res, Err(Error::NotInGroup)), "{res:?}");
+    eventually("alice sees the group end", || async {
+        let convs = alice.conversations().await.ok()?;
+        convs
+            .iter()
+            .any(|c| c.room == three && c.left)
+            .then_some(())
+    })
+    .await;
+    let res = alice.send_dm(&three, "il reste qui ?").await;
+    assert!(matches!(res, Err(Error::NotInGroup)), "{res:?}");
+    let one_to_one = alice.send_dm(&[b], "rien qu'à toi").await.unwrap();
+    assert_eq!(one_to_one.room.len(), 2);
+    eventually("bob gets the 1:1", || async {
+        let msgs = bob.messages(&[a]).await.ok()?;
+        msgs.iter().any(|m| m.text == "rien qu'à toi").then_some(())
+    })
+    .await;
 }
 
 /// A stand-in push service on 127.0.0.1: answers 201 and reports each push.

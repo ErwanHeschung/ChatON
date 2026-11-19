@@ -25,8 +25,12 @@ pub(crate) const ROOM: Kind = Kind::Custom(9014);
 pub(crate) const WELCOME: Kind = Kind::Custom(444);
 /// Wakes a member up for their push notification (a rumor, in a gift wrap).
 pub(crate) const WAKE: Kind = Kind::Custom(9015);
+/// Its owner took me out of a room (a rumor, in a gift wrap).
+pub(crate) const REMOVED: Kind = Kind::Custom(9016);
 /// A rumor I opened in a room, kept in my local database: never published.
 pub(crate) const OPENED: Kind = Kind::Custom(4444);
+/// A room I'm out of, read-only from now on: local, never published.
+const GONE: Kind = Kind::Custom(4445);
 /// Rumor and envelope time may differ this much (spec § 15, Messages).
 const SKEW_SECS: u64 = 600;
 /// How far back a room's live subscription starts.
@@ -41,6 +45,8 @@ pub(crate) struct Room {
     pub members: Vec<PublicKey>,
     /// Its list's time: of two rooms of the same people, the oldest one wins.
     pub at: Timestamp,
+    /// How many its list names, before departures: more than 2, a group.
+    pub listed: usize,
 }
 
 /// A room I know of: from a welcome sent to me (or to myself, for my other devices).
@@ -69,6 +75,23 @@ pub(crate) fn rumor_in(o: &Opened, room: &Room) -> Option<UnsignedEvent> {
         && rumor.kind.as_u16().to_string() == k
         && skew <= SKEW_SECS;
     ok.then_some(rumor)
+}
+
+/// What a room's live subscription follows.
+const ROOM_KINDS: [Kind; 5] = [
+    mls::MESSAGE,
+    mls::COMMIT,
+    mls::GROUP_INFO,
+    ROOM,
+    Kind::GroupLeaveRequest,
+];
+
+/// My marker that `room` is over for me.
+fn gone(me: PublicKey, room: &str) -> Filter {
+    Filter::new()
+        .author(me)
+        .kind(GONE)
+        .custom_tag(SingleLetterTag::LOWERCASE_H, room)
 }
 
 fn subscription(room: &str) -> SubscriptionId {
@@ -170,31 +193,92 @@ impl Session {
             owner: self.account().pubkey,
             members: members.to_vec(),
             at: list.created_at,
+            listed: members.len(),
         };
         self.follow_room(&room).await?;
         self.sync_room(&room, None, Vec::new(), true).await?;
         Ok(room)
     }
 
-    /// Keeps `room` and follows it live; or lets it go, if I'm not in it.
-    async fn follow_room(&self, room: &Room) -> Result<()> {
-        if !room.members.contains(&self.account().pubkey) {
-            self.rooms.lock().map_err(|_| poisoned())?.remove(&room.id);
-            drop(self.client.unsubscribe(&subscription(&room.id)).await);
-            return Ok(());
+    /// Keeps `room` and follows it live; or, if it's over for me, lets it go
+    /// (spec § 15, Fin d'un salon pour moi). Whether it's followed.
+    async fn follow_room(&self, room: &Room) -> Result<bool> {
+        let me = self.account().pubkey;
+        // A group down to two by departures would pass for their 1:1.
+        if !room.members.contains(&me) || (room.listed > 2 && room.members.len() < 3) {
+            self.mark_gone(&room.id).await?;
+            return Ok(false);
         }
+        self.client.database().delete(gone(me, &room.id)).await?;
         self.rooms
             .lock()
             .map_err(|_| poisoned())?
             .insert(room.id.clone(), room.clone());
         let filter = Filter::new()
-            .kinds([mls::MESSAGE, mls::COMMIT, mls::GROUP_INFO, ROOM])
+            .kinds(ROOM_KINDS)
             .custom_tag(SingleLetterTag::LOWERCASE_H, &room.id)
             // An event signed just before, stored just after: not lost between
             // this and the catch-up. Read twice, it doesn't open twice.
             .since(Timestamp::now() - LIVE_SLACK_SECS);
         self.resubscribe(subscription(&room.id), &room.relay, vec![filter])
-            .await
+            .await?;
+        Ok(true)
+    }
+
+    /// `id` is over for me: no more following it, its group forgotten, its
+    /// conversation read-only. Once.
+    async fn mark_gone(&self, id: &str) -> Result<()> {
+        self.rooms.lock().map_err(|_| poisoned())?.remove(id);
+        drop(self.client.unsubscribe(&subscription(id)).await);
+        self.mls()?.forget(id)?;
+        let me = self.account().pubkey;
+        if self.client.database().count(gone(me, id)).await? > 0 {
+            return Ok(());
+        }
+        let marker = event::build(&self.keys, GONE, [Tag::parse(["h", id])?], "")?;
+        self.client.database().save_event(&marker).await?;
+        drop(self.updates.send(crate::community::Update::Rooms));
+        Ok(())
+    }
+
+    /// The conversations of the rooms I'm out of: the members of the last
+    /// message I kept in each.
+    pub(crate) async fn gone_rooms(&self) -> Result<Vec<Vec<PublicKey>>> {
+        let me = self.account().pubkey;
+        let db = self.client.database();
+        let mut rooms = Vec::new();
+        for marker in db.query(Filter::new().author(me).kind(GONE)).await?.iter() {
+            let Some(id) = tag_values(marker, "h").next() else {
+                continue;
+            };
+            let last = Filter::new()
+                .author(me)
+                .kind(OPENED)
+                .custom_tag(SingleLetterTag::LOWERCASE_H, id)
+                .limit(1);
+            let kept = db.query(last).await?;
+            let Some(rumor) = kept
+                .first()
+                .and_then(|ev| serde_json::from_str::<UnsignedEvent>(&ev.content).ok())
+            else {
+                continue;
+            };
+            let named: Vec<PublicKey> = rumor.tags.public_keys().collect();
+            rooms.push(dm::room(rumor.pubkey, &named));
+        }
+        Ok(rooms)
+    }
+
+    /// Leaves the group `room` (me included): a 9022, then it's over for me.
+    pub async fn leave_room(&self, room: &[PublicKey]) -> Result<()> {
+        let me = self.account().pubkey;
+        let r = self
+            .known_room(&dm::room(me, room))
+            .filter(|r| r.listed > 2)
+            .ok_or_else(|| Error::Invalid("not a group in MLS".into()))?;
+        self.group_event(&r.relay, Kind::GroupLeaveRequest, &r.id, Vec::new(), "")
+            .await?;
+        self.mark_gone(&r.id).await
     }
 
     /// Brings my group of `room` in line (spec § 13, Suivre les membres), opening
@@ -402,6 +486,7 @@ impl Session {
         let events = self.client.database().query(filter).await?;
         let blocks = self.blocks().await?;
         let mut known: HashMap<String, Known> = HashMap::new();
+        let mut removed = Vec::new();
         for ev in events.iter() {
             let Ok(UnwrappedGift { sender, rumor }) = UnwrappedGift::from_gift_wrap(&self.keys, ev)
             else {
@@ -413,6 +498,10 @@ impl Session {
                     _ => None,
                 })
             };
+            if rumor.kind == REMOVED && rumor.pubkey == sender {
+                removed.extend(tag("h").map(|id| (id, sender, rumor.created_at)));
+                continue;
+            }
             let (Some(id), Some(relay)) = (tag("h"), tag("relay")) else {
                 continue;
             };
@@ -443,6 +532,16 @@ impl Session {
                 },
             );
         }
+        // Taken out by its owner after my last welcome (spec § 15): over for me.
+        for (id, by, at) in removed {
+            let after = known
+                .get(&id)
+                .is_some_and(|k| k.owner == by && k.welcome.as_ref().is_none_or(|(_, w)| *w < at));
+            if after {
+                known.remove(&id);
+                self.mark_gone(&id).await?;
+            }
+        }
         Ok(known)
     }
 
@@ -469,7 +568,9 @@ impl Session {
 
     async fn catch_up_room(&self, id: &str, known: Known) -> Result<Vec<Message>> {
         let room = self.load_room(id, &known.relay, known.owner).await?;
-        self.follow_room(&room).await?;
+        if !self.follow_room(&room).await? {
+            return Ok(Vec::new());
+        }
         // From a little before the last one I kept: the rest opened already.
         let last = Filter::new()
             .author(self.account().pubkey)
@@ -522,6 +623,7 @@ impl Session {
             id: id.into(),
             relay: relay.into(),
             owner,
+            listed: named.len().max(members.len()),
             members,
             at: list.created_at,
         })
@@ -529,8 +631,7 @@ impl Session {
 
     /// `ev` is of a room I follow.
     pub(crate) fn follows_room(&self, ev: &Event) -> bool {
-        let kinds = [mls::MESSAGE, mls::COMMIT, mls::GROUP_INFO, ROOM];
-        kinds.contains(&ev.kind)
+        ROOM_KINDS.contains(&ev.kind)
             && tag_values(ev, "h")
                 .next()
                 .is_some_and(|id| self.rooms.lock().is_ok_and(|r| r.contains_key(id)))
@@ -546,9 +647,11 @@ impl Session {
             .get(id)
             .cloned()
             .ok_or(Error::NotFound)?;
-        if ev.kind == ROOM {
+        if ev.kind == ROOM || ev.kind == Kind::GroupLeaveRequest {
             let room = self.load_room(id, &room.relay, room.owner).await?;
-            self.follow_room(&room).await?;
+            if !self.follow_room(&room).await? {
+                return Ok(Vec::new());
+            }
             let opened = self.sync_room(&room, None, Vec::new(), true).await?;
             return Ok(self.keep(&room, opened).await);
         }
@@ -627,18 +730,26 @@ impl Session {
         let room = Room {
             members: members.clone(),
             at: list.created_at,
-            ..old
+            listed: members.len(),
+            ..old.clone()
         };
         self.follow_room(&room).await?;
         self.sync_room(&room, None, Vec::new(), true).await?;
         drop(self.updates.send(crate::community::Update::Rooms));
+        // They can't read the list that takes them out: told apart (spec § 15).
+        let notice =
+            event::builder(REMOVED, [Tag::parse(["h", &room.id])?], "")?.finalize_unsigned(me);
+        for pk in old.members.iter().filter(|pk| !members.contains(pk)) {
+            let gift = GiftWrapBuilder::new(*pk, notice.clone()).finalize(&self.keys)?;
+            drop(self.send_to_inbox(*pk, &gift).await); // ponytail: not retried
+        }
         Ok(members)
     }
 
     /// A gift wrap that isn't a message: a welcome brings a room in; a wake
     /// says a message is there, in case it didn't come live.
     pub(crate) async fn welcomed(&self, ev: &Event) -> Result<Vec<Message>> {
-        let UnwrappedGift { rumor, .. } = UnwrappedGift::from_gift_wrap(&self.keys, ev)?;
+        let UnwrappedGift { sender, rumor } = UnwrappedGift::from_gift_wrap(&self.keys, ev)?;
         let id = rumor.tags.iter().find_map(|t| match t.as_slice() {
             [k, v, ..] if k == "h" => Some(v.clone()),
             _ => None,
@@ -646,6 +757,9 @@ impl Session {
         let room = id.and_then(|id| self.rooms.lock().ok()?.get(&id).cloned());
         match room {
             Some(room) if rumor.kind == WAKE => self.woken(&room, rumor.created_at).await,
+            Some(room) if rumor.kind == REMOVED && sender == room.owner => {
+                self.mark_gone(&room.id).await.map(|()| Vec::new())
+            }
             _ if [WELCOME, WAKE].contains(&rumor.kind) => self.sync_rooms().await,
             _ => Ok(Vec::new()),
         }
@@ -688,6 +802,7 @@ mod tests {
             owner: alice.public_key(),
             members: dm::room(alice.public_key(), &[bob.public_key()]),
             at: Timestamp::from_secs(1),
+            listed: 2,
         };
         let rumor = |by: &Keys, kind: Kind, to: &[PublicKey]| {
             let tags = to.iter().map(|pk| Tag::public_key(*pk));
