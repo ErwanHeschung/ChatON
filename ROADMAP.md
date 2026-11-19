@@ -168,7 +168,7 @@ Avec NIP-17, **les messages privés sont chiffrés de bout en bout dès l'étape
 - CI (`ci.yml`) sur `main` et chaque PR : gofmt, vet et tests Go, fmt, clippy et tests du core, e2e contre deux serveurs, ESLint, Prettier et build de l'app. La release la lance avant de publier.
 - Plus tard : macOS et iOS (signature Apple payante), signature Windows (SmartScreen), mise à jour automatique (`tauri-plugin-updater`), F-Droid, Play Store, APK armv7 et x86_64, build Tauri (libwebrtc) et e2e voix en CI.
 
-## Étape 12 : communautés complètes et présence (en cours)
+## Étape 12 : communautés complètes et présence ✅
 
 Livrée en sous-étapes, chacune testée et poussée à part.
 
@@ -184,7 +184,7 @@ Livrée en sous-étapes, chacune testée et poussée à part.
 - **12j, mentions, non-lus, notifications ✅** : `spec/protocol.md` § 9 « Messages » et « Non-lus et notifications ». Mention : `["p", clé]` pour une personne, `["mention", rôle|everyone]` ; le relais refuse un rôle inconnu, et `everyone` ou un rôle non `mentionable` sans `mention_everyone`. Non-lus et niveaux (`all`, `mentions` par défaut, `none`) gardés par l'appareil dans `reads.json` (`reads.rs`), le premier passage comptant l'historique comme lu ; pas de synchronisation entre appareils. Core : `post` (réponse et mentions), `mark_read`, `set_notify_level`, `Channel.unread` et `mentions`, `ChannelMessage.mentions` et `mention`, `Community.notify`, `Update::ChannelMessage.notify` (le core décide ; rien pour un message de plus de 2 min, venu du rattrapage). App : autocomplétion `@`, puces et ligne teintée, pilule et badge de mentions dans les salons et le rail, groupe Notifications du menu, alerte bureau. `TestMessages`, test unitaire des comptes, e2e `mentions_unreads_and_notify`.
 - **12k, présence ✅** : `spec/protocol.md` § 12. Statut choisi (`online`, `idle`, `dnd`, `invisible`) et `epoch` dans un `30078` chiffré pour moi, partagé par mes appareils. En MP, une clé de présence dérivée de ma clé et d'`epoch`, donnée par le tag `presence` de mes rumeurs : seuls ceux à qui j'écris me voient, et bloquer quelqu'un change la clé. Signal éphémère `24136` toutes les 60 s, `offline` en partant (invisible, nouvelle clé) ; dans une communauté, signé par moi avec `h`. Relais (`internal/presence`) : en mémoire seulement, 150 s, oublié à la déconnexion ; sans `h`, d'un utilisateur local authentifié ; avec `h`, d'un membre, lu par les membres. Core : `presence.rs` (`set_status`, `set_away`, un abonnement par relais renouvelé quand un contact m'écrit ou que mes communautés changent, les signaux traités en direct dans `listen` ; `presence_tick` toutes les 30 s pour envoyer et faire expirer ; `Update::Presence` et `Update::Status`). App : pastilles (MP, en-tête, membres, carte de profil, mon panneau), sélecteur de statut, absent après 10 min sans activité ou app cachée ; ne pas déranger coupe les alertes bureau et, sur Android, l'affichage des push. `TestPresence`, `TestMemory`, test unitaire, e2e `presence_in_dms_and_communities`.
 
-## Étape 13 : tout chiffré de bout en bout (en cours)
+## Étape 13 : tout chiffré de bout en bout ✅ (iOS : exclure les données d'iCloud, sur un Mac)
 
 Les communautés passent en MLS (RFC 9420, openmls), le relais restant juge des membres et des permissions. Modèle de menace : `spec/security.md`.
 
