@@ -25,6 +25,10 @@ export interface Peer {
   picture: string | null;
   /** Free name, not unique: always shown with the handle. */
   display_name: string | null;
+  /** I compared our safety numbers. */
+  verified: boolean;
+  /** Its handle led to another key before: maybe not the same person. */
+  key_changed: boolean;
 }
 
 /** A 1:1 (2 members) or a group (up to 10). */

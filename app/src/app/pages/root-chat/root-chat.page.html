@@ -30,6 +30,9 @@
       @if (!inChannel() && dm.request()) {
         <app-request-banner banner />
       }
+      @if (!inChannel() && dm.keyChanged(); as pubkey) {
+        <app-key-banner banner [pubkey]="pubkey" />
+      }
       @if (timedOut(); as until) {
         <p banner class="timeout" role="status">
           <svg [lucideIcon]="clock" size="16"></svg>

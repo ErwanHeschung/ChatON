@@ -474,6 +474,14 @@
     "presence.offline": "Hors ligne",
     "presence.change": "Changer de statut",
     "presence.dnd-hint": "Aucune notification, sur aucun de vos appareils",
-    "presence.invisible-hint": "Vous apparaissez hors ligne"
+    "presence.invisible-hint": "Vous apparaissez hors ligne",
+    "key-changed.text": "a une nouvelle clé. Ce n'est peut-être plus la même personne : comparez vos numéros de sécurité avant d'écrire.",
+    "key-changed.accept": " Accepter la nouvelle clé ",
+    "safety.verified": "Vérifié",
+    "safety.show": " Numéro de sécurité ",
+    "safety.unmark": " Retirer la vérification ",
+    "safety.mark": " Marquer comme vérifié ",
+    "safety.label": "Numéro de sécurité",
+    "safety.hint": " Comparez-le avec le sien, en personne ou en appel. Mêmes chiffres : c'est bien la bonne personne. "
   }
 }

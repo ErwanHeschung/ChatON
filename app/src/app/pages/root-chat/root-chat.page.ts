@@ -12,6 +12,7 @@ import { RouterOutlet } from '@angular/router';
 import { Chat } from '@components/chats/chat/chat';
 import { ChatHeader } from '@components/chats/chat-header/chat-header';
 import { RequestBanner } from '@components/chats/request-banner/request-banner';
+import { KeyBanner } from '@components/chats/key-banner/key-banner';
 import { Network } from '@components/network/network';
 import { CommunityRail } from '@components/community-rail/community-rail';
 import { UserPanel } from '@components/users/user-panel/user-panel';
@@ -51,6 +52,7 @@ import { VoiceStore } from '@stores/voice.store';
     CallBanner,
     ScreenStage,
     RequestBanner,
+    KeyBanner,
     Network,
   ],
   templateUrl: './root-chat.page.html',

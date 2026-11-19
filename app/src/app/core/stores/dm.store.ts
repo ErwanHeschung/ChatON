@@ -45,6 +45,8 @@ export const DmStore = signalStore(
       request: computed(() => (open()?.request ? open() : undefined)),
       chats: computed(() => store.conversations().filter((c) => !c.request)),
       requests: computed(() => store.conversations().filter((c) => c.request)),
+      /** Someone in the open conversation whose handle now leads to another key. */
+      keyChanged: computed(() => room().find((pk) => store.peers()[pk]?.key_changed)),
     };
   }),
   withMethods((store, user = inject(ConnectedUserStore), media = inject(MediaService)) => {
@@ -140,6 +142,18 @@ export const DmStore = signalStore(
       async setBlocked(target: { key?: string; instance?: string }, blocked: boolean) {
         await invoke('set_blocked', { ...target, blocked });
         await refresh();
+      },
+      /** The 12 groups of 5 digits to compare with `pubkey`'s. */
+      safetyNumber: (pubkey: string) => invoke<string>('safety_number', { pubkey }),
+      /** Safety numbers compared (or not any more); verifying also accepts a changed key. */
+      async setVerified(pubkey: string, verified: boolean) {
+        const peer = await invoke<Peer>('set_verified', { pubkey, verified });
+        patchState(store, (s) => ({ peers: { ...s.peers, [pubkey]: peer } }));
+      },
+      /** Their new key is fine: no more warning. */
+      async acceptKey(pubkey: string) {
+        const peer = await invoke<Peer>('accept_key', { pubkey });
+        patchState(store, (s) => ({ peers: { ...s.peers, [pubkey]: peer } }));
       },
       /** Resolves a key's handle once, for `label` (also used for community members). */
       resolve: resolvePeer,

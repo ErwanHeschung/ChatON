@@ -55,6 +55,11 @@ pub struct Peer {
     /// Free name from their profile (`display_name`), not unique: never shown
     /// without the handle (or npub) next to it.
     pub display_name: Option<String>,
+    /// I compared our safety numbers (spec § 14).
+    pub verified: bool,
+    /// Its handle used to lead to another key, that I haven't let go: maybe
+    /// not the same person (spec § 14).
+    pub key_changed: bool,
     #[serde(skip)]
     pub relays: Vec<RelayUrl>,
 }
@@ -95,6 +100,8 @@ pub struct Session {
     pub(crate) listed: Mutex<Option<(nostr::prelude::EventId, Vec<crate::community::Listed>)>>,
     /// My MLS groups (spec § 13), and one sync of them at a time.
     pub(crate) mls: Mutex<crate::mls::Mls>,
+    /// Keys I checked, the key behind each handle (spec § 14).
+    pub(crate) trust: Mutex<crate::trust::Trust>,
     pub(crate) mls_sync: tokio::sync::Mutex<()>,
     /// The voice channel or call I'm in (one at a time).
     #[cfg(feature = "voice")]
@@ -290,6 +297,7 @@ impl Session {
             presence: Mutex::new(crate::presence::State::new()?),
             listed: Mutex::new(None),
             mls: Mutex::new(mls),
+            trust: Mutex::new(crate::trust::Trust::load(dir)),
             mls_sync: tokio::sync::Mutex::new(()),
             #[cfg(feature = "voice")]
             voice: Default::default(),
@@ -435,6 +443,7 @@ impl Session {
             "events.db-shm",
             crate::push::PUSH_FILE,
             crate::mls::FILE,
+            crate::trust::FILE,
         ] {
             match std::fs::remove_file(self.dir.join(file)) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
@@ -450,7 +459,7 @@ impl Session {
 
     /// Looks up `pseudo@instance` and remembers the result.
     pub async fn search(&self, handle: &str) -> Result<Peer> {
-        let peer = resolve(handle).await?;
+        let peer = self.vouched(resolve(handle).await?);
         self.remember(peer.clone());
         Ok(peer)
     }
@@ -460,7 +469,7 @@ impl Session {
     /// tag), and counts only if it resolves back to the key (NIP-05).
     pub async fn peer(&self, pubkey: PublicKey) -> Peer {
         if let Some(peer) = self.cached(&pubkey) {
-            return peer;
+            return self.vouched(peer);
         }
         let filter = Filter::new().author(pubkey).kind(Kind::Metadata).limit(1);
         let profile = self
@@ -518,6 +527,7 @@ impl Session {
                 .and_then(|p| p.picture)
                 .filter(|url| media::allowed(url, &[domain]).is_some());
         }
+        let peer = self.vouched(peer);
         self.remember(peer.clone());
         peer
     }
@@ -969,6 +979,8 @@ pub async fn resolve(handle: &str) -> Result<Peer> {
         pubkey: profile.public_key,
         picture: None,
         display_name: None,
+        verified: false,
+        key_changed: false,
         relays: profile.relays,
     })
 }
@@ -1037,6 +1049,8 @@ fn unverified(pubkey: PublicKey) -> Peer {
         pubkey,
         picture: None,
         display_name: None,
+        verified: false,
+        key_changed: false,
         relays: Vec::new(),
     }
 }
