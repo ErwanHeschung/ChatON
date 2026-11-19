@@ -1,6 +1,8 @@
 export interface UserLogin {
   handle: string;
+  /** `nsec1…`, or `ncryptsec1…` with its `password` (NIP-49). */
   nsec: string;
+  password: string;
 }
 
 export interface LinkJoin {
@@ -28,6 +30,7 @@ export interface CmdError {
     | 'not_found'
     | 'key_mismatch'
     | 'wrong_code'
+    | 'wrong_password'
     | 'code_expired'
     | 'link_refused'
     | 'invalid_invite'

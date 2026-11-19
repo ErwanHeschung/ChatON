@@ -161,8 +161,13 @@ async fn two_users_find_each_other_and_exchange_dms() {
         .secret_key()
         .to_bech32()
         .unwrap();
-    let wrong =
-        Session::import_key(&temp_dir("mallory2"), &format!("{bob_name}@{host}"), &other).await;
+    let wrong = Session::import_key(
+        &temp_dir("mallory2"),
+        &format!("{bob_name}@{host}"),
+        &other,
+        "",
+    )
+    .await;
     assert!(
         matches!(wrong, Err(Error::KeyMismatch)),
         "{:?}",
@@ -236,10 +241,21 @@ async fn a_second_device_links_with_a_code() {
     assert!(matches!(res, Err(Error::CodeExpired)), "{:?}", res.err());
 
     // Logout forgets the account on the laptop; the exported key brings it back.
-    let nsec = laptop.export_key();
+    // Exported encrypted (NIP-49): useless without its password.
+    assert!(matches!(
+        laptop.export_key_encrypted("court"),
+        Err(Error::Invalid(_))
+    ));
+    let ncryptsec = laptop.export_key_encrypted("correct horse").unwrap();
     laptop.logout().await.unwrap();
     assert!(Session::open(&laptop_dir).await.unwrap().is_none());
-    let back = Session::import_key(&laptop_dir, &handle, &nsec)
+    let wrong = Session::import_key(&laptop_dir, &handle, &ncryptsec, "battery staple").await;
+    assert!(
+        matches!(wrong, Err(Error::WrongPassword)),
+        "{:?}",
+        wrong.err()
+    );
+    let back = Session::import_key(&laptop_dir, &handle, &ncryptsec, "correct horse")
         .await
         .unwrap();
     assert_eq!(back.account().npub, alice.account().npub);

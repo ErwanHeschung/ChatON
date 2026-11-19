@@ -27,6 +27,8 @@ use crate::media::{self, Attachment};
 use crate::{Error, Result, event};
 
 const ACCOUNT_FILE: &str = "account.json";
+/// An encrypted key export's password, in characters at least.
+pub const MIN_PASSWORD: usize = 8;
 const EVENTS_DB: &str = "events.db";
 /// Downloaded files, as downloaded (attachments stay encrypted).
 const MEDIA_DIR: &str = "media";
@@ -218,9 +220,10 @@ fn account_for(handle: &str, keys: &Keys) -> Result<Account> {
 }
 
 impl Session {
-    /// Imports an existing key for `handle`. The directory must map the handle to it.
-    pub async fn import_key(dir: &Path, handle: &str, nsec: &str) -> Result<Self> {
-        let identity = Identity::from_nsec(nsec)?;
+    /// Imports an existing key for `handle`: an `nsec`, or an `ncryptsec` and
+    /// its `password` (NIP-49). The directory must map the handle to it.
+    pub async fn import_key(dir: &Path, handle: &str, key: &str, password: &str) -> Result<Self> {
+        let identity = Identity::parse(key, password)?;
         let peer = resolve(handle).await?;
         if peer.pubkey != identity.public_key() {
             return Err(Error::KeyMismatch);
@@ -430,6 +433,17 @@ impl Session {
 
     pub(crate) fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// The secret key encrypted with `password` (NIP-49, `ncryptsec`): a backup
+    /// that's useless to whoever finds it without the password.
+    pub fn export_key_encrypted(&self, password: &str) -> Result<String> {
+        if password.chars().count() < MIN_PASSWORD {
+            return Err(Error::Invalid(format!(
+                "a password has {MIN_PASSWORD} characters at least"
+            )));
+        }
+        Identity::from_nsec(&self.export_key())?.to_ncryptsec(password)
     }
 
     /// The secret key (`nsec`), for a backup or a device link.

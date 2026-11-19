@@ -59,6 +59,8 @@ pub enum Error {
     NotDelivered(String),
     #[error("wrong link code")]
     WrongCode,
+    #[error("wrong password for this encrypted key")]
+    WrongPassword,
     #[error("link code expired, or no device is showing it")]
     CodeExpired,
     #[error("the other device refused the link")]

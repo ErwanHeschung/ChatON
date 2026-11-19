@@ -50,6 +50,7 @@ impl From<Error> for CmdError {
             Error::NotFound => "not_found",
             Error::KeyMismatch => "key_mismatch",
             Error::WrongCode => "wrong_code",
+            Error::WrongPassword => "wrong_password",
             Error::CodeExpired => "code_expired",
             Error::LinkRefused => "link_refused",
             Error::InvalidInvite => "invalid_invite",
@@ -253,8 +254,10 @@ async fn import_key(
     state: State<'_, App>,
     handle: String,
     nsec: String,
+    password: Option<String>,
 ) -> Res<Account> {
-    let session = Session::import_key(&data_dir(&app)?, &handle, &nsec).await?;
+    let password = password.unwrap_or_default();
+    let session = Session::import_key(&data_dir(&app)?, &handle, &nsec, &password).await?;
     Ok(start(&app, &state, session).await)
 }
 
@@ -332,6 +335,12 @@ async fn link_cancel(state: State<'_, App>) -> Res<()> {
 #[tauri::command]
 async fn export_key(state: State<'_, App>) -> Res<String> {
     Ok(session(&state).await?.export_key())
+}
+
+/// The key encrypted with `password` (NIP-49): a backup safe to store anywhere.
+#[tauri::command]
+async fn export_key_encrypted(state: State<'_, App>, password: String) -> Res<String> {
+    Ok(session(&state).await?.export_key_encrypted(&password)?)
 }
 
 /// Forgets the account on this device (key, account file, local history).
@@ -1076,6 +1085,7 @@ pub fn run() {
             current_account,
             register,
             import_key,
+            export_key_encrypted,
             link_join,
             link_offer,
             link_confirm,

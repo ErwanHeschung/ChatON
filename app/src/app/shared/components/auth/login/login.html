@@ -25,7 +25,7 @@
   </div>
 
   <div class="field">
-    <label for="nsec" i18n="@@login.nsec-label">Private key (nsec)</label>
+    <label for="nsec" i18n="@@login.nsec-label">Private key (nsec or ncryptsec)</label>
     <input
       id="nsec"
       type="password"
@@ -41,6 +41,24 @@
       </small>
     }
   </div>
+
+  @if (encrypted()) {
+    <div class="field">
+      <label for="password" i18n="@@login.password-label">Its password</label>
+      <input
+        id="password"
+        type="password"
+        formControlName="password"
+        autocomplete="current-password"
+      />
+      @if (loginForm.controls.password.hasError('wrong')) {
+        <small class="error">
+          <svg [lucideIcon]="errorIcon" size="15"></svg>
+          <ng-container i18n="@@login.wrong-password">Wrong password for this key</ng-container>
+        </small>
+      }
+    </div>
+  }
 
   @if (loginForm.hasError('mismatch')) {
     <small class="error">
