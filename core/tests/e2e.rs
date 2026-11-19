@@ -807,7 +807,8 @@ async fn voice_channel_presence_and_an_encrypted_call() {
         .join_voice_channel(&community.id, &channel.id, false)
         .await
         .unwrap();
-    assert!(!state.encrypted && !state.microphone);
+    // Encrypted with a key from the community's MLS group (spec § 13, Vocal).
+    assert!(state.encrypted && !state.microphone);
     assert_eq!(state.participants, [alice.account().pubkey]);
     let in_channel = |s: Arc<Session>| {
         let (community, channel) = (community.id.clone(), channel.id.clone());
@@ -836,6 +837,47 @@ async fn voice_channel_presence_and_an_encrypted_call() {
         |u| matches!(u, Update::Voice { state: Some(s) } if s.participants.len() == 2),
     )
     .await;
+
+    // Alice's screen reaches Bob, decrypted, before and after a new epoch (Carol comes in).
+    let me = alice.account().pubkey;
+    alice.share_test_pattern().await.unwrap();
+    next_matching(
+        &mut bob_rx,
+        "alice shares in the channel",
+        |u| matches!(u, Update::Voice { state: Some(s) } if s.sharing == [me]),
+    )
+    .await;
+    let (tx, mut images) = tokio::sync::mpsc::unbounded_channel();
+    let sink: chaton_core::voice::Sink = Arc::new(move |jpeg| drop(tx.send(jpeg)));
+    bob.watch_screen(Some((me, sink))).await.unwrap();
+    async fn image(images: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>) -> Vec<u8> {
+        let next = tokio::time::timeout(Duration::from_secs(20), images.recv()).await;
+        next.expect("an image of alice's screen").unwrap()
+    }
+    assert_eq!(image(&mut images).await[..2], [0xFF, 0xD8]);
+    let carol = register("carol").await;
+    carol
+        .join(&alice.invite(&community.id).await.unwrap())
+        .await
+        .unwrap();
+    for s in [&alice, &bob] {
+        in_group(s, &community.id, &carol).await;
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    while images.try_recv().is_ok() {}
+    assert_eq!(image(&mut images).await[..2], [0xFF, 0xD8]);
+    // Carol only has the new epoch's key: she sees it only if Alice took it.
+    carol
+        .join_voice_channel(&community.id, &channel.id, false)
+        .await
+        .unwrap();
+    let (tx, mut hers) = tokio::sync::mpsc::unbounded_channel();
+    let sink: chaton_core::voice::Sink = Arc::new(move |jpeg| drop(tx.send(jpeg)));
+    carol.watch_screen(Some((me, sink))).await.unwrap();
+    assert_eq!(image(&mut hers).await[..2], [0xFF, 0xD8]);
+    carol.leave_voice().await.unwrap();
+    alice.stop_screen_share().await.unwrap();
+
     let st = alice.set_deafened(true).await.unwrap();
     assert!(st.deafened && !bob.voice_state().await.unwrap().deafened);
     alice.leave_voice().await.unwrap();

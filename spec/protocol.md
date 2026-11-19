@@ -483,8 +483,8 @@ L'audio et les écrans partagés ne passent ni par le relais ni par Nostr. Chaqu
     - au bout de 15 s, l'instance sort de l'ancienne salle les appareils qui y sont encore.
   - `401` si l'authentification échoue, `403` sans la permission, `404` si un salon n'est pas un salon vocal de l'instance ou si la clé n'y est pas (sauf pour `mute`, `deafen` et leur contraire, qui valent aussi pour plus tard), `400` sinon.
 - **Ce que voient les autres** : le `39004` porte aussi `["muted", <clé>]` et `["deafened", <clé>]` pour les participants rendus muets ou sourds (vecteur `group_voice_participants_moderated`). Un client NIP-29 qui ne les connaît pas les ignore.
-- La voix des communautés **n'est pas chiffrée de bout en bout**, comme leurs messages : le serveur LiveKit de l'instance relaie un audio qu'il pourrait écouter.
-- **Partage d'écran** : une piste vidéo LiveKit de source `screen_share`, dans la même salle. Qui partage se lit dans les pistes de la salle, pas dans Nostr : il faut avoir rejoint pour le voir. Un client ne s'abonne qu'à l'écran qu'on regarde. Comme l'audio, il n'est pas chiffré de bout en bout dans un salon, et l'est dans un appel.
+- La voix des communautés est **chiffrée de bout en bout** avec une clé tirée de leur groupe MLS (§ 13, « Vocal ») : le serveur LiveKit relaie un audio qu'il ne peut pas écouter.
+- **Partage d'écran** : une piste vidéo LiveKit de source `screen_share`, dans la même salle. Qui partage se lit dans les pistes de la salle, pas dans Nostr : il faut avoir rejoint pour le voir. Un client ne s'abonne qu'à l'écran qu'on regarde. Comme l'audio, il est chiffré de bout en bout, dans un salon comme dans un appel.
 
 ### Appels en message privé (chiffrés de bout en bout)
 
@@ -630,9 +630,13 @@ Ensuite :
 - **Historique** : un nouveau membre, ou un nouvel appareil, lit ce qui est envoyé **après** son entrée. Un message chiffré par un membre qui n'a pas encore vu l'entrée d'un autre ne sera pas lisible par ce dernier.
 - Le relais refuse un `9`, un `7` ou un `9010` en clair, et un `9005` en clair qui vise un `9011`. Ce qui a été envoyé en clair avant l'étape 13c reste lisible et le client l'affiche.
 
-### Vocal (étape 13d)
+### Vocal
 
-La clé d'un salon vocal V est `MLS-Exporter("chaton-voice", V, 32)` dans le groupe de V, à l'epoch courant. Elle sert de clé partagée à LiveKit E2EE, comme pour les appels en MP (§ 11), à l'index `epoch mod 16`. Elle change à chaque entrée et sortie du groupe : un membre retiré n'entend plus rien après le commit qui le retire.
+La clé d'un salon vocal V est `MLS-Exporter("chaton-voice", V, 32)` dans le groupe de V, à l'epoch courant. Elle sert de clé partagée à LiveKit E2EE (AES-GCM, options par défaut), comme pour les appels en MP (§ 11), à l'index `epoch mod 16` du trousseau. Elle change à chaque entrée et sortie du groupe : un membre retiré n'entend plus rien après le commit qui le retire.
+
+- En entrant dans le salon, le client pose la clé de son epoch à son index, et chiffre ce qu'il publie avec.
+- À chaque nouvel epoch (commit appliqué), il pose la nouvelle clé à son index, sans toucher aux autres, et chiffre désormais avec elle. Chaque trame porte son index : un participant encore à l'epoch d'avant reste lisible par ceux qui l'ont connu, et le devient pour les autres dès qu'il passe au suivant.
+- Un nouveau venu n'a que la clé de son epoch : il n'entend que ceux qui y sont passés.
 
 ### Clé de métadonnées (étape 13e)
 

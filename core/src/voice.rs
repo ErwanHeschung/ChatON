@@ -40,7 +40,7 @@ pub struct VoiceState {
     pub deafened: bool,
     /// False: listening only (no microphone, or not allowed).
     pub microphone: bool,
-    /// End-to-end encrypted (DM calls).
+    /// End-to-end encrypted: always, a DM call by its own key, a voice channel by its MLS group.
     pub encrypted: bool,
     /// Who is here, me included, each key once.
     pub participants: Vec<PublicKey>,
@@ -234,11 +234,14 @@ mod live {
             microphone: bool,
         ) -> Result<VoiceState> {
             let token = self.channel_token(community, channel).await?;
+            let (epoch, key) = self.voice_key(community, channel).await?;
             let target = VoiceTarget::Channel {
                 community: community.into(),
                 channel: channel.into(),
             };
-            self.connect_voice(target, token, None, microphone).await
+            let key = (slot(epoch), key);
+            self.connect_voice(target, token, Some(key), microphone)
+                .await
         }
 
         /// Calls `to` (one person or a group's members): invites them with a new
@@ -266,8 +269,13 @@ mod live {
                 message: invite,
                 request: false,
             }));
-            self.connect_voice(VoiceTarget::Call { room, id }, token, Some(key), microphone)
-                .await
+            self.connect_voice(
+                VoiceTarget::Call { room, id },
+                token,
+                Some((0, key)),
+                microphone,
+            )
+            .await
         }
 
         /// Joins the call `id` of the conversation `room`, from its invite.
@@ -299,7 +307,7 @@ mod live {
                 room,
                 id: id.into(),
             };
-            self.connect_voice(target, token, Some(call.key), microphone)
+            self.connect_voice(target, token, Some((0, call.key)), microphone)
                 .await
         }
 
@@ -521,7 +529,7 @@ mod live {
             &self,
             target: VoiceTarget,
             token: Token,
-            key: Option<[u8; 32]>,
+            key: Option<(i32, [u8; 32])>,
             microphone: bool,
         ) -> Result<VoiceState> {
             self.leave_voice().await?;
@@ -530,12 +538,14 @@ mod live {
             let mut options = RoomOptions::default();
             // `apply` subscribes: audio unless deafened, a screen only when watched.
             options.auto_subscribe = false;
-            options.encryption = key.map(|k| E2eeOptions {
-                encryption_type: EncryptionType::Gcm,
-                key_provider: KeyProvider::with_shared_key(
-                    KeyProviderOptions::default(),
-                    k.to_vec(),
-                ),
+            options.encryption = key.map(|(slot, k)| {
+                let key_provider =
+                    KeyProvider::with_shared_key(KeyProviderOptions::default(), k.to_vec());
+                key_provider.set_shared_key(k.to_vec(), slot);
+                E2eeOptions {
+                    encryption_type: EncryptionType::Gcm,
+                    key_provider,
+                }
             });
             let (room, events) =
                 Room::connect(&token.server_url, &token.participant_token, options)
@@ -619,6 +629,7 @@ mod live {
                     | RoomEvent::TrackUnpublished { .. }
                     | RoomEvent::LocalTrackPublished { .. }
                     | RoomEvent::LocalTrackUnpublished { .. } => {
+                        send_with_latest_key(&room);
                         st.participants = participants(&room);
                         st.sharing = sharing(&room);
                         st.watching = st.watching.filter(|k| st.sharing.contains(k));
@@ -700,6 +711,53 @@ mod live {
         if slot.as_ref().is_some_and(|a| Arc::ptr_eq(&a.state, &state)) {
             *slot = None;
             drop(updates.send(Update::Voice { state: None }));
+        }
+    }
+
+    /// The key ring slot of an epoch's voice key (spec § 13, Vocal).
+    fn slot(epoch: u64) -> i32 {
+        (epoch % crate::mls::VOICE_SLOTS) as i32
+    }
+
+    impl Session {
+        /// After my groups of `community` changed: the voice channel I'm in
+        /// takes the key of its group's new epoch (spec § 13, Vocal).
+        pub(crate) async fn rekey_voice(&self, community: &str, relay: &str) {
+            let slot_ = self.voice.lock().await;
+            let Some(active) = slot_.as_ref() else {
+                return;
+            };
+            let target = active.state.lock().ok().map(|st| st.target.clone());
+            let Some(VoiceTarget::Channel {
+                community: c,
+                channel,
+            }) = target
+            else {
+                return;
+            };
+            if c != community {
+                return;
+            }
+            if let Ok((epoch, key)) = self.voice_key_now(community, relay, &channel).await
+                && let Some(ring) = active.room.e2ee_manager().key_provider()
+                && ring.get_shared_key(slot(epoch)) != Some(key.to_vec())
+            {
+                ring.set_shared_key(key.to_vec(), slot(epoch));
+                send_with_latest_key(&active.room);
+            }
+        }
+    }
+
+    /// My tracks are encrypted with the key set last.
+    fn send_with_latest_key(room: &Room) {
+        let Some(ring) = room.e2ee_manager().key_provider() else {
+            return;
+        };
+        let me = room.local_participant().identity();
+        for ((who, _), cryptor) in room.e2ee_manager().frame_cryptors() {
+            if who == me {
+                cryptor.set_key_index(ring.get_latest_key_index());
+            }
         }
     }
 

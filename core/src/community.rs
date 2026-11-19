@@ -1438,6 +1438,19 @@ impl Session {
         Ok((policy, can))
     }
 
+    /// The MLS group of `channel` (spec § 13, Groupes): its own if private,
+    /// else its community's.
+    pub(crate) async fn group_of(
+        &self,
+        community: &str,
+        relay: &str,
+        channel: &str,
+    ) -> Result<String> {
+        let audiences = self.audiences(community, relay).await?;
+        let private = audiences.iter().any(|a| a.group == channel);
+        Ok(if private { channel } else { community }.to_string())
+    }
+
     /// Signs `kind` for `channel`, encrypts it in the channel's MLS group and
     /// sends it in a 9011 (spec § 13, Messages). Returns it, kept locally.
     async fn seal_event<I>(
@@ -1468,18 +1481,12 @@ impl Session {
         let inner = inner.finalize(&self.keys)?;
         let kind = inner.kind;
         let plain = inner.as_json().into_bytes();
-        let private: HashSet<String> = self
-            .audiences(community, &relay)
-            .await?
+        let group = self.group_of(community, &relay, channel).await?;
+        let private: HashSet<String> = [group.clone()]
             .into_iter()
-            .map(|a| a.group)
             .filter(|g| g == channel)
             .collect();
-        let group = match private.is_empty() {
-            true => community,
-            false => channel,
-        };
-        let sealed = self.seal(community, group, &plain).await?;
+        let sealed = self.seal(community, &group, &plain).await?;
         let tags = [
             Tag::parse(["h", channel])?,
             Tag::parse(["k", &kind.as_u16().to_string()])?,
@@ -1487,7 +1494,7 @@ impl Session {
         let envelope = event::build(&self.keys, mls::MESSAGE, tags, &B64.encode(sealed))?;
         let mine = mls::Opened {
             envelope: envelope.clone(),
-            group: group.into(),
+            group,
             sender: self.account().pubkey,
             plain,
         };
