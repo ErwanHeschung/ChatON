@@ -1576,6 +1576,7 @@ impl Session {
             group: community.into(),
             members: members.iter().copied().collect(),
             manage: perms_of(&me, None).has("manage_community"),
+            welcome: None,
         }];
         let nobody = perms::Member::default();
         for child in meta.children {
@@ -1598,6 +1599,7 @@ impl Session {
                     .copied()
                     .collect(),
                 manage: mine.has("manage_channels") || mine.has("manage_roles"),
+                welcome: None,
             });
         }
         Ok(all)
@@ -2522,7 +2524,7 @@ fn subscription(community: &str) -> SubscriptionId {
     SubscriptionId::new(format!("community:{community}"))
 }
 
-fn random_id() -> Result<String> {
+pub(crate) fn random_id() -> Result<String> {
     link::random(ID_ALPHABET, ID_LEN)
 }
 
@@ -2532,7 +2534,7 @@ fn is_id(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
 }
 
-fn host_of(relay: &str) -> &str {
+pub(crate) fn host_of(relay: &str) -> &str {
     let rest = relay.split_once("://").map_or(relay, |(_, rest)| rest);
     rest.trim_end_matches('/')
 }

@@ -20,6 +20,7 @@ pub mod perms;
 pub mod presence;
 pub mod push;
 pub mod reads;
+pub mod room;
 pub mod session;
 pub mod trust;
 pub mod voice;
