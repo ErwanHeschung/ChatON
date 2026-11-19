@@ -73,7 +73,10 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | **9010** | **Épingles d'un salon** : la liste entière (propre à ChatON, § 9, « Messages ») | — | oui | 12 |
 | **39005** | **Messages épinglés d'un salon** (propre à ChatON). **Signé par le relais**. Plus publié depuis l'étape 13c (§ 13) | — | oui (relais) | 12 |
 | 10009 | Mes communautés (`group`) | 51 | oui | 6 |
-| **9011**, **9012**, **9013** | **Communauté chiffrée** : message, changement et état d'un groupe MLS (§ 13) | — | oui | 13 |
+| **9011**, **9012**, **9013** | **Communauté chiffrée** : message, changement et état d'un groupe MLS (§ 13) ; aussi pour les salons de MP (§ 15) | — | oui | 13 |
+| **9014** | **Salon de MP en MLS** : ses membres, signé par son propriétaire (§ 15) | — | oui | 13h |
+| 30443 | KeyPackage MLS d'un appareil (§ 15), comme Marmot | — | oui | 13h |
+| 444 | Welcome MLS d'un salon de MP (« rumeur » dans un gift wrap, § 15), comme Marmot | 59 | **non** | 13h |
 | 10000 | Mes blocages (sourdine) : clés et instances, **contenu privé** chiffré pour moi (§ 5) | 51 | oui | 10 |
 | 24242 | Autorisation Blossom (envoi d'un fichier, § 10) | Blossom BUD-01 | oui | 6b |
 
@@ -115,7 +118,7 @@ Rejetées : **04** (ancien format de MP, qui fuit les métadonnées : remplacé 
 
 ### Groupes
 
-Une conversation de groupe est un MP NIP-17 à plusieurs destinataires, comme les groupes de MP de Discord. Pas de MLS pour l'instant (voir plus bas).
+Une conversation de groupe est un MP NIP-17 à plusieurs destinataires, comme les groupes de MP de Discord. Les MP en MLS (§ 15) les remplacent entre clients qui le permettent.
 
 - **Salon** : l'ensemble {auteur} ∪ les `p` d'un kind 14 ou 15. On l'identifie par la liste triée des clés de ses membres, la même pour tous. Un MP à deux est le salon [moi, lui].
 - **Taille** : **10 membres au plus**, auteur compris. `core` refuse d'envoyer au-delà et ignore un message reçu pour un salon plus grand.
@@ -146,7 +149,7 @@ Conséquence : un kind 14 (ou 15) **portant une `sig` est rejeté** (vecteur `si
 
 NIP-17/44 utilisent les clés à long terme. **Si une clé privée fuit, tous les MP et groupes passés stockés par les relais deviennent déchiffrables.** On l'accepte pour la v0.
 
-MLS (via Marmot) apporterait la confidentialité persistante et des membres modifiables. Il est **reporté** (2026-11-15) : la crate publiée `mdk-core` 0.8 dépend de nostr 0.44 et d'openmls 0.8.1, dont les correctifs de sécurité sont postérieurs, et la version courante de MDK n'est pas publiée et son spec reste un brouillon. On y reviendra quand Marmot sera publié et stable.
+MLS (via Marmot) apporterait la confidentialité persistante et des membres modifiables. Marmot est **écarté** (2026-11-15) : la crate publiée `mdk-core` 0.8 dépend de nostr 0.44 et d'openmls 0.8.1, dont les correctifs de sécurité sont postérieurs, et la version courante de MDK n'est pas publiée et son spec reste un brouillon. ChatON fait ses MP en MLS à sa façon, avec openmls comme pour les communautés (§ 15, étape 13h) ; il reprend de Marmot les kinds `30443` et `444`.
 
 ## 6. Validation à la réception
 
@@ -667,3 +670,47 @@ Un handle mène à une clé par l'annuaire de son instance (NIP-05). Une instanc
 - L'utilisateur accepte la nouvelle clé, ou la vérifie (ce qui l'accepte aussi).
 - `pseudo@a.fr` et `pseudo@b.fr` sont deux handles : rien à comparer entre eux.
 - Ce que l'appareil retient (clés vérifiées, clé de chaque handle) reste sur lui, dans `trust.json` ; un nouvel appareil repart de zéro.
+
+## 15. Messages privés en MLS (étape 13h)
+
+Les MP passent en MLS, comme les communautés (§ 13) : **confidentialité persistante** (qui vole ma clé ne lit pas les MP passés stockés sur les relais), membres modifiables, groupes de plus de 10. NIP-17 (§ 5) reste pour parler à qui n'a pas de client MLS.
+
+### Le salon
+
+- Un **salon** R (identifiant `[a-z0-9]{12}`, tiré par son créateur) est **hébergé par le relais de son créateur**, comme une petite communauté. Ce relais range ses commits (un par epoch) et n'en sert le contenu qu'à ses membres, de n'importe quelle instance. L'identifiant MLS du groupe est R.
+- **`9014` : la liste des membres.** `["h", R], ["p", <clé>]…`, contenu vide, signé par le **propriétaire** (vecteur `dm_room`). Le premier `9014` de R crée le salon : son auteur en est le propriétaire, et doit être un utilisateur de ce relais. Ensuite, seul le propriétaire publie un `9014`, qui remplace le précédent (le relais efface l'ancien). La liste compte le propriétaire, et de 2 à **50** clés.
+- **Partir** : `9022` `["h", R]` d'un membre. Le relais le retire de la liste, jusqu'à un `9014` plus récent qui le nommerait.
+- **Qui doit être dans le groupe** : les clés du dernier `9014`, moins celles qui sont parties depuis.
+- **Lecture** : les événements de R ne sont servis qu'aux membres (NIP-42). **Écriture** : `9011`, `9012`, `9013`, `9022` seulement par un membre ; un `9011` porte `["k", "14"]` ou `["k", "15"]`. Le relais n'applique pas aux salons les règles d'instance (`federation.md` § 6) : en MP, le blocage d'instance est fait par le client (§ 5).
+
+### Groupe MLS
+
+Mêmes suite, credential, enveloppes et vérifications qu'au § 13 (`9012`, `9013`), avec ces différences :
+
+- **`9013` d'epoch 0** : par le propriétaire seulement (créer ou recréer le groupe).
+- **`add`** : toute clé de la liste (pas seulement l'auteur) : le propriétaire ajoute les autres.
+- **`remove`** : l'auteur lui-même, ou une clé qui n'est plus dans la liste.
+
+### Entrer
+
+- **KeyPackage** : chaque appareil publie sur le relais de son instance un `30443` `["d", <id de l'appareil>], ["mls_protocol_version", "1.0"], ["mls_ciphersuite", "0x0001"]`, contenu = son KeyPackage MLS en base64 (vecteur `key_package`). Sa credential a pour identité ma clé Nostr, auteur de l'événement ; il porte l'extension *last resort*, donc sert plusieurs fois. Il est remplacé dès qu'il a servi. Lisible par tous.
+- **Créer** : le créateur publie le `9014`, crée le groupe, publie son `9013` d'epoch 0, puis un commit qui ajoute **tous les appareils connus** des autres membres (leurs `30443`, lus sur les relais de leur handle, `federation.md` § 3), avec un `add` par clé.
+- **Welcome** : le créateur envoie le Welcome MLS à chaque membre ajouté, dans un **gift wrap** (NIP-59, comme un MP) : rumeur `444` `["h", R], ["relay", <url du relais hôte>]`, contenu = Welcome en base64 (vecteur `dm_welcome_rumor`, non signée). Chaque appareil y trouve sa part (le Welcome est chiffré pour l'init key de son KeyPackage) et entre au groupe à cet epoch : il lit **le premier message**, même envoyé pendant qu'il était hors ligne.
+- **Plus tard** (nouvel appareil, appareil sans `30443`, groupe recréé) : external commit sur le dernier `9013`, comme au § 13. L'appareil lit ce qui suit son entrée.
+- **Ajouter quelqu'un** : le propriétaire publie un nouveau `9014`, puis un commit avec ses appareils et un Welcome, comme à la création. **Retirer** : un nouveau `9014` sans lui ; les clients retirent ses feuilles (§ 13, « Suivre les membres »).
+
+### Messages
+
+- `9011` `["h", R], ["k", "14" ou "15"]`, contenu = message applicatif MLS du groupe R (vecteur `dm_mls_message`).
+- Le message applicatif contient une **rumeur** 14 ou 15 du § 5 (JSON NIP-01 **sans** `sig`), dont l'auteur (`pubkey`) doit être l'identité MLS de l'expéditeur et l'auteur de l'enveloppe ; son kind est `k`, et son `created_at` à 10 minutes près de celui de l'enveloppe. Elle reste non signée : le déni partiel du § 5 est le même (l'enveloppe signée couvre le chiffré).
+- Les appels (§ 11), noms de groupe (`subject`) et pièces jointes passent par ces mêmes rumeurs.
+- Le salon s'affiche par R ; la conversation d'un 1:1 reste celle de [moi, lui] (§ 5). Si deux salons existent pour les mêmes deux personnes (créés en même temps), le client lit les deux et écrit dans celui dont le premier `9014` est le plus ancien (puis le plus petit id).
+
+### MLS ou NIP-17
+
+Le client écrit en MLS si **chaque autre membre** a au moins un `30443` ; sinon en NIP-17, comme avant (et 10 membres au plus). Une conversation NIP-17 existante garde son historique ; elle passe en MLS au premier message après que tous ont un `30443`.
+
+### Limites
+
+- Si l'instance hôte disparaît, le salon disparaît avec elle : ses membres en recréent un ailleurs (plus tard, le client le fera de lui-même).
+- Le relais hôte voit qui est dans quel salon, qui écrit quand, et la taille arrondie des messages ; pas leur contenu ni leur nom (`subject`).

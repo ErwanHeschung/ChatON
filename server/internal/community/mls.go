@@ -55,13 +55,29 @@ func (g *Groups) CheckMLS(ctx context.Context, ev nostr.Event) (bool, string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	id := groupID(ev)
-	group, c := g.groups[id], g.community(id)
-	switch {
-	case group == nil || c == nil:
-		return reject("invalid: unknown group")
-	case group != c && !g.private(c, group):
-		return reject("invalid: a public channel uses its community's group")
-	case !g.inMLS(c, group, ev.PubKey):
+	// Who should be in the group, who may add whom, who may start it over.
+	var inGroup, mayAdd func(nostr.PubKey) bool
+	var mayStart bool
+	var startRule string
+	if r := g.rooms[id]; r != nil {
+		// A DM room (spec § 15): the owner adds the others.
+		inGroup, mayAdd = r.has, r.has
+		mayStart, startRule = ev.PubKey == r.owner, "restricted: only the room's owner starts its group"
+	} else {
+		group, c := g.groups[id], g.community(id)
+		switch {
+		case group == nil || c == nil:
+			return reject("invalid: unknown group")
+		case group != c && !g.private(c, group):
+			return reject("invalid: a public channel uses its community's group")
+		}
+		inGroup = func(pk nostr.PubKey) bool { return g.inMLS(c, group, pk) }
+		mayAdd = func(pk nostr.PubKey) bool { return pk == ev.PubKey }
+		can := g.perms(c, ev.PubKey, group)
+		mayStart = group == c && can.Has("manage_community") || group != c && (can.Has("manage_channels") || can.Has("manage_roles"))
+		startRule = "restricted: a new group needs manage_community, or manage_channels or manage_roles in the channel"
+	}
+	if !inGroup(ev.PubKey) {
 		return reject("restricted: you're not in this group")
 	}
 	n, err := epochOf(ev)
@@ -81,9 +97,8 @@ func (g *Groups) CheckMLS(ctx context.Context, ev nostr.Event) (bool, string) {
 			})
 			return false, ""
 		}
-		can := g.perms(c, ev.PubKey, group)
-		if group == c && !can.Has("manage_community") || group != c && !can.Has("manage_channels") && !can.Has("manage_roles") {
-			return reject("restricted: a new group needs manage_community, or manage_channels or manage_roles in the channel")
+		if !mayStart {
+			return reject("%s", startRule)
 		}
 		g.forget(id, func(nostr.Event) bool { return true })
 		g.epochs[id] = 0
@@ -99,8 +114,12 @@ func (g *Groups) CheckMLS(ctx context.Context, ev nostr.Event) (bool, string) {
 		return reject("invalid: epoch %d isn't the current one", n)
 	}
 	for t := range ev.Tags.FindAll("add") {
-		if t[1] != ev.PubKey.Hex() {
-			return reject("restricted: one only adds oneself")
+		pk, err := nostr.PubKeyFromHex(t[1])
+		switch {
+		case err != nil:
+			return reject("invalid: bad add tag")
+		case !mayAdd(pk):
+			return reject("restricted: you can't add %s here", t[1])
 		}
 	}
 	for t := range ev.Tags.FindAll("remove") {
@@ -108,7 +127,7 @@ func (g *Groups) CheckMLS(ctx context.Context, ev nostr.Event) (bool, string) {
 		switch {
 		case err != nil:
 			return reject("invalid: bad remove tag")
-		case pk != ev.PubKey && g.inMLS(c, group, pk):
+		case pk != ev.PubKey && inGroup(pk):
 			return reject("restricted: %s is still in this group", t[1])
 		}
 	}

@@ -47,7 +47,11 @@ var acceptedKinds = append([]nostr.Kind{
 	KindDeviceLink,
 	presence.Kind,
 	nostr.KindApplicationSpecificData, // my presence status, for my devices (spec protocol § 12)
+	KindKeyPackage,
 }, community.ClientKinds...)
+
+// KindKeyPackage: a device's MLS key package, to be added to DM rooms (spec protocol § 15).
+const KindKeyPackage nostr.Kind = 30443
 
 type Config struct {
 	Name        string

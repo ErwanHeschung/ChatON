@@ -142,7 +142,7 @@ func sign(k keypair, e Unsigned, rumor bool) (serialized, id, sig string) {
 
 func valid(name string, k keypair, kind int, tags nostr.Tags, content string) Valid {
 	e := Unsigned{k.pk, createdAt, kind, tags, content}
-	ser, id, sig := sign(k, e, kind == 14 || kind == 15)
+	ser, id, sig := sign(k, e, kind == 14 || kind == 15 || kind == 444)
 	return Valid{name, k.sk, e, ser, id, sig}
 }
 
@@ -200,6 +200,11 @@ func generate() []byte {
 		valid("mls_message", bob, 9011, nostr.Tags{v0, {"h", channel1}, {"k", "9"}}, "AAEAAkBAc2FtcGxlIGFwcGxpY2F0aW9uIG1lc3NhZ2U="),
 		valid("mls_commit", bob, 9012, nostr.Tags{v0, {"h", community}, {"epoch", "3"}, {"add", bob.pk}, {"remove", carol.pk}}, "AAEAAQhzYW1wbGUgY29tbWl0"),
 		valid("mls_group_info", alice, 9013, nostr.Tags{v0, {"h", community}, {"epoch", "0"}}, "AAEABHNhbXBsZSBncm91cCBpbmZv"),
+		// DMs in MLS (spec § 15): a room hosted by its creator's relay, key packages, welcomes
+		valid("dm_room", alice, 9014, nostr.Tags{v0, {"h", "r7m2k9p4x1qa"}, {"p", alice.pk}, {"p", bob.pk}}, ""),
+		valid("key_package", bob, 30443, nostr.Tags{v0, {"d", "d4f1a8c2"}, {"mls_protocol_version", "1.0"}, {"mls_ciphersuite", "0x0001"}}, "AAEAAQtzYW1wbGUga2V5IHBhY2thZ2U="),
+		valid("dm_welcome_rumor", alice, 444, nostr.Tags{v0, {"h", "r7m2k9p4x1qa"}, {"relay", "wss://chaton.example"}}, "AAEAA3NhbXBsZSB3ZWxjb21l"),
+		valid("dm_mls_message", bob, 9011, nostr.Tags{v0, {"h", "r7m2k9p4x1qa"}, {"k", "14"}}, "AAEAAkBAc2FtcGxlIGRtIG1lc3NhZ2U="),
 		valid("group_metadata", relay, 39000, nostr.Tags{v0, {"d", community}, {"name", "Les chatons"}, {"private"}, {"restricted"}, {"closed"}, {"child", channel1}}, ""),
 		valid("groups_list", bob, 10009, nostr.Tags{v0, {"group", community, "wss://chaton.example"}}, ""),
 		// moderation and state without vectors before step 12, then roles and owner (spec § 9)
