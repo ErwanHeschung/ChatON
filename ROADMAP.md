@@ -202,7 +202,7 @@ Les communautés passent en MLS (RFC 9420, openmls), le relais restant juge des 
 - **13i, durcissement** :
   - **13i-a, serveur HTTP ✅** : toutes les réponses portent `nosniff`, une CSP `default-src 'none'; sandbox` et `no-referrer` (`configs.SecureHeaders`) : un SVG ou un HTML envoyé ne s'exécute pas sur l'origine de l'instance. `http.Server` avec `ReadHeaderTimeout` 10 s, `IdleTimeout` 2 min, en-têtes de 64 Kio au plus (pas de timeout de lecture du corps : il couperait les WebSockets). Les clients HTTP avaient déjà leurs timeouts (core, `safehttp`, LiveKit). `TestSecureHeaders`.
   - **13i-b, export chiffré ✅** : réglages, « Exporter chiffrée » avec un mot de passe de 8 caractères au moins (`export_key_encrypted`, NIP-49, scrypt log_n 16) ; l'export en clair reste derrière « Afficher ma clé secrète ». L'import accepte un `nsec` ou un `ncryptsec` et son mot de passe (`Identity::parse`, erreur `wrong_password`). Test unitaire et e2e (mauvais mot de passe refusé, bon accepté, mot de passe trop court refusé).
-  - **13i-c** : Android sans sauvegarde de l'app (`allowBackup`, règles d'extraction).
+  - **13i-c, Android sans sauvegarde ✅** : `allowBackup="false"`, `fullBackupContent="false"` et `data_extraction_rules.xml` qui exclut tous les domaines de la sauvegarde cloud et du transfert entre téléphones (Android 12+ ignore `allowBackup` pour ce transfert). Vérifié dans le manifeste de l'APK (`aapt2 dump`). Reste iOS (exclure le dossier de l'app d'iCloud), à faire sur un Mac.
   - **13i-d** : CI de sécurité (`cargo audit`, `govulncheck`, `npm audit`).
 
 ---
