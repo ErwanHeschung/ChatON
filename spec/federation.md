@@ -55,7 +55,7 @@ Le relais d'une instance n'est pas un dépôt ouvert. Il accepte :
 
 - de la part d'une clé **qui a un handle ici** : son profil (`0`) et ses listes de relais (`10002`, `10050`) ;
 - de la part d'une clé **qui a un handle ici** : sa liste de communautés (`10009`) et la création d'une communauté (`9007` sans parent) ;
-- de la part de **n'importe qui**, y compris d'une autre instance : un gift wrap (`1059`) dont le tag `p` désigne un utilisateur local, et les événements de communauté (`9`, `9000`–`9022`) que les permissions de `protocol.md` § 9 autorisent : un membre de n'importe quelle instance peut écrire.
+- de la part de **n'importe qui**, y compris d'une autre instance : un gift wrap (`1059`) dont le tag `p` désigne un utilisateur local, et les événements de communauté (`9`, `9000`–`9022`) que les permissions de `protocol.md` § 9 autorisent : un membre de n'importe quelle instance peut écrire. De même pour un salon de MP hébergé ici (`9011`–`9013`, `9022`, `protocol.md` § 15) : ses membres, de n'importe quelle instance ; seul un utilisateur local en crée un (`9014`).
 
 Le kind éphémère `24135` (liaison d'appareils) est accepté de **n'importe quelle clé**, puisque le nouvel appareil n'a pas encore de compte. Il n'est jamais stocké, doit porter exactement un tag `c`, et son contenu est limité à 4 Kio. Un filtre qui le demande doit donner exactement un `#c` : on ne peut pas écouter toutes les liaisons en cours.
 

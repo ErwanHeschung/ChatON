@@ -56,6 +56,7 @@ var ClientKinds = []nostr.Kind{
 	KindMLSMessage,
 	KindCommit,
 	KindGroupInfo,
+	KindRoom,
 }
 
 var stateKinds = []nostr.Kind{
@@ -112,6 +113,8 @@ type Groups struct {
 	invites map[string]map[string]*invite
 	// The current epoch of each MLS group, by group id (spec § 13).
 	epochs map[string]uint64
+	// DM rooms hosted here, by room id (spec § 15).
+	rooms map[string]*room
 }
 
 // Moderation limits (spec § 9, Modération).
@@ -159,6 +162,7 @@ func New(key nostr.SecretKey, relayURL string, store eventstore.Store, dir Direc
 		timeouts: map[string]map[nostr.PubKey]nostr.Timestamp{},
 		invites:  map[string]map[string]*invite{},
 		epochs:   map[string]uint64{},
+		rooms:    map[string]*room{},
 	}
 	owners, roles := map[string]nostr.PubKey{}, map[string][]Role{}
 	// Metadata first: it creates the group the other state events merge into.
@@ -247,6 +251,7 @@ func New(key nostr.SecretKey, relayURL string, store eventstore.Store, dir Direc
 		g.unban(groupID(ev), ev)
 	}
 	g.loadEpochs()
+	g.loadRooms()
 	return g, nil
 }
 
@@ -473,6 +478,13 @@ func reject(format string, args ...any) (bool, string) {
 func (g *Groups) Check(ctx context.Context, ev nostr.Event) (bool, string) {
 	if slices.Contains(stateKinds, ev.Kind) {
 		return reject("restricted: group state is published by the relay")
+	}
+	// DM rooms: judged by who is in them; instance blocks are the clients' (spec § 15).
+	g.mu.Lock()
+	handled, rejected, msg := g.checkRoom(ev)
+	g.mu.Unlock()
+	if handled {
+		return rejected, msg
 	}
 	foreign := g.rules != nil && !g.dir.IsLocal(ev.PubKey)
 	// Where a newcomer from elsewhere comes from: checked before locking (HTTP).
@@ -830,6 +842,12 @@ func (g *Groups) CheckFilter(ctx context.Context, f nostr.Filter) (bool, string)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, id := range f.Tags["h"] {
+		if r := g.rooms[id]; r != nil {
+			if !slices.ContainsFunc(authed, r.has) {
+				return reject("restricted: you're not in room %q", id)
+			}
+			continue
+		}
 		c := g.community(id)
 		if c == nil || !slices.ContainsFunc(authed, func(pk nostr.PubKey) bool { return isMember(c, pk) }) {
 			return reject("restricted: you're not a member of %q", id)
@@ -868,6 +886,9 @@ func (g *Groups) Readable(readers []nostr.PubKey, ev nostr.Event) bool {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if handled, ok := g.roomReadable(readers, ev); handled {
+		return ok
+	}
 	c := g.community(groupID(ev))
 	if c == nil {
 		return false
@@ -923,6 +944,9 @@ func (g *Groups) saved(ctx context.Context, ev nostr.Event) {
 	}
 	g.mu.Lock()
 	defer g.unlock()
+	if g.savedRoom(ev) {
+		return
+	}
 
 	id := groupID(ev)
 	switch ev.Kind {
