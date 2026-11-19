@@ -586,7 +586,7 @@ fn load(key: &[u8; 32], raw: &[u8], storage: &MemoryStorage) -> Result<Header> {
     Ok(serde_json::from_slice(header)?)
 }
 
-fn epoch(ev: &Event) -> u64 {
+pub(crate) fn epoch(ev: &Event) -> u64 {
     tag_values(ev, "epoch")
         .next()
         .and_then(|e| e.parse().ok())

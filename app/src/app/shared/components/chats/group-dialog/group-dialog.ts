@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { invoke } from '@tauri-apps/api/core';
 import { ROUTES } from '@app/app.routes';
@@ -23,11 +31,14 @@ export class GroupDialog {
   public readonly error = signal<CmdError['code'] | null>(null);
   /** The handle that wasn't found. */
   public readonly unknown = signal('');
+  /** Absent when adding to a group. */
+  private readonly name = viewChild<ElementRef<HTMLInputElement>>('name');
   public readonly draft = computed(() => this.dm.groupDraft().map(this.dm.label).join(', '));
 
-  public async submit(name: HTMLInputElement, handles: HTMLTextAreaElement): Promise<void> {
-    const subject = name.value.trim();
-    if (!subject || this.busy()) {
+  public async submit(handles: HTMLTextAreaElement): Promise<void> {
+    const subject = this.name()?.nativeElement.value.trim() ?? '';
+    const add = this.dm.groupAdd();
+    if ((!add && !subject) || this.busy()) {
       return;
     }
     this.busy.set(true);
@@ -43,7 +54,9 @@ export class GroupDialog {
         return;
       }
     }
-    const error = await this.dm.createGroup(members, subject);
+    const error = add
+      ? await this.dm.setMembers(members)
+      : await this.dm.createGroup(members, subject);
     this.busy.set(false);
     this.error.set(error);
     if (!error) {

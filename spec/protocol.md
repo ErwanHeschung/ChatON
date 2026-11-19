@@ -699,15 +699,16 @@ Mêmes suite, credential, enveloppes et vérifications qu'au § 13 (`9012`, `901
 - **Welcome** : le créateur envoie le Welcome MLS à chaque membre ajouté, dans un **gift wrap** (NIP-59, comme un MP) : rumeur `444` `["h", R], ["relay", <url du relais hôte>], ["nip05", <handle du créateur>]`, contenu = Welcome en base64 (vecteur `dm_welcome_rumor`, non signée). Le destinataire vérifie ce handle (§ 5) et n'accepte le salon que si le relais est sur l'instance de ce handle. Chaque appareil y trouve sa part (le Welcome est chiffré pour l'init key de son KeyPackage) et entre au groupe à cet epoch : il lit **le premier message**, même envoyé pendant qu'il était hors ligne.
 - **Plus tard** (nouvel appareil, appareil sans `30443`, groupe recréé) : external commit sur le dernier `9013`, comme au § 13. L'appareil lit ce qui suit son entrée : un appareil lié ne voit pas l'historique MLS d'avant sa liaison.
 - **Ajouter quelqu'un** : le propriétaire publie un nouveau `9014`, puis un commit avec ses appareils et un Welcome, comme à la création. **Retirer** : un nouveau `9014` sans lui ; les clients retirent ses feuilles (§ 13, « Suivre les membres »).
+- Côté client, seul un **groupe** (3 membres ou plus) change de membres, et il en garde au moins 3 : un 1:1 reste un 1:1 (§ 5). Ajouter à un 1:1 crée un nouveau groupe. Chaque nouveau membre doit avoir un `30443`.
 
 ### Messages
 
 - `9011` `["h", R], ["k", "14" ou "15"]`, contenu = message applicatif MLS du groupe R (vecteur `dm_mls_message`).
-- Le message applicatif contient une **rumeur** 14 ou 15 du § 5 (JSON NIP-01 **sans** `sig`), dont l'auteur (`pubkey`) doit être l'identité MLS de l'expéditeur et l'auteur de l'enveloppe ; son kind est `k`, et son `created_at` à 10 minutes près de celui de l'enveloppe. Elle reste non signée : le déni partiel du § 5 est le même (l'enveloppe signée couvre le chiffré).
+- Le message applicatif contient une **rumeur** 14 ou 15 du § 5 (JSON NIP-01 **sans** `sig`), dont l'auteur (`pubkey`) doit être l'identité MLS de l'expéditeur et l'auteur de l'enveloppe ; son kind est `k`, et son `created_at` à 10 minutes près de celui de l'enveloppe. Ses `p` peuvent nommer une liste plus ancienne (envoyée avant un changement) : le client l'affiche sous les membres actuels du salon. Elle reste non signée : le déni partiel du § 5 est le même (l'enveloppe signée couvre le chiffré).
 - Les appels (§ 11), noms de groupe (`subject`) et pièces jointes passent par ces mêmes rumeurs.
-- **Réveil** : après chaque `9011`, l'expéditeur envoie à chaque autre membre un gift wrap (vers ses relais de MP, comme un MP) qui contient une rumeur `9015` `["h", R]` au contenu vide (vecteur `dm_wake_rumor`). Il déclenche la notification push de l'instance du membre (§ 5, `federation.md` § 3) ; le client n'en fait rien d'autre. Ça coûte un gift wrap par membre, comme NIP-17, mais sans le message.
+- **Réveil** : après chaque `9011`, l'expéditeur envoie à chaque autre membre un gift wrap (vers ses relais de MP, comme un MP) qui contient une rumeur `9015` `["h", R]` au contenu vide (vecteur `dm_wake_rumor`). Il déclenche la notification push de l'instance du membre (§ 5, `federation.md` § 3). Le client en profite pour relire les `9011` récents de R, au cas où l'un d'eux ne lui serait pas parvenu en direct ; ceux déjà ouverts ne s'ouvrent pas deux fois. Ça coûte un gift wrap par membre, comme NIP-17, mais sans le message.
 - **Garder** : un message ne s'ouvre qu'une fois. Le client garde la rumeur ouverte dans sa base locale, dans un événement à lui jamais publié (kind `4444`, contenu = la rumeur en JSON).
-- Le salon s'affiche par R ; la conversation d'un 1:1 reste celle de [moi, lui] (§ 5). Si deux salons existent pour les mêmes deux personnes (créés en même temps), le client lit les deux et écrit dans celui dont le premier `9014` est le plus ancien (puis le plus petit id).
+- La conversation d'un salon est celle de ses **membres actuels** : quand ils changent, tout son historique passe sous la nouvelle liste (l'historique NIP-17 d'avant reste sous l'ancienne). La conversation d'un 1:1 reste celle de [moi, lui] (§ 5). Si deux salons existent pour les mêmes deux personnes (créés en même temps), le client lit les deux et écrit dans celui dont le premier `9014` est le plus ancien (puis le plus petit id).
 
 ### MLS ou NIP-17
 
@@ -717,3 +718,4 @@ Le client écrit en MLS si **chaque autre membre** a au moins un `30443` ; sinon
 
 - Si l'instance hôte disparaît, le salon disparaît avec elle : ses membres en recréent un ailleurs (plus tard, le client le fera de lui-même).
 - Le relais hôte voit qui est dans quel salon, qui écrit quand, et la taille arrondie des messages ; pas leur contenu ni leur nom (`subject`).
+- Un membre retiré ne lit plus rien de R, pas même le `9014` qui le retire : son client ne l'apprend que par le refus du relais quand il écrit.

@@ -13,8 +13,10 @@ use crate::{Error, Result, event};
 /// NIP-17 file message (rumor, like 14).
 pub const FILE_MESSAGE: Kind = Kind::Custom(15);
 
-/// Members of a conversation at most, author included (spec § 5, groups).
+/// Members of a NIP-17 conversation at most, author included (spec § 5, groups).
 pub const MAX_ROOM: usize = 10;
+/// Members of an MLS group at most, me included (spec § 15).
+pub const MAX_MLS_ROOM: usize = 50;
 /// Group name length (NIP-17 `subject`), in characters.
 pub const MAX_SUBJECT: usize = 100;
 /// What other NIP-17 clients show for a call invite and its end (spec § 11).
@@ -237,9 +239,10 @@ fn wrap_rumor(
 ) -> Result<Wraps> {
     let me = sender.public_key();
     let room = room(me, to);
-    if room.len() < 2 || room.len() > MAX_ROOM {
+    // NIP-17's own cap is checked when it comes to that (`Session::deliver`).
+    if room.len() < 2 || room.len() > MAX_MLS_ROOM {
         return Err(Error::Invalid(format!(
-            "a conversation has 2 to {MAX_ROOM} members"
+            "a conversation has 2 to {MAX_MLS_ROOM} members"
         )));
     }
     let others: Vec<PublicKey> = room.iter().copied().filter(|pk| *pk != me).collect();
@@ -271,11 +274,16 @@ fn wrap_rumor(
 /// (must equal the seal signer) and the room (I'm in it, at most `MAX_ROOM`).
 pub fn unwrap(keys: &Keys, gift_wrap: &Event) -> Result<Message> {
     let UnwrappedGift { sender, rumor } = UnwrappedGift::from_gift_wrap(keys, gift_wrap)?;
-    read(keys.public_key(), sender, rumor)
+    read(keys.public_key(), sender, rumor, MAX_ROOM)
 }
 
 /// A rumor by `sender` (checked by its seal, or by MLS), as a message of `me`.
-pub(crate) fn read(me: PublicKey, sender: PublicKey, mut rumor: UnsignedEvent) -> Result<Message> {
+pub(crate) fn read(
+    me: PublicKey,
+    sender: PublicKey,
+    mut rumor: UnsignedEvent,
+    max: usize,
+) -> Result<Message> {
     let reject = || Error::Rejected(event::Reject::UnexpectedKind);
     let id = rumor.id(); // before touching the content
     let tag = |name: &str| {
@@ -317,7 +325,7 @@ pub(crate) fn read(me: PublicKey, sender: PublicKey, mut rumor: UnsignedEvent) -
     };
     let members: Vec<PublicKey> = rumor.tags.public_keys().collect();
     let room = room(sender, &members);
-    if room.len() < 2 || room.len() > MAX_ROOM || !room.contains(&me) {
+    if room.len() < 2 || room.len() > max || !room.contains(&me) {
         return Err(reject());
     }
     Ok(Message {
@@ -488,13 +496,14 @@ mod tests {
     #[test]
     fn rooms_are_capped_both_ways() {
         let alice = Keys::generate();
-        let others: Vec<PublicKey> = (0..MAX_ROOM)
+        let others: Vec<PublicKey> = (0..MAX_MLS_ROOM)
             .map(|_| Keys::generate().public_key())
             .collect();
-        assert!(wrap(&alice, &[], &others[..MAX_ROOM - 1], "ten of us").is_ok());
-        assert!(wrap(&alice, &[], &others, "eleven").is_err());
+        assert!(wrap(&alice, &[], &others[..MAX_MLS_ROOM - 1], "fifty of us").is_ok());
+        assert!(wrap(&alice, &[], &others, "fifty-one").is_err());
 
-        // Built by hand: a rumor for 11 members is ignored on reception.
+        // Built by hand: a NIP-17 rumor for 11 members is ignored on reception.
+        let others = &others[..MAX_ROOM];
         let bob = Keys::generate();
         let tags = others.iter().map(|pk| Tag::public_key(*pk));
         let rumor = event::builder(

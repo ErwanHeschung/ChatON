@@ -50,6 +50,7 @@ export class UsersList {
   protected readonly community = inject(CommunityStore);
   private readonly shell = inject(ShellService);
   protected readonly addPeopleIcon = LucideUserPlus;
+  protected readonly removeIcon = LucideUserMinus;
   protected readonly icons = {
     more: LucideEllipsis,
     moderator: LucideShield,
@@ -97,10 +98,15 @@ export class UsersList {
     void this.dm.rename(input.value);
   }
 
-  /** A new group, starting from these members: membership never changes (spec § 5). */
+  /** Adds to my MLS group; otherwise a new group starting from these members (spec § 5). */
   public addPeople(): void {
-    this.dm.setGroupDraft(this.dm.others(this.dm.selected() ?? ''));
+    this.dm.setGroupDraft(this.dm.others(this.dm.selected() ?? ''), this.dm.manage());
     this.modalService.open(GroupDialog);
+  }
+
+  /** Takes `pubkey` out of my group: what follows doesn't reach them. */
+  public removeFromGroup(pubkey: string): void {
+    void this.dm.setMembers(this.dm.others(this.dm.selected() ?? '').filter((pk) => pk !== pubkey));
   }
 
   public card(member: Member): UserShort {

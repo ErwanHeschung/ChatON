@@ -462,6 +462,20 @@ async fn name_group(state: State<'_, App>, room: Vec<PublicKey>, subject: String
     Ok(session(&state).await?.name_group(&room, &subject).await?)
 }
 
+/// As its creator, makes `members` the people of the MLS group `room`
+/// (spec § 15). Returns the conversation's new members.
+#[tauri::command]
+async fn set_room_members(
+    state: State<'_, App>,
+    room: Vec<PublicKey>,
+    members: Vec<PublicKey>,
+) -> Res<Vec<PublicKey>> {
+    Ok(session(&state)
+        .await?
+        .set_room_members(&room, &members)
+        .await?)
+}
+
 #[tauri::command]
 async fn conversations(state: State<'_, App>) -> Res<Vec<Conversation>> {
     Ok(session(&state).await?.conversations().await?)
@@ -1079,6 +1093,7 @@ pub fn run() {
             accept_key,
             send_dm,
             name_group,
+            set_room_members,
             conversations,
             messages,
             communities,

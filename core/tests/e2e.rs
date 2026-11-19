@@ -371,20 +371,26 @@ async fn a_community_with_channels_invites_and_moderation() {
         .set_roles(&community.id, bob.account().pubkey, &["moderator"])
         .await
         .unwrap();
-    let members = alice.members(&community.id).await.unwrap();
+    // The relay's new state reaches Alice's view a moment later.
+    let members = eventually("bob is a moderator", || async {
+        let members = alice.members(&community.id).await.ok()?;
+        let bob = members.iter().find(|m| m.pubkey == bob.account().pubkey)?;
+        (bob.roles == ["moderator"]).then_some(members)
+    })
+    .await;
     let role = |pk| {
         members
             .iter()
             .find(|m| m.pubkey == pk)
             .map(|m| m.roles.clone())
     };
-    assert_eq!(
-        role(bob.account().pubkey),
-        Some(vec!["moderator".to_string()])
-    );
     assert_eq!(role(carol.account().pubkey), Some(vec![]));
-    let promoted = bob.communities().await.unwrap();
-    assert!(can(&promoted[0], "kick_members") && !can(&promoted[0], "manage_roles"));
+    let promoted = eventually("bob sees his new role", || async {
+        let c = bob.communities().await.ok()?.pop()?;
+        can(&c, "kick_members").then_some(c)
+    })
+    .await;
+    assert!(!can(&promoted, "manage_roles"));
     bob.delete_message(&community.id, &general.id, alices.id)
         .await
         .unwrap();
@@ -789,6 +795,74 @@ async fn a_named_group_of_three() {
         .map(|_| chaton_core::nostr::prelude::Keys::generate().public_key())
         .collect();
     let res = alice.send_dm(&crowd, "trop").await;
+    assert!(matches!(res, Err(Error::Invalid(_))), "{res:?}");
+}
+
+/// Step 13h-c (spec § 15): its creator adds and removes people of an MLS group;
+/// the conversation keeps its history under its new members.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server, see the module docs"]
+async fn a_group_grows_and_shrinks() {
+    let (server, _) = setup();
+    let mut s = Vec::new();
+    for name in ["alice", "bob", "carol", "dave"] {
+        let session = Arc::new(
+            Session::register(&temp_dir(name), &server, &unique(name))
+                .await
+                .unwrap(),
+        );
+        listen(&session);
+        s.push(session);
+    }
+    let (alice, bob, carol, dave) = (&s[0], &s[1], &s[2], &s[3]);
+    let [a, b, c, d] = [alice, bob, carol, dave].map(|s| s.account().pubkey);
+
+    let named = alice.name_group(&[b, c], "Projet").await.unwrap();
+    let convs = alice.conversations().await.unwrap();
+    assert_eq!(
+        (convs[0].id.is_some(), convs[0].owner),
+        (true, Some(a)),
+        "an MLS group, mine"
+    );
+    let res = bob.set_room_members(&named.room, &[a, b, c, d]).await;
+    assert!(
+        matches!(res, Err(Error::Invalid(_))),
+        "only its creator: {res:?}"
+    );
+
+    // Dave comes in: he reads what follows, the others see it all under the new key.
+    let four = alice
+        .set_room_members(&named.room, &[b, c, d])
+        .await
+        .unwrap();
+    assert_eq!(four.len(), 4);
+    let hi = alice.send_dm(&four, "salut Dave").await.unwrap();
+    assert_eq!(hi.room, four);
+    eventually("dave reads it", || async {
+        let msgs = dave.messages(&four).await.ok()?;
+        (msgs.iter().map(|m| m.text.as_str()).collect::<Vec<_>>() == ["salut Dave"]).then_some(())
+    })
+    .await;
+    eventually("bob has the whole story under four", || async {
+        let msgs = bob.messages(&four).await.ok()?;
+        (msgs.len() == 2 && msgs[0].subject.as_deref() == Some("Projet")).then_some(())
+    })
+    .await;
+
+    // Carol goes: what follows doesn't reach her; a group never comes down to two.
+    let three = alice.set_room_members(&four, &[b, d]).await.unwrap();
+    assert!(!three.contains(&c));
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    alice.send_dm(&three, "sans Carol").await.unwrap();
+    eventually("dave reads without carol", || async {
+        let msgs = dave.messages(&three).await.ok()?;
+        msgs.iter().any(|m| m.text == "sans Carol").then_some(())
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let hers = carol.conversations().await.unwrap();
+    assert!(hers.iter().all(|c| c.last.text != "sans Carol"));
+    let res = alice.set_room_members(&three, &[b]).await;
     assert!(matches!(res, Err(Error::Invalid(_))), "{res:?}");
 }
 
@@ -1451,14 +1525,12 @@ async fn bans_timeouts_and_the_audit_log() {
         "{:?}",
         mine.perms
     );
-    let member = alice
-        .members(&community.id)
-        .await
-        .unwrap()
-        .into_iter()
-        .find(|m| m.pubkey == carol_pk)
-        .unwrap();
-    assert_eq!(member.timeout, hour);
+    eventually("alice sees the timeout", || async {
+        let members = alice.members(&community.id).await.ok()?;
+        let carol = members.into_iter().find(|m| m.pubkey == carol_pk)?;
+        (carol.timeout == hour).then_some(())
+    })
+    .await;
     let res = carol.send(&community.id, &general.id, "chut").await;
     assert!(matches!(res, Err(Error::NotDelivered(_))), "{res:?}");
     bob.timeout(&community.id, carol_pk, 0, "").await.unwrap();

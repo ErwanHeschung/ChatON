@@ -414,6 +414,8 @@ pub enum Update {
     },
     /// My blocks changed (another device): read DMs and channels again.
     Blocks,
+    /// A DM group's members changed: read the conversations again (spec § 15).
+    Rooms,
     ChannelMessage {
         message: ChannelMessage,
         /// Notify (my level for its community says so): `#channel · community`.

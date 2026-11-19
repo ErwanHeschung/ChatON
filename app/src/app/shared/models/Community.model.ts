@@ -246,7 +246,9 @@ export type CommunityUpdate =
   /** Reactions or pins changed: read the channel again. */
   | { type: 'channel_changed'; channel: string }
   | { type: 'communities' }
-  | { type: 'blocks' };
+  | { type: 'blocks' }
+  /** A DM group's members changed: read the conversations again (spec § 15). */
+  | { type: 'rooms' };
 
 export const ROLE_ADMIN = 'admin';
 export const ROLE_MODERATOR = 'moderator';

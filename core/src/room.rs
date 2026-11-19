@@ -51,7 +51,8 @@ struct Known {
 }
 
 /// The rumor `o` carries, if it may be shown in `room` (spec § 15, Messages):
-/// a 14 or 15 by the MLS sender, who wrote the envelope, of the room's people.
+/// a 14 or 15 by the MLS sender, who wrote the envelope. Its `p` tags may be an
+/// older list: it shows under the room's members now.
 pub(crate) fn rumor_in(o: &Opened, room: &Room) -> Option<UnsignedEvent> {
     let mut rumor: UnsignedEvent = serde_json::from_slice(&o.plain).ok()?;
     rumor.id = None; // computed, never taken as sent
@@ -61,14 +62,12 @@ pub(crate) fn rumor_in(o: &Opened, room: &Room) -> Option<UnsignedEvent> {
         .created_at
         .as_secs()
         .abs_diff(rumor.created_at.as_secs());
-    let named: Vec<PublicKey> = rumor.tags.public_keys().collect();
     let ok = o.group == room.id
         && rumor.pubkey == o.sender
         && o.envelope.pubkey == o.sender
         && [Kind::PrivateDirectMessage, dm::FILE_MESSAGE].contains(&rumor.kind)
         && rumor.kind.as_u16().to_string() == k
-        && skew <= SKEW_SECS
-        && dm::room(rumor.pubkey, &named) == room.members;
+        && skew <= SKEW_SECS;
     ok.then_some(rumor)
 }
 
@@ -149,7 +148,7 @@ impl Session {
         self.create_room(members).await.map(Some)
     }
 
-    fn known_room(&self, members: &[PublicKey]) -> Option<Room> {
+    pub(crate) fn known_room(&self, members: &[PublicKey]) -> Option<Room> {
         let rooms = self.rooms.lock().ok()?;
         rooms
             .values()
@@ -177,8 +176,13 @@ impl Session {
         Ok(room)
     }
 
-    /// Keeps `room` and follows it live.
+    /// Keeps `room` and follows it live; or lets it go, if I'm not in it.
     async fn follow_room(&self, room: &Room) -> Result<()> {
+        if !room.members.contains(&self.account().pubkey) {
+            self.rooms.lock().map_err(|_| poisoned())?.remove(&room.id);
+            drop(self.client.unsubscribe(&subscription(&room.id)).await);
+            return Ok(());
+        }
         self.rooms
             .lock()
             .map_err(|_| poisoned())?
@@ -317,10 +321,10 @@ impl Session {
         let wake = event::builder(WAKE, [Tag::parse(["h", &room.id])?], "")?.finalize_unsigned(me);
         for pk in room.members.iter().filter(|pk| **pk != me) {
             let gift = GiftWrapBuilder::new(*pk, wake.clone()).finalize(&self.keys)?;
-            // ponytail: one after the other (≤ 9), like NIP-17's deliver.
+            // ponytail: one after the other (up to 49), spawn them if it drags.
             drop(self.send_to_inbox(*pk, &gift).await);
         }
-        dm::read(me, me, rumor)
+        dm::read(me, me, rumor, dm::MAX_MLS_ROOM)
     }
 
     async fn seal_room(&self, room: &Room, plain: &[u8]) -> Result<Vec<u8>> {
@@ -361,7 +365,8 @@ impl Session {
             if self.client.database().save_event(&kept).await.is_err() {
                 continue;
             }
-            if let Ok(m) = dm::read(me, rumor.pubkey, rumor) {
+            if let Ok(mut m) = dm::read(me, rumor.pubkey, rumor, dm::MAX_MLS_ROOM) {
+                m.room.clone_from(&room.members);
                 out.push(m);
             }
         }
@@ -373,12 +378,19 @@ impl Session {
         let me = self.account().pubkey;
         let filter = Filter::new().author(me).kind(OPENED);
         let events = self.client.database().query(filter).await?;
+        let rooms = self.rooms.lock().map_err(|_| poisoned())?;
         Ok(events
             .iter()
             .filter_map(|ev| {
                 let mut rumor: UnsignedEvent = serde_json::from_str(&ev.content).ok()?;
                 rumor.id = None;
-                dm::read(me, rumor.pubkey, rumor).ok()
+                let mut m = dm::read(me, rumor.pubkey, rumor, dm::MAX_MLS_ROOM).ok()?;
+                // Under its room's people now; a room I left: as it was then.
+                let room = tag_values(ev, "h").next().and_then(|id| rooms.get(id));
+                if let Some(room) = room {
+                    m.room.clone_from(&room.members);
+                }
+                Some(m)
             })
             .collect())
     }
@@ -534,21 +546,36 @@ impl Session {
             .get(id)
             .cloned()
             .ok_or(Error::NotFound)?;
-        let opened = if ev.kind == mls::MESSAGE {
-            self.open_room_message(&room, ev).await?
-        } else if ev.kind == ROOM {
+        if ev.kind == ROOM {
             let room = self.load_room(id, &room.relay, room.owner).await?;
             self.follow_room(&room).await?;
-            self.sync_room(&room, None, Vec::new(), true).await?
+            let opened = self.sync_room(&room, None, Vec::new(), true).await?;
+            return Ok(self.keep(&room, opened).await);
+        }
+        let opened = if ev.kind == mls::MESSAGE {
+            self.open_room_messages(&room, vec![ev.clone()]).await?
+        } else if self.behind_me(&room, ev)? {
+            // Replayed by the subscription's slack: applied already.
+            return Ok(Vec::new());
         } else {
             self.sync_room(&room, None, Vec::new(), false).await?
         };
         Ok(self.keep(&room, opened).await)
     }
 
-    /// Opens a live 9011: with my group as it is, or once caught up.
-    async fn open_room_message(&self, room: &Room, ev: &Event) -> Result<Vec<Opened>> {
-        let mut pending = vec![ev.clone()];
+    /// A commit or group info of an epoch my group is past.
+    fn behind_me(&self, room: &Room, ev: &Event) -> Result<bool> {
+        let g = self.mls()?.load(&room.id)?.filter(MlsGroup::is_active);
+        Ok(g.is_some_and(|g| mls::epoch(ev) < g.epoch().as_u64()))
+    }
+
+    /// Opens 9011s: with my group as it is (those opened already are dropped
+    /// there), or once caught up.
+    async fn open_room_messages(
+        &self,
+        room: &Room,
+        mut pending: Vec<Event>,
+    ) -> Result<Vec<Opened>> {
         let mut opened = Vec::new();
         {
             let _one_at_a_time = self.mls_sync.lock().await;
@@ -563,13 +590,83 @@ impl Session {
         self.sync_room(room, None, pending, false).await
     }
 
-    /// A gift wrap that isn't a message: a welcome brings a room in.
+    /// As the creator of the group `room` (me included, 3 or more), makes
+    /// `members` its people (spec § 15, Ajouter quelqu'un): the new ones are
+    /// welcomed in, the others taken out. Returns the conversation's new key.
+    pub async fn set_room_members(
+        &self,
+        room: &[PublicKey],
+        members: &[PublicKey],
+    ) -> Result<Vec<PublicKey>> {
+        let me = self.account().pubkey;
+        let members = dm::room(me, members);
+        let old = self
+            .known_room(&dm::room(me, room))
+            .filter(|r| r.owner == me && r.members.len() > 2)
+            .ok_or_else(|| Error::Invalid("not a group I created in MLS".into()))?;
+        // A 1:1 stays a 1:1 (§ 5): a group doesn't come down to two.
+        if members.len() < 3 || members.len() > dm::MAX_MLS_ROOM {
+            return Err(Error::Invalid(format!(
+                "a group has 3 to {} members",
+                dm::MAX_MLS_ROOM
+            )));
+        }
+        for pk in members.iter().filter(|pk| !old.members.contains(pk)) {
+            if self.key_packages(*pk).await.is_empty() {
+                return Err(Error::Invalid(format!("{pk} has no MLS key package")));
+            }
+        }
+        // The relay takes a list newer than the last one only, to the second.
+        while Timestamp::now() <= old.at {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        let tags = members.iter().map(|pk| Tag::public_key(*pk));
+        let list = self
+            .group_event(&old.relay, ROOM, &old.id, tags, "")
+            .await?;
+        let room = Room {
+            members: members.clone(),
+            at: list.created_at,
+            ..old
+        };
+        self.follow_room(&room).await?;
+        self.sync_room(&room, None, Vec::new(), true).await?;
+        drop(self.updates.send(crate::community::Update::Rooms));
+        Ok(members)
+    }
+
+    /// A gift wrap that isn't a message: a welcome brings a room in; a wake
+    /// says a message is there, in case it didn't come live.
     pub(crate) async fn welcomed(&self, ev: &Event) -> Result<Vec<Message>> {
         let UnwrappedGift { rumor, .. } = UnwrappedGift::from_gift_wrap(&self.keys, ev)?;
-        if rumor.kind != WELCOME {
-            return Ok(Vec::new());
+        let id = rumor.tags.iter().find_map(|t| match t.as_slice() {
+            [k, v, ..] if k == "h" => Some(v.clone()),
+            _ => None,
+        });
+        let room = id.and_then(|id| self.rooms.lock().ok()?.get(&id).cloned());
+        match room {
+            Some(room) if rumor.kind == WAKE => self.woken(&room, rumor.created_at).await,
+            _ if [WELCOME, WAKE].contains(&rumor.kind) => self.sync_rooms().await,
+            _ => Ok(Vec::new()),
         }
-        self.sync_rooms().await
+    }
+
+    /// The messages of `room` from a little before `at`; those already opened
+    /// don't open again.
+    async fn woken(&self, room: &Room, at: Timestamp) -> Result<Vec<Message>> {
+        let filter = Filter::new()
+            .kind(mls::MESSAGE)
+            .custom_tag(SingleLetterTag::LOWERCASE_H, &room.id)
+            .since(at - LIVE_SLACK_SECS);
+        let pending = self
+            .client
+            .fetch_events(ReqTarget::single(&room.relay, [filter]))
+            .timeout(TIMEOUT)
+            .await?
+            .into_iter()
+            .collect();
+        let opened = self.open_room_messages(room, pending).await?;
+        Ok(self.keep(room, opened).await)
     }
 }
 
@@ -583,8 +680,8 @@ mod tests {
     use nostr_sdk::prelude::Keys;
 
     #[test]
-    fn a_rumor_needs_its_sender_its_kind_and_its_room() {
-        let (alice, bob, carol) = (Keys::generate(), Keys::generate(), Keys::generate());
+    fn a_rumor_needs_its_sender_its_kind_and_its_group() {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
         let room = Room {
             id: "r7m2k9p4x1qa".into(),
             relay: "wss://a.example".into(),
@@ -619,8 +716,6 @@ mod tests {
         assert!(rumor_in(&opened(&alice, &bob, "14", &hi), &room).is_none());
         assert!(rumor_in(&opened(&bob, &alice, "14", &hi), &room).is_none());
         assert!(rumor_in(&opened(&bob, &bob, "15", &hi), &room).is_none());
-        let elsewhere = rumor(&bob, Kind::PrivateDirectMessage, &[carol.public_key()]);
-        assert!(rumor_in(&opened(&bob, &bob, "14", &elsewhere), &room).is_none());
         let reaction = rumor(&bob, Kind::Reaction, &[alice.public_key()]);
         assert!(rumor_in(&opened(&bob, &bob, "7", &reaction), &room).is_none());
         let mut late = hi.clone();
