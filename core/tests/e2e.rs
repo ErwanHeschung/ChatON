@@ -72,15 +72,19 @@ async fn two_users_find_each_other_and_exchange_dms() {
 
     let (alice_name, bob_name) = (unique("alice"), unique("bob"));
     let alice_dir = temp_dir("alice");
-    let alice = Session::register(&alice_dir, &server, &alice_name)
-        .await
-        .unwrap();
+    let alice = Arc::new(
+        Session::register(&alice_dir, &server, &alice_name)
+            .await
+            .unwrap(),
+    );
     let bob = Arc::new(
         Session::register(&temp_dir("bob"), &server, &bob_name)
             .await
             .unwrap(),
     );
     assert_eq!(alice.account().handle, format!("{alice_name}@{host}"));
+    // Like the app: a message in MLS is opened by who listens (spec § 15).
+    listen(&alice);
 
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let listener = bob.clone();
@@ -116,6 +120,13 @@ async fn two_users_find_each_other_and_exchange_dms() {
     let bob_convs = bob.conversations().await.unwrap();
     assert_eq!(bob_convs.len(), 1);
     assert_eq!(bob_convs[0].last.text, "salut Alice");
+
+    // In MLS (spec § 15): Bob's gift wraps hold a welcome and wakes, no message.
+    let kinds = rumor_kinds(&host, &bob.export_key()).await;
+    assert!(
+        kinds.contains(&444) && kinds.contains(&9015) && !kinds.contains(&14),
+        "{kinds:?}"
+    );
 
     // Alice's history (her own copy + Bob's reply) survives a restart.
     let mut history = Vec::new();
@@ -189,9 +200,9 @@ async fn a_second_device_links_with_a_code() {
         .unwrap();
     assert_eq!(a_side.await.unwrap().unwrap(), "laptop");
     assert_eq!(laptop.account().npub, alice.account().npub);
+    // In MLS, a linked device reads what follows its entry, not before (spec § 15).
     let history = laptop.messages(&[bob.account().pubkey]).await.unwrap();
-    assert_eq!(history.len(), 1, "{history:?}");
-    assert_eq!(history[0].text, "hello Alice");
+    assert!(history.is_empty(), "{history:?}");
 
     // What the laptop sends shows up live on device A (its self copy).
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -519,6 +530,29 @@ async fn relay_view(
     seen
 }
 
+/// The kinds of the rumors in the gift wraps to `nsec`'s key, on `host`'s relay.
+async fn rumor_kinds(host: &str, nsec: &str) -> Vec<u16> {
+    use nostr_sdk::prelude::*;
+    let keys = Keys::parse(nsec).unwrap();
+    let client = Client::builder()
+        .authenticator(SignerAuthenticator::new(keys.clone()))
+        .build();
+    client.add_relay(format!("ws://{host}")).await.unwrap();
+    client.connect().and_wait(Duration::from_secs(5)).await;
+    let gifts = Filter::new().kind(Kind::GiftWrap).pubkey(keys.public_key());
+    let evs = client
+        .fetch_events(gifts)
+        .timeout(Duration::from_secs(5))
+        .await
+        .unwrap();
+    let mut kinds = Vec::new();
+    for ev in evs {
+        let gift = UnwrappedGift::from_gift_wrap(&keys, &ev).unwrap();
+        kinds.push(gift.rumor.kind.as_u16());
+    }
+    kinds
+}
+
 /// Listens like the app, the updates dropped: what comes in is opened and stored.
 fn listen(s: &Arc<Session>) {
     let listener = s.clone();
@@ -684,9 +718,11 @@ async fn a_named_group_of_three() {
     };
     let (alice, bob, carol) = (
         register("alice").await,
-        register("bob").await,
-        register("carol").await,
+        Arc::new(register("bob").await),
+        Arc::new(register("carol").await),
     );
+    listen(&bob);
+    listen(&carol);
     let (pk_alice, pk_bob, pk_carol) = (
         alice.account().pubkey,
         bob.account().pubkey,

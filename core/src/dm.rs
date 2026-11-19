@@ -3,6 +3,7 @@
 use nostr::nips::nip59::{GiftWrapBuilder, UnwrappedGift};
 use nostr::prelude::{
     Event, EventId, FinalizeEvent, FinalizeUnsignedEvent, Keys, Kind, PublicKey, Tag, Timestamp,
+    UnsignedEvent,
 };
 use serde::Serialize;
 
@@ -90,10 +91,14 @@ pub fn room(me: PublicKey, members: &[PublicKey]) -> Vec<PublicKey> {
 }
 
 /// What `wrap*` returns: one gift wrap per member, and the copy to self that
-/// lets the sender's other devices see the conversation.
+/// lets the sender's other devices see the conversation. Or, in an MLS room
+/// (spec § 15), just the rumor.
 pub struct Wraps {
     pub members: Vec<(PublicKey, Event)>,
     pub to_self: Event,
+    pub rumor: UnsignedEvent,
+    /// Every member, me included, sorted.
+    pub room: Vec<PublicKey>,
 }
 
 /// A text message to `to` (one person, or the other members of a group).
@@ -237,7 +242,7 @@ fn wrap_rumor(
             "a conversation has 2 to {MAX_ROOM} members"
         )));
     }
-    let others: Vec<PublicKey> = room.into_iter().filter(|pk| *pk != me).collect();
+    let others: Vec<PublicKey> = room.iter().copied().filter(|pk| *pk != me).collect();
     // Who wrote it (`nip05`, spec § 5) and my presence key (§ 12).
     let all = others
         .iter()
@@ -256,15 +261,22 @@ fn wrap_rumor(
         .collect::<Result<_>>()?;
     Ok(Wraps {
         members,
-        to_self: GiftWrapBuilder::new(me, rumor).finalize(sender)?,
+        to_self: GiftWrapBuilder::new(me, rumor.clone()).finalize(sender)?,
+        rumor,
+        room,
     })
 }
 
 /// Opens a gift wrap addressed to `keys`. The seal signature, the rumor author
 /// (must equal the seal signer) and the room (I'm in it, at most `MAX_ROOM`).
 pub fn unwrap(keys: &Keys, gift_wrap: &Event) -> Result<Message> {
+    let UnwrappedGift { sender, rumor } = UnwrappedGift::from_gift_wrap(keys, gift_wrap)?;
+    read(keys.public_key(), sender, rumor)
+}
+
+/// A rumor by `sender` (checked by its seal, or by MLS), as a message of `me`.
+pub(crate) fn read(me: PublicKey, sender: PublicKey, mut rumor: UnsignedEvent) -> Result<Message> {
     let reject = || Error::Rejected(event::Reject::UnexpectedKind);
-    let UnwrappedGift { sender, mut rumor } = UnwrappedGift::from_gift_wrap(keys, gift_wrap)?;
     let id = rumor.id(); // before touching the content
     let tag = |name: &str| {
         rumor
@@ -305,7 +317,7 @@ pub fn unwrap(keys: &Keys, gift_wrap: &Event) -> Result<Message> {
     };
     let members: Vec<PublicKey> = rumor.tags.public_keys().collect();
     let room = room(sender, &members);
-    if room.len() < 2 || room.len() > MAX_ROOM || !room.contains(&keys.public_key()) {
+    if room.len() < 2 || room.len() > MAX_ROOM || !room.contains(&me) {
         return Err(reject());
     }
     Ok(Message {

@@ -77,6 +77,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | **9014** | **Salon de MP en MLS** : ses membres, signé par son propriétaire (§ 15) | — | oui | 13h |
 | 30443 | KeyPackage MLS d'un appareil (§ 15), comme Marmot | — | oui | 13h |
 | 444 | Welcome MLS d'un salon de MP (« rumeur » dans un gift wrap, § 15), comme Marmot | 59 | **non** | 13h |
+| **9015** | **Réveil** d'un membre d'un salon de MP, pour sa notification push (« rumeur » dans un gift wrap, § 15) | 59 | **non** | 13h |
 | 10000 | Mes blocages (sourdine) : clés et instances, **contenu privé** chiffré pour moi (§ 5) | 51 | oui | 10 |
 | 24242 | Autorisation Blossom (envoi d'un fichier, § 10) | Blossom BUD-01 | oui | 6b |
 
@@ -693,10 +694,10 @@ Mêmes suite, credential, enveloppes et vérifications qu'au § 13 (`9012`, `901
 
 ### Entrer
 
-- **KeyPackage** : chaque appareil publie sur le relais de son instance un `30443` `["d", <id de l'appareil>], ["mls_protocol_version", "1.0"], ["mls_ciphersuite", "0x0001"]`, contenu = son KeyPackage MLS en base64 (vecteur `key_package`). Sa credential a pour identité ma clé Nostr, auteur de l'événement ; il porte l'extension *last resort*, donc sert plusieurs fois. Il est remplacé dès qu'il a servi. Lisible par tous.
+- **KeyPackage** : chaque appareil publie sur le relais de son instance un `30443` `["d", <id de l'appareil>], ["mls_protocol_version", "1.0"], ["mls_ciphersuite", "0x0001"]`, contenu = son KeyPackage MLS en base64 (vecteur `key_package`). Sa credential a pour identité ma clé Nostr, auteur de l'événement ; il porte l'extension *last resort* (déclarée aussi dans les capacités de sa feuille, sinon il n'est pas valide), donc sert plusieurs fois. L'appareil le remplace à chaque démarrage. Lisible par tous.
 - **Créer** : le créateur publie le `9014`, crée le groupe, publie son `9013` d'epoch 0, puis un commit qui ajoute **tous les appareils connus** des autres membres (leurs `30443`, lus sur les relais de leur handle, `federation.md` § 3), avec un `add` par clé.
-- **Welcome** : le créateur envoie le Welcome MLS à chaque membre ajouté, dans un **gift wrap** (NIP-59, comme un MP) : rumeur `444` `["h", R], ["relay", <url du relais hôte>]`, contenu = Welcome en base64 (vecteur `dm_welcome_rumor`, non signée). Chaque appareil y trouve sa part (le Welcome est chiffré pour l'init key de son KeyPackage) et entre au groupe à cet epoch : il lit **le premier message**, même envoyé pendant qu'il était hors ligne.
-- **Plus tard** (nouvel appareil, appareil sans `30443`, groupe recréé) : external commit sur le dernier `9013`, comme au § 13. L'appareil lit ce qui suit son entrée.
+- **Welcome** : le créateur envoie le Welcome MLS à chaque membre ajouté, dans un **gift wrap** (NIP-59, comme un MP) : rumeur `444` `["h", R], ["relay", <url du relais hôte>], ["nip05", <handle du créateur>]`, contenu = Welcome en base64 (vecteur `dm_welcome_rumor`, non signée). Le destinataire vérifie ce handle (§ 5) et n'accepte le salon que si le relais est sur l'instance de ce handle. Chaque appareil y trouve sa part (le Welcome est chiffré pour l'init key de son KeyPackage) et entre au groupe à cet epoch : il lit **le premier message**, même envoyé pendant qu'il était hors ligne.
+- **Plus tard** (nouvel appareil, appareil sans `30443`, groupe recréé) : external commit sur le dernier `9013`, comme au § 13. L'appareil lit ce qui suit son entrée : un appareil lié ne voit pas l'historique MLS d'avant sa liaison.
 - **Ajouter quelqu'un** : le propriétaire publie un nouveau `9014`, puis un commit avec ses appareils et un Welcome, comme à la création. **Retirer** : un nouveau `9014` sans lui ; les clients retirent ses feuilles (§ 13, « Suivre les membres »).
 
 ### Messages
@@ -704,6 +705,8 @@ Mêmes suite, credential, enveloppes et vérifications qu'au § 13 (`9012`, `901
 - `9011` `["h", R], ["k", "14" ou "15"]`, contenu = message applicatif MLS du groupe R (vecteur `dm_mls_message`).
 - Le message applicatif contient une **rumeur** 14 ou 15 du § 5 (JSON NIP-01 **sans** `sig`), dont l'auteur (`pubkey`) doit être l'identité MLS de l'expéditeur et l'auteur de l'enveloppe ; son kind est `k`, et son `created_at` à 10 minutes près de celui de l'enveloppe. Elle reste non signée : le déni partiel du § 5 est le même (l'enveloppe signée couvre le chiffré).
 - Les appels (§ 11), noms de groupe (`subject`) et pièces jointes passent par ces mêmes rumeurs.
+- **Réveil** : après chaque `9011`, l'expéditeur envoie à chaque autre membre un gift wrap (vers ses relais de MP, comme un MP) qui contient une rumeur `9015` `["h", R]` au contenu vide (vecteur `dm_wake_rumor`). Il déclenche la notification push de l'instance du membre (§ 5, `federation.md` § 3) ; le client n'en fait rien d'autre. Ça coûte un gift wrap par membre, comme NIP-17, mais sans le message.
+- **Garder** : un message ne s'ouvre qu'une fois. Le client garde la rumeur ouverte dans sa base locale, dans un événement à lui jamais publié (kind `4444`, contenu = la rumeur en JSON).
 - Le salon s'affiche par R ; la conversation d'un 1:1 reste celle de [moi, lui] (§ 5). Si deux salons existent pour les mêmes deux personnes (créés en même temps), le client lit les deux et écrit dans celui dont le premier `9014` est le plus ancien (puis le plus petit id).
 
 ### MLS ou NIP-17

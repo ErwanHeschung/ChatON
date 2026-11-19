@@ -15,7 +15,9 @@ use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
-use nostr_sdk::prelude::{Event, Filter, Keys, Kind, PublicKey, ReqTarget, SingleLetterTag, Tag};
+use nostr_sdk::prelude::{
+    Event, Filter, Keys, Kind, PublicKey, ReqTarget, SingleLetterTag, Tag, Timestamp,
+};
 use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
@@ -30,6 +32,8 @@ use crate::{Error, Result};
 pub(crate) const MESSAGE: Kind = Kind::Custom(9011);
 pub(crate) const COMMIT: Kind = Kind::Custom(9012);
 pub(crate) const GROUP_INFO: Kind = Kind::Custom(9013);
+/// A device's key package, to be added to DM rooms (spec § 15).
+pub(crate) const KEY_PACKAGE: Kind = Kind::Custom(30443);
 pub(crate) const FILE: &str = "mls.bin";
 const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
 /// Messages are padded to a multiple of this (spec § 13, Groupes).
@@ -37,7 +41,7 @@ const PADDING: usize = 256;
 /// Past epochs whose keys stay, for messages sent just before a change.
 const PAST_EPOCHS: usize = 5;
 /// Rounds of a group's sync: each lost race costs one.
-const ROUNDS: usize = 8;
+pub(crate) const ROUNDS: usize = 8;
 /// Label of a voice channel's key (spec § 13, Vocal).
 #[cfg(feature = "voice")]
 const VOICE_LABEL: &str = "chaton-voice";
@@ -52,6 +56,9 @@ pub(crate) struct Audience {
     pub members: HashSet<PublicKey>,
     /// I may create (or recreate) this group.
     pub manage: bool,
+    /// A welcome into it sent to me, and when (DM rooms, spec § 15): of no
+    /// use for a group recreated since.
+    pub welcome: Option<(Vec<u8>, Timestamp)>,
 }
 
 struct Provider {
@@ -121,6 +128,27 @@ fn sealed(ev: &Event) -> Option<ProtocolMessage> {
         .try_into_protocol_message()
         .ok()?;
     (msg.content_type() == ContentType::Application).then_some(msg)
+}
+
+/// The key package a 30443 carries, if valid and of its author (spec § 15).
+pub(crate) fn key_package_of(ev: &Event) -> Option<KeyPackage> {
+    let bytes = B64.decode(&ev.content).ok()?;
+    let kp = KeyPackageIn::tls_deserialize_exact(&bytes)
+        .ok()?
+        .validate(&RustCrypto::default(), ProtocolVersion::Mls10)
+        .ok()?;
+    let theirs = identity(kp.leaf_node().credential()).ok()? == ev.pubkey;
+    (theirs && kp.ciphersuite() == SUITE).then_some(kp)
+}
+
+/// The signature key of a key package's device.
+pub(crate) fn device_key(kp: &KeyPackage) -> Vec<u8> {
+    kp.leaf_node().signature_key().as_slice().to_vec()
+}
+
+/// The Nostr key a key package names.
+pub(crate) fn owner_of(kp: &KeyPackage) -> Result<PublicKey> {
+    identity(kp.leaf_node().credential())
 }
 
 /// A commit's effect, as its 9012 declares it.
@@ -214,6 +242,75 @@ impl Mls {
         Ok(())
     }
 
+    fn join_config() -> MlsGroupJoinConfig {
+        MlsGroupJoinConfig::builder()
+            .use_ratchet_tree_extension(true)
+            .padding_size(PADDING)
+            .max_past_epochs(PAST_EPOCHS)
+            .build()
+    }
+
+    /// This device's `d` in its 30443: from its MLS signing key.
+    pub(crate) fn device(&self) -> String {
+        hex::encode(&Sha256::digest(self.signer.public())[..8])
+    }
+
+    /// A new last-resort key package of this device (spec § 15). Its private
+    /// part stays in the state, for the welcomes still on their way.
+    // ponytail: old key packages' private parts are never dropped (a few hundred bytes each).
+    pub(crate) fn key_package(&mut self) -> Result<Vec<u8>> {
+        // Its leaf says it knows the extension, or it doesn't validate.
+        let capabilities = Capabilities::builder()
+            .extensions(vec![ExtensionType::LastResort])
+            .build();
+        let bundle = KeyPackage::builder()
+            .leaf_node_capabilities(capabilities)
+            .mark_as_last_resort()
+            .build(SUITE, &self.provider, &self.signer, self.credential.clone())
+            .map_err(mls_err)?;
+        self.save()?;
+        bundle
+            .key_package()
+            .tls_serialize_detached()
+            .map_err(mls_err)
+    }
+
+    /// Adds `devices` to `g`: the commit and the welcome, pending until merged.
+    pub(crate) fn add(
+        &mut self,
+        g: &mut MlsGroup,
+        devices: &[KeyPackage],
+    ) -> Result<(Vec<u8>, Vec<u8>)> {
+        let (commit, welcome, _) = g
+            .add_members(&self.provider, &self.signer, devices)
+            .map_err(mls_err)?;
+        Ok((
+            commit.tls_serialize_detached().map_err(mls_err)?,
+            welcome.tls_serialize_detached().map_err(mls_err)?,
+        ))
+    }
+
+    /// Enters `group` of `generation` by a welcome, if one of my key packages
+    /// is in it.
+    pub(crate) fn welcome(&mut self, group: &str, generation: &str, welcome: &[u8]) -> Result<()> {
+        let msg = MlsMessageIn::tls_deserialize_exact(welcome).map_err(mls_err)?;
+        let MlsMessageBodyIn::Welcome(welcome) = msg.extract() else {
+            return Err(Error::Mls("not a welcome".into()));
+        };
+        self.forget(group)?;
+        let mut g =
+            StagedWelcome::new_from_welcome(&self.provider, &Self::join_config(), welcome, None)
+                .map_err(mls_err)?
+                .into_group(&self.provider)
+                .map_err(mls_err)?;
+        if g.group_id() != &group_id(group) {
+            g.delete(&self.provider.storage).map_err(mls_err)?;
+            return Err(Error::Mls("welcome into another group".into()));
+        }
+        self.generations.insert(group.into(), generation.into());
+        self.save()
+    }
+
     fn create_config() -> MlsGroupCreateConfig {
         MlsGroupCreateConfig::builder()
             .ciphersuite(SUITE)
@@ -223,7 +320,7 @@ impl Mls {
             .build()
     }
 
-    fn load(&self, group: &str) -> Result<Option<MlsGroup>> {
+    pub(crate) fn load(&self, group: &str) -> Result<Option<MlsGroup>> {
         MlsGroup::load(&self.provider.storage, &group_id(group)).map_err(mls_err)
     }
 
@@ -278,13 +375,8 @@ impl Mls {
             return Err(Error::Mls("group info of another group".into()));
         }
         self.forget(group)?;
-        let config = MlsGroupJoinConfig::builder()
-            .use_ratchet_tree_extension(true)
-            .padding_size(PADDING)
-            .max_past_epochs(PAST_EPOCHS)
-            .build();
         let (_, bundle) = MlsGroup::external_commit_builder()
-            .with_config(config)
+            .with_config(Self::join_config())
             .build_group(&self.provider, info, self.credential.clone())
             .map_err(mls_err)?
             .load_psks(&self.provider.storage)
@@ -376,7 +468,7 @@ impl Mls {
     }
 
     /// `plain` encrypted in my group `group`; `NotFound` if I'm not in it.
-    fn seal(&mut self, group: &str, plain: &[u8]) -> Result<Vec<u8>> {
+    pub(crate) fn seal(&mut self, group: &str, plain: &[u8]) -> Result<Vec<u8>> {
         let mut g = self
             .load(group)?
             .filter(MlsGroup::is_active)
@@ -391,7 +483,7 @@ impl Mls {
     /// Takes out of `pending` the 9011s of `g` it can read now (its epoch or
     /// an earlier one) and opens them; those it can't (sent before I came in,
     /// or already read) are dropped.
-    fn open_due(
+    pub(crate) fn open_due(
         &mut self,
         g: &mut MlsGroup,
         pending: &mut Vec<Event>,
@@ -439,8 +531,24 @@ impl Mls {
         Ok((g.epoch().as_u64(), key))
     }
 
+    /// The signature keys of the devices in `g`.
+    pub(crate) fn devices(g: &MlsGroup) -> HashSet<Vec<u8>> {
+        g.members().map(|m| m.signature_key).collect()
+    }
+
+    /// My pending commit in `g` went through: apply it; or not: drop it.
+    pub(crate) fn settle(&self, g: &mut MlsGroup, through: bool) -> Result<()> {
+        if through {
+            g.merge_pending_commit(&self.provider).map_err(mls_err)?;
+        } else {
+            g.clear_pending_commit(&self.provider.storage)
+                .map_err(mls_err)?;
+        }
+        self.save()
+    }
+
     /// The Nostr keys in `g`.
-    fn members(g: &MlsGroup) -> HashSet<PublicKey> {
+    pub(crate) fn members(g: &MlsGroup) -> HashSet<PublicKey> {
         g.members()
             .filter_map(|m| identity(&m.credential).ok())
             .collect()
@@ -613,7 +721,7 @@ impl Session {
 
     /// One round on one group: `true` once it's in line, `false` to go again
     /// (something changed, or the relay took another commit first).
-    async fn sync_group(
+    pub(crate) async fn sync_group(
         &self,
         relay: &str,
         a: &Audience,
@@ -644,7 +752,14 @@ impl Session {
         let generation = first.id.to_hex();
         let mine = self.mls()?.current(g, &generation)?;
         let Some(mut group) = mine else {
-            // 3. Not in it: enter.
+            // 3. Not in it: by the welcome I got (spec § 15), if it's for this device.
+            if let Some((welcome, at)) = &a.welcome
+                && *at >= first.created_at
+                && self.mls()?.welcome(g, &generation, welcome).is_ok()
+            {
+                return Ok(false);
+            }
+            // Else enter on my own.
             let commit =
                 self.mls()?
                     .join(g, &generation, &B64.decode(&last.content).map_err(mls_err)?);
@@ -753,7 +868,7 @@ impl Session {
     }
 
     /// My group info of `g`, at my epoch. A relay already past it refuses it: fine.
-    async fn publish_info(&self, relay: &str, g: &str) -> Result<()> {
+    pub(crate) async fn publish_info(&self, relay: &str, g: &str) -> Result<()> {
         let (info, at) = {
             let mls = self.mls()?;
             let group = mls.load(g)?.ok_or(Error::NotFound)?;
@@ -769,7 +884,7 @@ impl Session {
 }
 
 /// A refused commit: another round if it lost a race, else the error.
-fn lost_race(e: Error) -> Result<bool> {
+pub(crate) fn lost_race(e: Error) -> Result<bool> {
     match e {
         Error::NotDelivered(reason) if reason.contains("epoch") => Ok(false),
         e => Err(e),
@@ -838,6 +953,46 @@ mod tests {
             .unwrap();
         assert!(!gb.is_active());
         assert!(b.current("c", "gen").unwrap().is_none());
+        for d in [a_dir, b_dir] {
+            std::fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    #[test]
+    fn welcomed_by_key_package() {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
+        let (a_dir, b_dir) = (dir(), dir());
+        let mut a = Mls::open(&a_dir, &alice).unwrap();
+        let mut b = Mls::open(&b_dir, &bob).unwrap();
+        let kp = b.key_package().unwrap();
+        let ev = |by: &Keys| crate::event::build(by, KEY_PACKAGE, [], &B64.encode(&kp)).unwrap();
+        // Only its author's.
+        assert!(key_package_of(&ev(&alice)).is_none());
+        let kp = key_package_of(&ev(&bob)).expect("a valid key package");
+        assert_eq!(owner_of(&kp).unwrap(), bob.public_key());
+
+        a.create("r").unwrap();
+        let mut g = a.load("r").unwrap().unwrap();
+        let (_, welcome) = a.add(&mut g, &[kp]).unwrap();
+        a.settle(&mut g, true).unwrap();
+        // Not Alice's to open: none of her key packages is in it.
+        assert!(
+            Mls::open(&dir(), &alice)
+                .unwrap()
+                .welcome("r", "gen", &welcome)
+                .is_err()
+        );
+        b.welcome("r", "gen", &welcome).unwrap();
+        let mut gb = b.current("r", "gen").unwrap().unwrap();
+        assert_eq!(gb.epoch(), g.epoch());
+        let env = |bytes: &[u8]| {
+            let h = Tag::parse(["h", "r"]).unwrap();
+            crate::event::build(&alice, MESSAGE, [h], &B64.encode(bytes)).unwrap()
+        };
+        let mut pending = vec![env(&a.seal("r", b"premier").unwrap())];
+        let mut opened = Vec::new();
+        b.open_due(&mut gb, &mut pending, &mut opened).unwrap();
+        assert_eq!(opened[0].plain, b"premier");
         for d in [a_dir, b_dir] {
             std::fs::remove_dir_all(d).unwrap();
         }

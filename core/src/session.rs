@@ -100,6 +100,9 @@ pub struct Session {
     pub(crate) listed: Mutex<Option<(nostr::prelude::EventId, Vec<crate::community::Listed>)>>,
     /// My MLS groups (spec § 13), and one sync of them at a time.
     pub(crate) mls: Mutex<crate::mls::Mls>,
+    /// DM rooms I follow, by id (spec § 15), and who has no key package (NIP-17 then).
+    pub(crate) rooms: Mutex<HashMap<String, crate::room::Room>>,
+    pub(crate) no_key_package: Mutex<std::collections::HashSet<PublicKey>>,
     /// Keys I checked, the key behind each handle (spec § 14).
     pub(crate) trust: Mutex<crate::trust::Trust>,
     pub(crate) mls_sync: tokio::sync::Mutex<()>,
@@ -298,6 +301,8 @@ impl Session {
             listed: Mutex::new(None),
             mls: Mutex::new(mls),
             trust: Mutex::new(crate::trust::Trust::load(dir)),
+            rooms: Mutex::new(HashMap::new()),
+            no_key_package: Mutex::new(std::collections::HashSet::new()),
             mls_sync: tokio::sync::Mutex::new(()),
             #[cfg(feature = "voice")]
             voice: Default::default(),
@@ -305,6 +310,8 @@ impl Session {
         session.sync_communities().await?;
         // Not fatal: messages still come in, the next start tries again.
         drop(session.check_relay_lists().await);
+        drop(session.publish_key_package().await);
+        drop(session.sync_rooms().await);
         Ok(session)
     }
 
@@ -534,20 +541,25 @@ impl Session {
 
     /// Notes the handle a sender claims; a key shown unverified gets looked up again.
     fn hint(&self, message: &Message) {
-        let (Some(handle), Ok(mut hints)) = (&message.nip05, self.hints.lock()) else {
+        if let Some(handle) = &message.nip05 {
+            self.hint_handle(message.sender, handle);
+        }
+    }
+
+    /// `sender` claims `handle`: checked at the next lookup.
+    pub(crate) fn hint_handle(&self, sender: PublicKey, handle: &str) {
+        let Ok(mut hints) = self.hints.lock() else {
             return;
         };
-        if message.sender == self.account.pubkey
-            || hints.insert(message.sender, handle.clone()).as_ref() == Some(handle)
+        if sender == self.account.pubkey
+            || hints.insert(sender, handle.to_owned()).as_deref() == Some(handle)
         {
             return;
         }
         if let Ok(mut peers) = self.peers.lock()
-            && peers
-                .get(&message.sender)
-                .is_some_and(|p| p.handle.is_none())
+            && peers.get(&sender).is_some_and(|p| p.handle.is_none())
         {
-            peers.remove(&message.sender);
+            peers.remove(&sender);
         }
     }
 
@@ -651,6 +663,10 @@ impl Session {
     /// goes out if anyone got the message; then an error names who didn't.
     // ponytail: one member after the other (≤ 9). Send in parallel if it gets slow.
     pub(crate) async fn deliver(&self, wraps: dm::Wraps) -> Result<Message> {
+        // In MLS when everyone can (spec § 15); a room that can't be made: NIP-17.
+        if let Ok(Some(room)) = self.room_for(&wraps.room).await {
+            return self.send_in_room(&room, wraps.rumor).await;
+        }
         let mut failed = Vec::new();
         for (to, gift) in &wraps.members {
             if let Err(e) = self.send_to_inbox(*to, gift).await {
@@ -670,7 +686,7 @@ impl Session {
         dm::unwrap(&self.keys, &wraps.to_self)
     }
 
-    async fn send_to_inbox(&self, to: PublicKey, gift: &Event) -> Result<()> {
+    pub(crate) async fn send_to_inbox(&self, to: PublicKey, gift: &Event) -> Result<()> {
         let relays = self.inbox(to).await?;
         let out = self
             .client
@@ -777,6 +793,7 @@ impl Session {
         let by_id: BTreeMap<_, _> = events
             .iter()
             .filter_map(|ev| dm::unwrap(&self.keys, ev).ok())
+            .chain(self.kept_messages().await?)
             .map(|m| (m.id, m))
             .collect();
         let blocks = self.blocks().await?;
@@ -796,6 +813,8 @@ impl Session {
     pub async fn listen(&self, on_update: impl Fn(Update)) {
         let mut notifications = self.client.notifications();
         let mut local = self.updates.subscribe();
+        // Welcomes that came in while no one listened (spec § 15).
+        drop(self.sync_rooms().await);
         let mut presence = tokio::time::interval(Duration::from_secs(crate::presence::TICK_SECS));
         loop {
             let notification = tokio::select! {
@@ -824,6 +843,14 @@ impl Session {
             else {
                 continue;
             };
+            // A room I follow (spec § 15): its messages, its changes. Whatever
+            // the subscription: a catch-up's may be the one that sees it first.
+            if self.follows_room(&event) {
+                for message in self.room_event(&event).await.unwrap_or_default() {
+                    self.on_dm(message, &on_update).await;
+                }
+                continue;
+            }
             // A 9011 fetched by a catch-up is opened there, in order with the commits.
             if event.kind == crate::mls::MESSAGE
                 && !subscription_id.as_str().starts_with("community:")
@@ -831,42 +858,13 @@ impl Session {
                 continue;
             }
             if event.kind == Kind::GiftWrap {
-                if let Ok(message) = dm::unwrap(&self.keys, &event) {
-                    self.hint(&message);
-                    let blocks = self.blocks().await.unwrap_or_default();
-                    if self.hidden(message.sender, &blocks).await {
-                        continue;
-                    }
-                    // Someone new wrote to me, or their presence key changed.
-                    if message
-                        .presence
-                        .as_ref()
-                        .is_some_and(|(key, _)| self.new_presence_key(key))
-                    {
-                        drop(self.follow_presence(true).await);
-                    }
-                    // A request (I never wrote there) doesn't ring nor notify.
-                    let request = message.sender != self.account.pubkey
-                        && self.messages_all().await.is_ok_and(|all| {
-                            !all.iter()
-                                .any(|m| m.room == message.room && m.sender == self.account.pubkey)
-                        });
-                    let ring = !request
-                        && dm::rings(&message, self.account.pubkey, Timestamp::now())
-                        && self.invited_by_caller_instance(&message).await;
-                    #[cfg(feature = "voice")]
-                    if let Some(call) = message.call.as_ref().filter(|c| c.ended)
-                        && message.sender != self.account.pubkey
-                    {
-                        drop(self.call_ended(&call.id).await);
-                    }
-                    on_update(Update::Dm {
-                        message: message.clone(),
-                        request,
-                    });
-                    if ring {
-                        let until = message.created_at + dm::RING_SECS;
-                        on_update(Update::Ring { message, until });
+                match dm::unwrap(&self.keys, &event) {
+                    Ok(message) => self.on_dm(message, &on_update).await,
+                    // Not a message: a welcome into a room, a wake (spec § 15).
+                    Err(_) => {
+                        for message in self.welcomed(&event).await.unwrap_or_default() {
+                            self.on_dm(message, &on_update).await;
+                        }
                     }
                 }
             } else if event.kind == crate::presence::PRESENCE {
@@ -876,6 +874,46 @@ impl Session {
             } else if let Some(update) = self.community_update(&event).await {
                 on_update(update);
             }
+        }
+    }
+
+    /// A DM that came in: notified, unless hidden; a request doesn't ring.
+    async fn on_dm(&self, message: Message, on_update: &impl Fn(Update)) {
+        self.hint(&message);
+        let blocks = self.blocks().await.unwrap_or_default();
+        if self.hidden(message.sender, &blocks).await {
+            return;
+        }
+        // Someone new wrote to me, or their presence key changed.
+        if message
+            .presence
+            .as_ref()
+            .is_some_and(|(key, _)| self.new_presence_key(key))
+        {
+            drop(self.follow_presence(true).await);
+        }
+        // A request (I never wrote there) doesn't ring nor notify.
+        let request = message.sender != self.account.pubkey
+            && self.messages_all().await.is_ok_and(|all| {
+                !all.iter()
+                    .any(|m| m.room == message.room && m.sender == self.account.pubkey)
+            });
+        let ring = !request
+            && dm::rings(&message, self.account.pubkey, Timestamp::now())
+            && self.invited_by_caller_instance(&message).await;
+        #[cfg(feature = "voice")]
+        if let Some(call) = message.call.as_ref().filter(|c| c.ended)
+            && message.sender != self.account.pubkey
+        {
+            drop(self.call_ended(&call.id).await);
+        }
+        on_update(Update::Dm {
+            message: message.clone(),
+            request,
+        });
+        if ring {
+            let until = message.created_at + dm::RING_SECS;
+            on_update(Update::Ring { message, until });
         }
     }
 
