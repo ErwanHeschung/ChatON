@@ -89,6 +89,12 @@ async fn two_users_find_each_other_and_exchange_dms() {
     // Alice finds @bob and writes to him.
     let peer = alice.search(&format!("@{bob_name}@{host}")).await.unwrap();
     assert_eq!(peer.npub, bob.account().npub);
+    // Same safety number on both sides; once compared, Bob shows as verified (spec § 14).
+    assert!(!peer.verified && !peer.key_changed);
+    let number = alice.safety_number(&peer.pubkey);
+    assert_eq!(number, bob.safety_number(&alice.account().pubkey));
+    alice.set_verified(peer.pubkey, true).await.unwrap();
+    assert!(alice.peer(peer.pubkey).await.verified);
     let sent = alice.send_dm(&[peer.pubkey], "salut Bob 👋").await.unwrap();
 
     let got = tokio::time::timeout(Duration::from_secs(10), rx.recv())

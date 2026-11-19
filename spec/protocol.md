@@ -649,3 +649,21 @@ La clé d'un salon vocal V est `MLS-Exporter("chaton-voice", V, 32)` dans le gro
 - Le relais accepte ces valeurs à leur taille chiffrée : noms 260 octets, sujet 1456, raison 772 ; statut d'un `24136` avec `h` de 1 à 200 octets, quelconque (celui sans `h`, sur mon relais, reste en clair).
 - Le client ouvre chaque valeur avec la clé de la communauté ; une valeur qui ne s'ouvre pas (communauté d'avant, ou sans clé) s'affiche telle quelle.
 - Un membre retiré garde la clé, mais le relais ne lui sert plus rien de la communauté (§ 9, « Lecture »). Changer de clé : plus tard.
+
+## 14. Qui est qui
+
+Un handle mène à une clé par l'annuaire de son instance (NIP-05). Une instance malveillante, ou piratée, peut répondre une autre clé. Deux défenses, côté client seulement :
+
+### Numéro de sécurité
+
+- Pour deux clés A et B : `SHA-512("chaton-safety-number-v0" ‖ min(A, B) ‖ max(A, B))`, clés x-only de 32 octets comparées octet par octet. Les 60 premiers octets donnent 12 groupes de 5 chiffres : chaque tranche de 5 octets, lue en grand-boutiste, modulo 100 000, complétée de zéros à gauche.
+- Le même des deux côtés. On le compare en personne ou en appel ; s'il est identique, chacun a la bonne clé de l'autre. L'utilisateur peut alors marquer la personne **vérifiée**.
+- Exemple : pour `79be667e…16f81798` et `c6047f94…5c709ee5` (les clés de 1 et 2), `24971 68857 03136 67493 11577 83333 91120 35182 16500 86589 45776 85931` (test `first_key_seen_stays_until_another_is_accepted`).
+
+### Changement de clé
+
+- Le client retient, pour chaque handle vérifié (NIP-05), la première clé qu'il y a vue (confiance au premier usage).
+- Si le handle mène ensuite à une autre clé, le client l'affiche avec un avertissement : ce n'est peut-être plus la même personne. Une migration de compte (`federation.md`) garde la clé ; seul un nouveau compte en change.
+- L'utilisateur accepte la nouvelle clé, ou la vérifie (ce qui l'accepte aussi).
+- `pseudo@a.fr` et `pseudo@b.fr` sont deux handles : rien à comparer entre eux.
+- Ce que l'appareil retient (clés vérifiées, clé de chaque handle) reste sur lui, dans `trust.json` ; un nouvel appareil repart de zéro.

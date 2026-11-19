@@ -428,6 +428,28 @@ async fn peer(state: State<'_, App>, pubkey: PublicKey) -> Res<Peer> {
     Ok(session(&state).await?.peer(pubkey).await)
 }
 
+/// 12 groups of 5 digits to compare with theirs (spec § 14).
+#[tauri::command]
+async fn safety_number(state: State<'_, App>, pubkey: PublicKey) -> Res<String> {
+    Ok(session(&state).await?.safety_number(&pubkey))
+}
+
+/// Safety numbers compared (or not any more); verified also accepts the key.
+#[tauri::command]
+async fn set_verified(state: State<'_, App>, pubkey: PublicKey, verified: bool) -> Res<Peer> {
+    let session = session(&state).await?;
+    session.set_verified(pubkey, verified).await?;
+    Ok(session.peer(pubkey).await)
+}
+
+/// The new key behind a handle is fine: no more warning.
+#[tauri::command]
+async fn accept_key(state: State<'_, App>, pubkey: PublicKey) -> Res<Peer> {
+    let session = session(&state).await?;
+    session.accept_key(pubkey).await?;
+    Ok(session.peer(pubkey).await)
+}
+
 #[tauri::command]
 /// `room`: the conversation's members (me included or not): one person, or a group.
 async fn send_dm(state: State<'_, App>, room: Vec<PublicKey>, text: String) -> Res<Message> {
@@ -1052,6 +1074,9 @@ pub fn run() {
             instances,
             search_handle,
             peer,
+            safety_number,
+            set_verified,
+            accept_key,
             send_dm,
             name_group,
             conversations,

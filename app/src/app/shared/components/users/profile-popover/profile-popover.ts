@@ -11,6 +11,7 @@ import { Router } from '@angular/router';
 import { LucideDynamicIcon, LucideMessageCircle, LucidePencil } from '@lucide/angular';
 import { ROUTES } from '@app/app.routes';
 import { ProfileCard } from '@components/users/profile-card/profile-card';
+import { SafetyNumber } from '@components/users/safety-number/safety-number';
 import { instanceOf, roomKey } from '@models/Dm.model';
 import { ShellService } from '@services/shell.service';
 import { ConnectedUserStore } from '@stores/connected-user.store';
@@ -19,7 +20,7 @@ import { DmStore } from '@stores/dm.store';
 /** Someone's card, floating next to where they were clicked (ProfileDirective). */
 @Component({
   selector: 'app-profile-popover',
-  imports: [ProfileCard, LucideDynamicIcon],
+  imports: [ProfileCard, LucideDynamicIcon, SafetyNumber],
   template: `
     <app-profile-card [handle]="handle()" [pubkey]="pubkey()" [picture]="picture()" [mine]="mine()">
       <div class="actions">
@@ -36,6 +37,7 @@ import { DmStore } from '@stores/dm.store';
         }
       </div>
       @if (!mine()) {
+        <app-safety-number class="safety" [pubkey]="pubkey()" />
         <!-- Blocks are mine only: nobody is told (spec § 5). -->
         <div class="actions block">
           @if (blocked()) {
@@ -93,6 +95,10 @@ import { DmStore } from '@stores/dm.store';
         gap: var(--space-2);
         margin-top: var(--space-2);
       }
+    }
+
+    .safety {
+      margin-top: var(--space-3);
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
