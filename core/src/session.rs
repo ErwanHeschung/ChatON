@@ -91,6 +91,8 @@ pub struct Session {
     pub(crate) reads: Mutex<crate::reads::Reads>,
     /// My status and who I see online (spec § 12).
     pub(crate) presence: Mutex<crate::presence::State>,
+    /// My 10009 as last read (its id): communities and metadata keys (spec § 13).
+    pub(crate) listed: Mutex<Option<(nostr::prelude::EventId, Vec<crate::community::Listed>)>>,
     /// My MLS groups (spec § 13), and one sync of them at a time.
     pub(crate) mls: Mutex<crate::mls::Mls>,
     pub(crate) mls_sync: tokio::sync::Mutex<()>,
@@ -286,6 +288,7 @@ impl Session {
             updates: tokio::sync::broadcast::channel(64).0,
             reads: Mutex::new(crate::reads::Reads::load(dir)),
             presence: Mutex::new(crate::presence::State::new()?),
+            listed: Mutex::new(None),
             mls: Mutex::new(mls),
             mls_sync: tokio::sync::Mutex::new(()),
             #[cfg(feature = "voice")]

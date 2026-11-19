@@ -17,7 +17,8 @@ Ce que ChatON protège, contre qui, et ce qu'il ne protège pas. Les formats son
 - **Le réseau ne voit rien** : tout passe en TLS (`wss://`, `https://`), sauf `localhost`.
 - **Personne ne peut écrire à ma place.** Chaque événement est signé par la clé de son auteur (§ 1). Une instance peut supprimer, retarder ou refuser un événement ; elle ne peut pas en fabriquer ni en modifier un.
 - **Messages privés** (§ 5) : texte, fichiers et appels sont chiffrés de bout en bout. L'instance ne voit pas l'expéditeur d'un MP (clé jetable) ; elle voit le destinataire (`p`), la taille et l'heure, brouillée de deux jours.
-- **Communautés** (§ 13) : messages, réponses, mentions, réactions, épingles, suppressions, fichiers et voix sont chiffrés de bout en bout (MLS). Puis les noms, sujets, images, la présence et les raisons de modération (clé de métadonnées, étape 13e).
+- **Communautés** (§ 13) : messages, réponses, mentions, réactions, épingles, suppressions, fichiers et voix sont chiffrés de bout en bout (MLS). Les noms, sujets, images, catégories, noms de rôles, statuts de présence et raisons de modération le sont avec la clé de métadonnées, qui voyage dans le lien d'invitation, jamais par le relais (§ 13).
+- **Mes communautés** : ma liste `10009` est chiffrée pour moi ; personne ne lit de quelles communautés je suis membre (l'instance de chacune le sait).
 - **Après un départ** : un membre retiré, banni ou parti ne déchiffre plus rien de ce qui est envoyé après le commit qui le retire, ni la voix (§ 13).
 - **Confidentialité persistante dans les communautés** : MLS efface les clés après usage. Qui vole un appareil ne déchiffre pas, avec ses clés, le chiffré que le relais a stocké hier (il lit en revanche ce que la base locale garde, ci-dessous).
 - **Liaison d'appareils** (§ 8) : la clé ne passe qu'entre mes deux appareils, chiffrée par SPAKE2 ; l'instance relaie sans pouvoir la lire, et ne la stocke jamais.
@@ -28,8 +29,8 @@ Ce que ChatON protège, contre qui, et ce qu'il ne protège pas. Les formats son
 C'est ce dont elle a besoin pour faire son travail, et rien ne le cache aujourd'hui :
 
 - **Comptes** : handles, clés publiques, profils (kind 0), adresses IP, heures de connexion.
-- **Communautés** : la liste des membres, leurs rôles et les permissions de ces rôles, l'identifiant des salons et des catégories, les surcharges de permissions, le mode lent ; qui poste dans quel salon, quand, quel genre d'événement (`k` : message, réaction…), et la taille arrondie à 256 octets ; qui est dans quel salon vocal (`39004`) ; les invitations et leurs utilisations ; les bans et exclusions (pas leur raison, étape 13e).
-- **Présence** : en MP, qu'une clé de présence est en ligne, sans savoir de qui ; dans une communauté, qui est en ligne (le statut est chiffré à l'étape 13e).
+- **Communautés** : la liste des membres, leurs rôles et les permissions de ces rôles, l'identifiant des salons et des catégories, les surcharges de permissions, le mode lent ; qui poste dans quel salon, quand, quel genre d'événement (`k` : message, réaction…), et la taille arrondie à 256 octets ; qui est dans quel salon vocal (`39004`) ; les invitations et leurs utilisations ; les bans et exclusions (pas leur raison). Des réglages chiffrés, quand ils changent et lesquels sont égaux, et la taille arrondie des noms (§ 13).
+- **Présence** : en MP, qu'une clé de présence est en ligne, sans savoir de qui ; dans une communauté, qui est en ligne (pas son statut).
 - **Appels en MP** : qui appelle qui, quand.
 - **Fichiers** : leur taille et qui les envoie ; jamais leur contenu.
 
@@ -37,7 +38,8 @@ C'est ce dont elle a besoin pour faire son travail, et rien ne le cache aujourd'
 
 - **Un membre lit ce qu'il a le droit de lire**, et peut le copier ou le montrer. Les messages de communauté sont signés : il peut prouver à un tiers qui a écrit quoi.
 - **Historique pour un nouveau venu** : il ne lit que ce qui suit son arrivée, et un nouvel appareil aussi. C'est voulu.
-- **Ce qui a été envoyé avant le chiffrement** (étape 13c) reste en clair sur le relais.
+- **Ce qui a été envoyé avant le chiffrement** (étapes 13c et 13e) reste en clair sur le relais. Une communauté créée avant 13e n'a pas de clé de métadonnées : ses noms restent en clair.
+- **La clé de métadonnées est dans le lien** : qui a le lien lit les noms, même sans entrer. Un membre retiré la garde ; on ne la change pas encore.
 - **Messages privés sans confidentialité persistante** (NIP-17) : qui vole ma clé (`nsec`) lit tous mes MP passés stockés sur les relais. Les MP passeront en MLS plus tard (étape 13h).
 - **Première rencontre** : je trouve la clé d'un contact par l'annuaire de son instance (NIP-05). Une instance malveillante pourrait donner une fausse clé. La vérification des empreintes viendra à l'étape 13g ; d'ici là, les clés se comparent hors de l'app.
 - **Déni de service** : une instance peut refuser de servir, effacer, retarder. Un membre peut bloquer un groupe MLS avec un commit invalide ; un modérateur le recrée et bannit l'auteur (§ 13).

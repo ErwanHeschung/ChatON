@@ -21,6 +21,10 @@ const TTL = 150 * time.Second
 // offline: a device leaving (invisible, a new presence key) replaces its last signal.
 var statuses = []string{"online", "idle", "dnd", "offline"}
 
+// maxSealed: a status sealed with a community's metadata key (spec § 13), which
+// the relay can't read.
+const maxSealed = 200
+
 type entry struct {
 	ev nostr.Event
 	at time.Time
@@ -42,16 +46,20 @@ func New() *Store {
 // authenticated as a local user (the key is a presence key); with `h`, from a
 // member of that community, authenticated as the event's author.
 func (s *Store) Check(ctx context.Context, ev nostr.Event, isLocal func(nostr.PubKey) bool, isMember func(string, nostr.PubKey) bool) (bool, string) {
-	status := ev.Tags.Find("status")
+	status, h := ev.Tags.Find("status"), ev.Tags.Find("h")
 	switch {
-	case status == nil || !slices.Contains(statuses, status[1]):
+	case status == nil:
+		return true, "invalid: presence needs a status"
+	case h == nil && !slices.Contains(statuses, status[1]):
 		return true, "invalid: status is online, idle, dnd or offline"
+	case h != nil && (status[1] == "" || len(status[1]) > maxSealed):
+		return true, "invalid: a community status is 1 to 200 bytes"
 	case ev.Content != "":
 		return true, "invalid: presence has no content"
 	case s.Now().Sub(ev.CreatedAt.Time()) > TTL:
 		return true, "invalid: presence too old"
 	}
-	if h := ev.Tags.Find("h"); h != nil {
+	if h != nil {
 		if !khatru.IsAuthed(ctx, ev.PubKey) {
 			return true, "auth-required: publish your community presence as yourself"
 		}

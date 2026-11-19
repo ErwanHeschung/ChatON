@@ -13,6 +13,7 @@ pub mod event;
 pub mod identity;
 pub mod link;
 pub mod media;
+pub mod meta;
 pub mod mls;
 pub mod network;
 pub mod perms;

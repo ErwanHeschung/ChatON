@@ -116,7 +116,7 @@ type Groups struct {
 
 // Moderation limits (spec § 9, Modération).
 const (
-	maxReason  = 512
+	maxReason  = 772 // 512 bytes sealed with the metadata key (spec § 13)
 	maxTimeout = 28 * 24 * 3600
 )
 

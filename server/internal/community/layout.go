@@ -17,9 +17,11 @@ const (
 	maxCategories = 50
 	maxSlowmode   = 21600
 	maxUserLimit  = 99
-	maxName       = 100
-	maxTopic      = 1024
-	maxOverrides  = 100
+	// Clients seal names and topics with the community's metadata key (spec § 13):
+	// 100 and 1024 bytes once sealed in NIP-44 v2, base64.
+	maxName      = 260
+	maxTopic     = 1456
+	maxOverrides = 100
 )
 
 // channelPerms: the permissions a channel's overrides may name (spec § 9, scope « salon »).
@@ -173,7 +175,7 @@ func checkCategories(tags nostr.Tags) error {
 		case seen[t[1]]:
 			return fmt.Errorf("invalid: category %q twice", t[1])
 		case t[2] == "" || len(t[2]) > maxName:
-			return errors.New("invalid: a category's name is 1 to 100 bytes")
+			return errors.New("invalid: a category's name is 1 to 260 bytes")
 		}
 		seen[t[1]] = true
 	}
@@ -191,10 +193,10 @@ func checkCategories(tags nostr.Tags) error {
 // checkChannel: a channel's 9007 (group nil) or 9002.
 func checkChannel(ev nostr.Event, group *nip29.Group) error {
 	if name := tagValue(ev, "name"); name == "" || len(name) > maxName {
-		return errors.New("invalid: a channel's name is 1 to 100 bytes")
+		return errors.New("invalid: a channel's name is 1 to 260 bytes")
 	}
 	if len(tagValue(ev, "about")) > maxTopic {
-		return errors.New("invalid: a topic is 1024 bytes at most")
+		return errors.New("invalid: a topic is 1456 bytes at most")
 	}
 	if group != nil && ev.Tags.Has("livekit") != group.LiveKit {
 		return errors.New("invalid: a channel's type is set when it's created")

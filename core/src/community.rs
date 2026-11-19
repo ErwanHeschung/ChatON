@@ -14,11 +14,12 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use nostr_sdk::prelude::{
     Event, EventBuilder, EventId, Filter, FinalizeEvent, Kind, PublicKey, ReqTarget,
-    SingleLetterTag, SubscriptionId, Tag, Timestamp,
+    SingleLetterTag, SubscriptionId, Tag, Timestamp, nip44,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::media::{self, Attachment};
+use crate::meta;
 use crate::mls::{self, Audience};
 use crate::perms::{self, Override, Policy, Role};
 use crate::reads::NotifyLevel;
@@ -345,18 +346,24 @@ pub struct Reaction {
 /// Older messages arrive from catching up: they don't notify.
 const RECENT_SECS: u64 = 120;
 
-/// `<host>'<community>/<code>` (spec § 9, invitations).
+/// `<host>'<community>/<code>#<metadata key>` (spec § 9, Invitations; § 13).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invite {
     pub host: String,
     pub community: String,
     pub code: String,
+    /// The community's metadata key, never sent to the relay.
+    pub key: Option<meta::Key>,
 }
 
 impl Invite {
     pub fn parse(text: &str) -> Result<Self> {
         let bad = || Error::Invalid("not a community invite".into());
-        let (host, rest) = text.trim().split_once('\'').ok_or_else(bad)?;
+        let (text, key) = match text.trim().split_once('#') {
+            Some((text, key)) => (text, Some(meta::decode(key).ok_or_else(bad)?)),
+            None => (text.trim(), None),
+        };
+        let (host, rest) = text.split_once('\'').ok_or_else(bad)?;
         let (community, code) = rest.split_once('/').ok_or_else(bad)?;
         let code = code.to_uppercase();
         let host_ok = !host.is_empty() && !host.contains(['/', '@', ' ']);
@@ -371,6 +378,7 @@ impl Invite {
             host: host.to_lowercase(),
             community: community.into(),
             code,
+            key,
         })
     }
 
@@ -387,7 +395,11 @@ impl Invite {
 
 impl std::fmt::Display for Invite {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}'{}/{}", self.host, self.community, self.code)
+        write!(f, "{}'{}/{}", self.host, self.community, self.code)?;
+        match &self.key {
+            Some(key) => write!(f, "#{}", meta::encode(key)),
+            None => Ok(()),
+        }
     }
 }
 
@@ -450,7 +462,8 @@ impl Session {
         let id = random_id()?;
         self.group_event(&relay, Kind::GroupCreateGroup, &id, [], "")
             .await?;
-        self.add_to_list(&id, &relay).await?;
+        self.add_to_list(&id, &relay, Some(meta::new_key()?))
+            .await?;
         self.edit_community(&id, |meta, _| meta.name = name.into())
             .await?;
         self.create_channel(&id, "general", false, None).await?;
@@ -470,9 +483,10 @@ impl Session {
     ) -> Result<Channel> {
         let relay = self.relay_of(community).await?;
         let id = random_id()?;
+        let name = meta::seal_with(self.meta_key(community).await?.as_ref(), name)?;
         let mut tags = vec![
             Tag::parse(["parent", community])?,
-            Tag::parse(["name", name])?,
+            Tag::parse(["name", &name])?,
         ];
         if voice {
             tags.push(Tag::parse(["livekit"])?);
@@ -514,12 +528,16 @@ impl Session {
         }
         let slowmode = edit.slowmode.unwrap_or(meta.slowmode);
         let limit = edit.user_limit.unwrap_or(meta.user_limit);
+        let mk = self.meta_key(community).await?;
         let mut tags = vec![
-            Tag::parse(["name", &meta.name])?,
+            Tag::parse(["name", &meta::seal_with(mk.as_ref(), &meta.name)?])?,
             Tag::parse(["parent", community])?,
         ];
         if let Some(about) = &meta.about {
-            tags.push(Tag::parse(["about", about])?);
+            tags.push(Tag::parse([
+                "about",
+                &meta::seal_with(mk.as_ref(), about)?,
+            ])?);
         }
         if meta.voice {
             tags.push(Tag::parse(["livekit"])?);
@@ -584,6 +602,7 @@ impl Session {
             host: host_of(&relay).into(),
             community: community.into(),
             code,
+            key: self.meta_key(community).await?,
         }
         .to_string())
     }
@@ -601,6 +620,7 @@ impl Session {
             .timeout(TIMEOUT)
             .await?;
         let now = Timestamp::now().as_secs();
+        let key = self.meta_key(community).await?;
         let uses = |code: &str| {
             events
                 .iter()
@@ -624,6 +644,7 @@ impl Session {
                         host: host_of(&relay).into(),
                         community: community.into(),
                         code: code.clone(),
+                        key,
                     }
                     .to_string(),
                     uses: uses(&code),
@@ -691,7 +712,8 @@ impl Session {
             }
             other => drop(other?),
         }
-        self.add_to_list(&invite.community, &relay).await?;
+        self.add_to_list(&invite.community, &relay, invite.key)
+            .await?;
         self.sync_community(&invite.community, &relay).await?;
         self.community(&invite.community)
             .await?
@@ -702,8 +724,8 @@ impl Session {
         let relay = self.relay_of(community).await?;
         self.group_event(&relay, Kind::GroupLeaveRequest, community, [], "")
             .await?;
-        let mut list = self.group_list().await?;
-        list.retain(|(id, _)| id != community);
+        let mut list = self.listed().await?;
+        list.retain(|l| l.id != community);
         self.publish_list(&list).await?;
         self.client.unsubscribe(&subscription(community)).await?;
         Ok(())
@@ -799,7 +821,8 @@ impl Session {
     ) -> Result<()> {
         let relay = self.relay_of(community).await?;
         let tag = Tag::parse(["p", &pubkey.to_hex()])?;
-        self.group_event(&relay, Kind::GroupRemoveUser, community, [tag], reason)
+        let reason = meta::seal_fresh(self.meta_key(community).await?.as_ref(), reason)?;
+        self.group_event(&relay, Kind::GroupRemoveUser, community, [tag], &reason)
             .await
             .map(drop)
     }
@@ -808,7 +831,8 @@ impl Session {
     pub async fn ban(&self, community: &str, pubkey: PublicKey, reason: &str) -> Result<()> {
         let relay = self.relay_of(community).await?;
         let tags = [Tag::parse(["p", &pubkey.to_hex()])?, Tag::parse(["ban"])?];
-        self.group_event(&relay, Kind::GroupRemoveUser, community, tags, reason)
+        let reason = meta::seal_fresh(self.meta_key(community).await?.as_ref(), reason)?;
+        self.group_event(&relay, Kind::GroupRemoveUser, community, tags, &reason)
             .await
             .map(drop)
     }
@@ -847,7 +871,8 @@ impl Session {
             Tag::parse(["p", &pubkey.to_hex()])?,
             Tag::parse(["timeout", &until.to_string()])?,
         ];
-        self.group_event(&relay, Kind::GroupPutUser, community, tags, reason)
+        let reason = meta::seal_fresh(self.meta_key(community).await?.as_ref(), reason)?;
+        self.group_event(&relay, Kind::GroupPutUser, community, tags, &reason)
             .await
             .map(drop)
     }
@@ -869,6 +894,11 @@ impl Session {
                 })
             })
             .collect();
+        for b in &mut bans {
+            if let Some(reason) = &b.reason {
+                b.reason = Some(self.reveal(reason).await);
+            }
+        }
         bans.sort_by_key(|b| std::cmp::Reverse(b.at));
         Ok(bans)
     }
@@ -936,6 +966,11 @@ impl Session {
             .filter(|ev| ev.pubkey != key)
             .filter_map(|ev| audit_entry(ev, community))
             .collect();
+        for e in &mut log {
+            if let Some(reason) = &e.reason {
+                e.reason = Some(self.reveal(reason).await);
+            }
+        }
         log.sort_by_key(|e| std::cmp::Reverse(e.at));
         Ok(log)
     }
@@ -1201,8 +1236,8 @@ impl Session {
         let relay = self.relay_of(community).await?;
         self.group_event(&relay, Kind::GroupDeleteGroup, community, [], "")
             .await?;
-        let mut list = self.group_list().await?;
-        list.retain(|(id, _)| id != community);
+        let mut list = self.listed().await?;
+        list.retain(|l| l.id != community);
         self.publish_list(&list).await?;
         self.client.unsubscribe(&subscription(community)).await?;
         Ok(())
@@ -1979,14 +2014,17 @@ impl Session {
             .ok_or_else(|| Error::Server("community state not found".into()))?;
         let mut policy = self.policy(key, community).await?;
         edit(&mut meta, &mut policy);
-        let mut tags = vec![Tag::parse(["name", &meta.name])?];
+        // Names, topic, pictures sealed with the metadata key (spec § 13).
+        let mk = self.meta_key(community).await?;
+        let seal = |v: &str| meta::seal_with(mk.as_ref(), v);
+        let mut tags = vec![Tag::parse(["name", &seal(&meta.name)?])?];
         for (k, v) in [
             ("picture", &meta.picture),
             ("about", &meta.about),
             ("banner", &meta.banner),
         ] {
             if let Some(v) = v {
-                tags.push(Tag::parse([k, v])?);
+                tags.push(Tag::parse([k, &seal(v)?])?);
             }
         }
         for child in &meta.children {
@@ -1996,11 +2034,12 @@ impl Session {
             }
         }
         for c in &meta.categories {
-            tags.push(Tag::parse(["category", &c.id, &c.name])?);
+            tags.push(Tag::parse(["category", &c.id, &seal(&c.name)?])?);
         }
         tags.push(Tag::parse(["owner", &policy.owner])?);
         for r in &policy.roles {
-            let mut tag = vec!["role", &r.id, &r.name, &r.color];
+            let name = seal(&r.name)?;
+            let mut tag = vec!["role", &r.id, &name, &r.color];
             tag.extend(r.attrs.iter().map(String::as_str));
             tags.push(Tag::parse(tag)?);
         }
@@ -2061,19 +2100,36 @@ impl Session {
                 .await?
                 .and_then(|m| m.owner)
                 .unwrap_or_default(),
-            roles: self
-                .state(key, Kind::GroupRoles, community)
-                .await?
-                .and_then(|ev| perms::parse_roles(ev.tags.iter().map(|t| t.as_slice())))
-                .unwrap_or_else(perms::default_roles),
+            roles: {
+                let mut roles = self
+                    .state(key, Kind::GroupRoles, community)
+                    .await?
+                    .and_then(|ev| perms::parse_roles(ev.tags.iter().map(|t| t.as_slice())))
+                    .unwrap_or_else(perms::default_roles);
+                for r in &mut roles {
+                    r.name = self.reveal(&r.name).await;
+                }
+                roles
+            },
         })
     }
 
+    /// A group's 39000, its names, topic and pictures opened (spec § 13).
     async fn metadata(&self, key: PublicKey, group: &str) -> Result<Option<Metadata>> {
-        Ok(self
-            .state(key, Kind::GroupMetadata, group)
-            .await?
-            .map(|ev| metadata(&ev)))
+        let Some(ev) = self.state(key, Kind::GroupMetadata, group).await? else {
+            return Ok(None);
+        };
+        let mut m = metadata(&ev);
+        drop(self.listed().await);
+        let keys = self.meta_keys();
+        let open = |v: &mut String| *v = meta::reveal(&keys, v);
+        open(&mut m.name);
+        [&mut m.picture, &mut m.about, &mut m.banner]
+            .into_iter()
+            .flatten()
+            .for_each(open);
+        m.categories.iter_mut().for_each(|c| open(&mut c.name));
+        Ok(Some(m))
     }
 
     /// The relay key from NIP-11 `self`, fetched once per relay.
@@ -2137,10 +2193,58 @@ impl Session {
     /// My communities, `(id, relay)`, from my latest 10009.
     pub(crate) async fn group_list(&self) -> Result<Vec<(String, String)>> {
         Ok(self
-            .list_event()
+            .listed()
             .await?
-            .map(|ev| groups(&ev))
-            .unwrap_or_default())
+            .into_iter()
+            .map(|l| (l.id, l.relay))
+            .collect())
+    }
+
+    /// My communities and their metadata keys, from my latest 10009: its
+    /// private part (spec § 13), and its public tags from before.
+    pub(crate) async fn listed(&self) -> Result<Vec<Listed>> {
+        let Some(ev) = self.list_event().await? else {
+            return Ok(Vec::new());
+        };
+        let poisoned = |_| Error::Invalid("lock poisoned".into());
+        if let Some((id, listed)) = self.listed.lock().map_err(poisoned)?.as_ref()
+            && *id == ev.id
+        {
+            return Ok(listed.clone());
+        }
+        let mut all = groups(ev.tags.iter().map(|t| t.as_slice()));
+        if !ev.content.is_empty() {
+            let json = nip44::decrypt(self.keys.secret_key(), &ev.pubkey, &ev.content)?;
+            let private: Vec<Vec<String>> = serde_json::from_str(&json)?;
+            for l in groups(private.iter().map(Vec::as_slice)) {
+                all.retain(|x| x.id != l.id);
+                all.push(l);
+            }
+        }
+        *self.listed.lock().map_err(poisoned)? = Some((ev.id, all.clone()));
+        Ok(all)
+    }
+
+    /// The metadata keys I have, as last read from my 10009.
+    pub(crate) fn meta_keys(&self) -> Vec<meta::Key> {
+        match self.listed.lock() {
+            Ok(l) => l
+                .iter()
+                .flat_map(|(_, all)| all.iter().filter_map(|l| l.key))
+                .collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    async fn meta_key(&self, community: &str) -> Result<Option<meta::Key>> {
+        let listed = self.listed().await?.into_iter().find(|l| l.id == community);
+        Ok(listed.and_then(|l| l.key))
+    }
+
+    /// `value` opened with one of my metadata keys, or as is.
+    async fn reveal(&self, value: &str) -> String {
+        drop(self.listed().await);
+        meta::reveal(&self.meta_keys(), value)
     }
 
     async fn list_event(&self) -> Result<Option<Event>> {
@@ -2151,25 +2255,44 @@ impl Session {
         Ok(self.client.database().query(filter).await?.first().cloned())
     }
 
-    async fn add_to_list(&self, id: &str, relay: &str) -> Result<()> {
-        let mut list = self.group_list().await?;
-        if !list.iter().any(|(c, _)| c == id) {
-            list.push((id.into(), relay.into()));
+    /// Adds community `id` to my list, with its metadata key if I have one.
+    async fn add_to_list(&self, id: &str, relay: &str, key: Option<meta::Key>) -> Result<()> {
+        let mut list = self.listed().await?;
+        match list.iter_mut().find(|l| l.id == id) {
+            Some(l) if l.key.is_some() || key.is_none() => return Ok(()),
+            Some(l) => l.key = key,
+            None => list.push(Listed {
+                id: id.into(),
+                relay: relay.into(),
+                key,
+            }),
         }
         self.publish_list(&list).await
     }
 
-    async fn publish_list(&self, list: &[(String, String)]) -> Result<()> {
-        let tags = list
+    /// My 10009, all in its private part (NIP-51): who sees it doesn't learn
+    /// my communities, nor their keys (spec § 13).
+    async fn publish_list(&self, list: &[Listed]) -> Result<()> {
+        let private: Vec<Vec<String>> = list
             .iter()
-            .map(|(id, relay)| Tag::parse(["group", id, relay]))
-            .collect::<std::result::Result<Vec<_>, _>>()?;
+            .map(|l| {
+                let mut tag = vec!["group".to_string(), l.id.clone(), l.relay.clone()];
+                tag.extend(l.key.as_ref().map(meta::encode));
+                tag
+            })
+            .collect();
+        let content = nip44::encrypt(
+            self.keys.secret_key(),
+            &self.keys.public_key(),
+            serde_json::to_string(&private)?,
+            nip44::Version::V2,
+        )?;
         // Replaceable: same second = lowest id wins, so always move forward.
         let mut at = Timestamp::now();
         if let Some(last) = self.list_event().await? {
             at = at.max(last.created_at + 1);
         }
-        let ev = event::builder(Kind::SimpleGroups, tags, "")?
+        let ev = event::builder(Kind::SimpleGroups, [], &content)?
             .custom_created_at(at)
             .finalize(&self.keys)?;
         self.publish_to(&self.account().relay, &ev).await?;
@@ -2252,15 +2375,25 @@ fn tag_keys(ev: &Event, name: &str) -> Vec<PublicKey> {
     all
 }
 
-/// `(id, relay)` of each `group` tag of a 10009.
-fn groups(ev: &Event) -> Vec<(String, String)> {
-    ev.tags
-        .iter()
-        .filter_map(|tag| match tag.as_slice() {
-            [k, id, relay, ..] if k == "group" && is_id(id) => Some((id.clone(), relay.clone())),
-            _ => None,
-        })
-        .collect()
+/// One community of my 10009: its id, relay, and metadata key if I have it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Listed {
+    pub id: String,
+    pub relay: String,
+    pub key: Option<meta::Key>,
+}
+
+/// The `group` tags of a 10009: `["group", id, relay, key?]`.
+fn groups<'a>(tags: impl Iterator<Item = &'a [String]>) -> Vec<Listed> {
+    tags.filter_map(|tag| match tag {
+        [k, id, relay, rest @ ..] if k == "group" && is_id(id) => Some(Listed {
+            id: id.clone(),
+            relay: relay.clone(),
+            key: rest.first().and_then(|k| meta::decode(k)),
+        }),
+        _ => None,
+    })
+    .collect()
 }
 
 fn message(ev: &Event) -> Option<ChannelMessage> {
@@ -2503,6 +2636,13 @@ mod tests {
         let invite = Invite::parse(" chaton.example'k3j9x2m8q0aa/ab12cd34 ").unwrap();
         assert_eq!(invite.relay(), "wss://chaton.example");
         assert_eq!(invite.to_string(), "chaton.example'k3j9x2m8q0aa/AB12CD34");
+        let key = meta::new_key().unwrap();
+        let text = format!(
+            "chaton.example'k3j9x2m8q0aa/AB12CD34#{}",
+            meta::encode(&key)
+        );
+        let keyed = Invite::parse(&text).unwrap();
+        assert_eq!((keyed.key, keyed.to_string()), (Some(key), text));
         let local = Invite::parse("localhost:8099'k3j9x2m8q0aa/AB12CD34").unwrap();
         assert_eq!(local.relay(), "ws://localhost:8099");
         assert_eq!(host_of("ws://localhost:8099/"), "localhost:8099");
@@ -2514,6 +2654,7 @@ mod tests {
             "chaton.example'k3j9x2m8q0aa/AB12CD3U",
             "evil.example/x'k3j9x2m8q0aa/AB12CD34",
             "chaton.example'K3J9X2M8Q0AA/AB12CD34",
+            "chaton.example'k3j9x2m8q0aa/AB12CD34#court",
         ] {
             assert!(Invite::parse(bad).is_err(), "{bad:?} accepted");
         }
@@ -2615,10 +2756,12 @@ mod tests {
             ],
             1,
         );
-        assert_eq!(
-            groups(&list),
-            [("k3j9x2m8q0aa".into(), "wss://a.example".into())]
-        );
+        let listed = groups(list.tags.iter().map(|t| t.as_slice()));
+        let ids: Vec<_> = listed
+            .iter()
+            .map(|l| (l.id.as_str(), l.relay.as_str()))
+            .collect();
+        assert_eq!(ids, [("k3j9x2m8q0aa", "wss://a.example")]);
     }
 
     #[test]

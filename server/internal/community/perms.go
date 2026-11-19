@@ -247,8 +247,8 @@ func (p *Policy) CheckRoles(actor Member, next []Role) error {
 			return fmt.Errorf("invalid: role id %q", r.ID)
 		case seen[r.ID]:
 			return fmt.Errorf("invalid: role %q twice", r.ID)
-		case r.Name == "" || len(r.Name) > 100:
-			return fmt.Errorf("invalid: role %q needs a name of 1 to 100 bytes", r.ID)
+		case r.Name == "" || len(r.Name) > maxName:
+			return fmt.Errorf("invalid: role %q needs a name of 1 to %d bytes", r.ID, maxName)
 		case r.Color != "" && !colorRe.MatchString(r.Color):
 			return fmt.Errorf("invalid: role %q color must be #rrggbb", r.ID)
 		}
