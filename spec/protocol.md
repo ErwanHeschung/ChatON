@@ -198,6 +198,7 @@ Tous les messages sont des événements **éphémères** de kind `24135` (le rel
 - **Ordre** : un événement éphémère n'est livré qu'aux abonnés présents. A s'abonne au canal dès qu'il affiche le code ; B s'abonne **avant** de publier, puis parle en premier. A répond au premier message sans action de l'utilisateur : si B n'a pas de réponse en 10 secondes, aucun appareil n'affiche ce code (expiré ou faux). L'abonnement de B compte comme un auditeur, le relais ne signale donc pas de diffusion « dans le vide ».
 - A n'accepte que la **première** clé jetable de B qui se présente ; chaque côté ignore ses propres événements.
 - B vérifie que la clé reçue correspond à la clé publique que l'annuaire associe au handle (NIP-05) avant de l'enregistrer.
+- Rien d'autre ne passe : avec la clé, B déchiffre la partie privée de ma `10009`, qui porte mes communautés et leurs clés de métadonnées (§ 13).
 
 ### Ce que ça protège
 
@@ -643,7 +644,7 @@ La clé d'un salon vocal V est `MLS-Exporter("chaton-voice", V, 32)` dans le gro
 - 32 octets tirés par le créateur de la communauté. Elle ne change pas avec les epochs.
 - Elle chiffre, en NIP-44 v2 avec elle comme clé de conversation : les valeurs de `name`, `about`, `picture` et `banner` des `9002` de la communauté et de ses salons, les noms des catégories et des rôles, le statut des `24136` de la communauté, et le contenu (la raison) des `9001` et des `9000` d'exclusion.
 - Elle voyage dans le **lien d'invitation**, après un `#` : `<hôte>'<C>/<X>#<clé en base64url>` (sans remplissage). Ce texte ne passe jamais par le relais. Elle servira aussi à l'aperçu d'une invitation, quand il existera.
-- Mes appareils la gardent dans ma `10009`, dans sa partie privée (NIP-51, `content` chiffré pour moi en NIP-44) : `["group", C, <url du relais>, <clé en base64url>]`. La partie publique est vide : mes communautés n'y sont plus visibles de tous. Un client lit encore les `group` publics d'une liste d'avant, et les y retire à sa prochaine publication.
+- Mes appareils la gardent dans ma `10009`, dans sa partie privée (NIP-51, `content` chiffré pour moi en NIP-44) : `["group", C, <url du relais>, <clé en base64url>]`. Un appareil lié la lit donc de lui-même (§ 8). La partie publique est vide : mes communautés n'y sont plus visibles de tous. Un client lit encore les `group` publics d'une liste d'avant, et les y retire à sa prochaine publication.
 - Valeur chiffrée : le texte NIP-44 v2 (base64) avec la clé comme clé de conversation ; une valeur vide reste vide. Les réglages (`9002`) sont chiffrés **toujours de la même façon** : nonce = `SHA-256("chaton-meta-nonce" ‖ clé ‖ valeur)`. Le relais compare un `9002` au précédent pour savoir ce qui change (§ 9) ; il voit donc quels réglages changent, et quelles valeurs sont égales. Les statuts et les raisons ont un nonce aléatoire : quatre statuts chiffrés à l'identique se reconnaîtraient.
 - Le relais accepte ces valeurs à leur taille chiffrée : noms 260 octets, sujet 1456, raison 772 ; statut d'un `24136` avec `h` de 1 à 200 octets, quelconque (celui sans `h`, sur mon relais, reste en clair).
 - Le client ouvre chaque valeur avec la clé de la communauté ; une valeur qui ne s'ouvre pas (communauté d'avant, ou sans clé) s'affiche telle quelle.

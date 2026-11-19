@@ -453,7 +453,8 @@ async fn a_community_with_channels_invites_and_moderation() {
     }
     assert!(left, "carol still lists the community");
 
-    // Alice's linked laptop finds the community through her list (10009).
+    // Alice's linked laptop finds the community through her list (10009), and
+    // its metadata key in the list's private part (spec § 13): names open there.
     let offer = LinkOffer::new(&alice).await.unwrap();
     let code = offer.code();
     let a_side = tokio::spawn(offer.run(|_| async { true }));
@@ -470,12 +471,17 @@ async fn a_community_with_channels_invites_and_moderation() {
     let on_laptop = laptop.communities().await.unwrap();
     assert_eq!(on_laptop.len(), 1, "{on_laptop:?}");
     assert_eq!(names(&on_laptop[0]), ["general", "random"]);
+    assert_eq!(on_laptop[0].name, "Les chats");
+    let from_laptop = laptop.invite(&community.id).await.unwrap();
+    assert_eq!(
+        from_laptop.split_once('#').map(|x| x.1),
+        invite.split_once('#').map(|x| x.1)
+    );
     // A new device reads what's sent after it came in, not before (spec § 13).
     let history = laptop.channel_messages(&random.id).await.unwrap();
     assert!(history.is_empty(), "{history:?}");
 }
 
-/// Listens like the app, the updates dropped: what comes in is opened and stored.
 /// What anyone can read of a community's and a channel's state and of a 10009, as JSON.
 async fn relay_view(
     host: &str,
@@ -507,6 +513,7 @@ async fn relay_view(
     seen
 }
 
+/// Listens like the app, the updates dropped: what comes in is opened and stored.
 fn listen(s: &Arc<Session>) {
     let listener = s.clone();
     tokio::spawn(async move { listener.listen(|_| {}).await });
