@@ -68,6 +68,10 @@ pub struct Peer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Conversation {
     pub room: Vec<PublicKey>,
+    /// Its MLS room, if any (spec § 15): the same while its members change.
+    pub id: Option<String>,
+    /// Who may change its members: the MLS room's creator.
+    pub owner: Option<PublicKey>,
     pub subject: Option<String>,
     pub last: Message,
     /// A message request: I never wrote in this room (spec protocol § 5).
@@ -667,6 +671,12 @@ impl Session {
         if let Ok(Some(room)) = self.room_for(&wraps.room).await {
             return self.send_in_room(&room, wraps.rumor).await;
         }
+        if wraps.room.len() > dm::MAX_ROOM {
+            return Err(Error::Invalid(format!(
+                "past {} members, everyone needs MLS (spec § 15)",
+                dm::MAX_ROOM
+            )));
+        }
         let mut failed = Vec::new();
         for (to, gift) in &wraps.members {
             if let Err(e) = self.send_to_inbox(*to, gift).await {
@@ -771,7 +781,13 @@ impl Session {
 
     /// Conversations, most recent first. Requests (rooms where I never wrote) included.
     pub async fn conversations(&self) -> Result<Vec<Conversation>> {
-        Ok(group(self.messages_all().await?, self.account.pubkey))
+        let mut all = group(self.messages_all().await?, self.account.pubkey);
+        for c in &mut all {
+            if let Some(room) = self.known_room(&c.room) {
+                (c.id, c.owner) = (Some(room.id), Some(room.owner));
+            }
+        }
+        Ok(all)
     }
 
     /// Messages of the conversation with `members` (me added), oldest first.
@@ -848,6 +864,9 @@ impl Session {
             if self.follows_room(&event) {
                 for message in self.room_event(&event).await.unwrap_or_default() {
                     self.on_dm(message, &on_update).await;
+                }
+                if event.kind == crate::room::ROOM {
+                    on_update(Update::Rooms);
                 }
                 continue;
             }
@@ -1044,6 +1063,8 @@ fn group(messages: Vec<Message>, me: PublicKey) -> Vec<Conversation> {
     for m in messages {
         let c = rooms.entry(m.room.clone()).or_insert_with(|| Conversation {
             room: m.room.clone(),
+            id: None,
+            owner: None,
             subject: None,
             last: m.clone(),
             request: true,

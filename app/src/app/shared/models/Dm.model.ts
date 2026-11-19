@@ -31,9 +31,13 @@ export interface Peer {
   key_changed: boolean;
 }
 
-/** A 1:1 (2 members) or a group (up to 10). */
+/** A 1:1 (2 members) or a group (up to 50 in MLS, 10 otherwise). */
 export interface Conversation {
   room: string[];
+  /** Its MLS room (spec § 15): stays the same while its members change. */
+  id: string | null;
+  /** Who may add and remove people: the MLS group's creator. */
+  owner: string | null;
   subject: string | null;
   last: DmMessage;
   /** A message request: I never wrote here. Doesn't notify, listed apart. */

@@ -1,14 +1,20 @@
 <section>
-  <h2 i18n="@@group.title">New group</h2>
-  <form class="column" (submit)="$event.preventDefault(); submit(name, handles)">
-    <input
-      #name
-      maxlength="100"
-      placeholder="Name"
-      i18n-placeholder="@@group.name-placeholder"
-      aria-label="Group name"
-      i18n-aria-label="@@group.name-label"
-    />
+  @if (dm.groupAdd()) {
+    <h2 i18n="@@group.add-title">Add people</h2>
+  } @else {
+    <h2 i18n="@@group.title">New group</h2>
+  }
+  <form class="column" (submit)="$event.preventDefault(); submit(handles)">
+    @if (!dm.groupAdd()) {
+      <input
+        #name
+        maxlength="100"
+        placeholder="Name"
+        i18n-placeholder="@@group.name-placeholder"
+        aria-label="Group name"
+        i18n-aria-label="@@group.name-label"
+      />
+    }
     @if (draft()) {
       <p class="hint" i18n="@@group.with">With {{ draft() }}</p>
     }
@@ -23,9 +29,13 @@
       spellcheck="false"
     ></textarea>
     <p class="hint" i18n="@@group.limits">
-      Up to 10 people, you included. Members can't change later: adding someone starts a new group.
+      Up to 50 people, you included. As its creator, you can add or remove people later.
     </p>
-    <button class="btn btn-primary" [disabled]="busy()" i18n="@@group.create">Create</button>
+    @if (dm.groupAdd()) {
+      <button class="btn btn-primary" [disabled]="busy()" i18n="@@group.add">Add</button>
+    } @else {
+      <button class="btn btn-primary" [disabled]="busy()" i18n="@@group.create">Create</button>
+    }
   </form>
 </section>
 
@@ -35,7 +45,9 @@
     <p class="error" i18n="@@group.not-found">No one with the handle {{ unknown() }}</p>
   }
   @case ('invalid') {
-    <p class="error" i18n="@@group.invalid">A group has a name and 2 to 10 people</p>
+    <p class="error" i18n="@@group.invalid">
+      A group has a name and 2 to 50 people (10 at most if someone's app isn't up to date)
+    </p>
   }
   @case ('network') {
     <p class="error" i18n="@@group.unreachable">Couldn't reach every member's instance</p>

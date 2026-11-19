@@ -30,17 +30,22 @@ export const DmStore = signalStore(
     sendError: null as CmdError['code'] | null,
     /** Members already in the group that "Add people" starts from. */
     groupDraft: [] as string[],
+    /** "Add people" adds to the open group (mine, in MLS) instead of starting a new one. */
+    groupAdd: false,
     /** My blocks and my instance's rules (core). */
     privacy: null as Privacy | null,
   }),
-  withComputed((store) => {
+  withComputed((store, user = inject(ConnectedUserStore)) => {
     const room = computed(() => store.selected()?.split(',') ?? []);
     const open = computed(() =>
       store.conversations().find((c) => roomKey(c.room) === store.selected()),
     );
+    const isGroup = computed(() => room().length > 2);
     return {
       room,
-      isGroup: computed(() => room().length > 2),
+      isGroup,
+      /** I created the open group, in MLS: I add and remove its people (spec § 15). */
+      manage: computed(() => isGroup() && !!open()?.owner && open()?.owner === user.user()?.pubkey),
       /** The open conversation is a request: show who's asking, offer to block. */
       request: computed(() => (open()?.request ? open() : undefined)),
       chats: computed(() => store.conversations().filter((c) => !c.request)),
@@ -84,6 +89,8 @@ export const DmStore = signalStore(
         const mine = message.sender === user.user()?.pubkey;
         const conversation = {
           room: message.room,
+          id: old?.id ?? null,
+          owner: old?.owner ?? null,
           subject: message.subject ?? old?.subject ?? null,
           last: message,
           request: (old?.request ?? true) && !mine,
@@ -125,9 +132,16 @@ export const DmStore = signalStore(
       patchState(store, { privacy: await invoke<Privacy>('privacy') });
     };
 
-    /** After my blocks changed (here or on another device): what's shown changes too. */
+    /** After my blocks or a group's members changed: what's shown changes too. */
     const refresh = async () => {
+      const id = store.conversations().find((c) => roomKey(c.room) === store.selected())?.id;
       await Promise.all([load(), loadPrivacy()]);
+      // A group whose members changed has a new key: stay in it.
+      const moved = id && store.conversations().find((c) => c.id === id);
+      if (moved && roomKey(moved.room) !== store.selected()) {
+        await select(roomKey(moved.room));
+        return;
+      }
       const key = store.selected();
       if (key) await reload(key);
     };
@@ -215,8 +229,27 @@ export const DmStore = signalStore(
         }
       },
 
-      setGroupDraft(members: string[]) {
-        patchState(store, { groupDraft: members });
+      setGroupDraft(members: string[], add = false) {
+        patchState(store, { groupDraft: members, groupAdd: add });
+      },
+
+      /** The open group's people become `members` (me added by core). Null when done. */
+      async setMembers(members: string[]): Promise<CmdError['code'] | null> {
+        const key = store.selected();
+        if (!key) {
+          return 'internal';
+        }
+        try {
+          const room = await invoke<string[]>('set_room_members', {
+            room: key.split(','),
+            members,
+          });
+          await load();
+          await select(roomKey(room));
+          return null;
+        } catch (e) {
+          return code(e);
+        }
       },
     };
   }),
@@ -224,7 +257,7 @@ export const DmStore = signalStore(
     onInit(store) {
       void listen<DmMessage>('dm', (event) => store.receive(event.payload));
       void listen<CommunityUpdate>('community', ({ payload }) => {
-        if (payload.type === 'blocks') void store.refresh();
+        if (payload.type === 'blocks' || payload.type === 'rooms') void store.refresh();
       });
     },
   }),

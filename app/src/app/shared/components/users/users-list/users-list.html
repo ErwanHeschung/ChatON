@@ -27,7 +27,7 @@
   </h3>
   <ul>
     @for (pubkey of roomMembers(); track pubkey) {
-      <li>
+      <li class="member">
         <button type="button" class="list-row" [appProfile]="pubkey">
           <app-user-card
             [user]="cardOf(pubkey)"
@@ -35,6 +35,17 @@
             [presence]="true"
           ></app-user-card>
         </button>
+        @if (dm.manage() && pubkey !== me() && roomMembers().length > 3) {
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon btn-sm hover-action"
+            (click)="removeFromGroup(pubkey)"
+            i18n-title="@@group.remove"
+            title="Remove from the group"
+          >
+            <svg [lucideIcon]="removeIcon" size="16"></svg>
+          </button>
+        }
       </li>
     }
   </ul>
