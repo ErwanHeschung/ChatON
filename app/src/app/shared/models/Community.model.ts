@@ -68,6 +68,9 @@ export interface Community {
   /** My permissions in the community (spec § 9). */
   perms: Permission[];
   about: string | null;
+  /** Shown before writing, until accepted on this device (spec § 9, Règles de la communauté). */
+  rules: string | null;
+  rules_accepted: boolean;
   banner: string | null;
   /** Every role, highest first, `everyone` last. */
   all_roles: Role[];
@@ -98,6 +101,8 @@ export const EVERYONE = 'everyone';
 export interface CommunityEdit {
   name?: string;
   about?: string;
+  /** Empty removes them. */
+  rules?: string;
   roles?: Role[];
   owner?: string;
   categories?: Category[];

@@ -357,6 +357,12 @@ func TestCommunitySettings(t *testing.T) {
 	if e := state(t, url, nostr.KindSimpleGroupMetadata, communityID).Tags.Find("emoji"); e == nil || e[2] != "sealed-url" {
 		t.Fatalf("emoji in 39000: %v", e)
 	}
+	rules := nostr.Tag{"rules", "sealed-rules"}
+	mustReject(t, b, event(bob, nostr.KindSimpleGroupEditMetadata, edit(alice, withGardien, ronron, rules), at(3)), "a gardien writes the rules")
+	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, edit(alice, withGardien, ronron, rules), at(3)))
+	if r := state(t, url, nostr.KindSimpleGroupMetadata, communityID).Tags.Find("rules"); r == nil || r[1] != "sealed-rules" {
+		t.Fatalf("rules in 39000: %v", r)
+	}
 
 	// Removing the role takes it from Bob.
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, edit(alice, defaults), at(3)))

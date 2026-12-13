@@ -15,7 +15,7 @@
     <app-chat
       chat
       [messages]="messages()"
-      [disabled]="inChannel() ? !!timedOut() : !dm.selected() || dm.left()"
+      [disabled]="inChannel() ? !!timedOut() || rulesPending() : !dm.selected() || dm.left()"
       [error]="inChannel() ? community.sendError() : dm.sendError()"
       [candidates]="candidates()"
       (send)="send($event)"
@@ -55,6 +55,20 @@
           <span i18n="@@chat.left-group"
             >You're no longer in this group: you can read, not write.</span
           >
+        </p>
+      }
+      @if (rulesPending()) {
+        <p banner class="timeout" role="status">
+          <svg [lucideIcon]="rulesIcon" size="16"></svg>
+          <span i18n="@@rules.banner">Accept this community's rules to write here.</span>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            (click)="modal.open(rulesDialog)"
+            i18n="@@rules.read"
+          >
+            Read the rules
+          </button>
         </p>
       }
       @if (timedOut(); as until) {

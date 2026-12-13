@@ -428,6 +428,21 @@ export const CommunityStore = signalStore(
           return ok;
         },
 
+        /** Accepts the open community's rules on this device. */
+        async acceptRules() {
+          const c = store.current();
+          if (!c?.rules) return true;
+          const ok = (await run('accept_rules', { community: c.id, rules: c.rules })).ok;
+          if (ok) {
+            patchState(store, (s) => ({
+              communities: s.communities.map((x) =>
+                x.id === c.id ? { ...x, rules_accepted: true } : x,
+              ),
+            }));
+          }
+          return ok;
+        },
+
         /** What notifies me in the open community (this device). */
         async setNotifyLevel(level: NotifyLevel) {
           const community = store.selected();

@@ -93,6 +93,10 @@ pub struct Community {
     pub notify: NotifyLevel,
     /// Its own emoji, valid and on its instance (spec § 9, Emojis de la communauté).
     pub emoji: Vec<Emoji>,
+    /// Its rules, shown before writing (spec § 9, Règles de la communauté).
+    pub rules: Option<String>,
+    /// Whether its current rules (if any) were accepted on this device.
+    pub rules_accepted: bool,
 }
 
 /// A community's emoji (NIP-30): `:name:` in a message shows its image.
@@ -104,6 +108,8 @@ pub struct Emoji {
 
 /// At most this many per community.
 pub const MAX_EMOJI: usize = 50;
+/// A community's rules, at most, in bytes.
+pub const MAX_RULES: usize = 2000;
 /// An emoji's image, at most.
 pub const MAX_EMOJI_SIZE: usize = 256 * 1024;
 
@@ -121,6 +127,8 @@ pub struct CommunityEdit {
     pub roles: Option<Vec<Role>>,
     /// Gives the community away (owner only).
     pub owner: Option<PublicKey>,
+    /// Its rules, empty to remove them (`manage_community`, 2000 bytes at most).
+    pub rules: Option<String>,
     /// Every category, in order (`manage_channels`).
     pub categories: Option<Vec<Category>>,
     /// Every channel, in order, each in its category (`manage_channels`).
@@ -1421,6 +1429,13 @@ impl Session {
 
     /// Name, description, roles, owner: each needs its permission (spec § 9, Réglages).
     pub async fn update_community(&self, community: &str, edit: CommunityEdit) -> Result<()> {
+        if edit
+            .rules
+            .as_ref()
+            .is_some_and(|r| r.trim().len() > MAX_RULES)
+        {
+            return Err(Error::Invalid("rules are 2000 bytes at most".into()));
+        }
         self.edit_community(community, |meta, policy| {
             if let Some(name) = edit.name {
                 meta.name = name;
@@ -1433,6 +1448,9 @@ impl Session {
             }
             if let Some(owner) = edit.owner {
                 policy.owner = owner.to_hex();
+            }
+            if let Some(rules) = edit.rules {
+                meta.rules = Some(rules.trim().to_string()).filter(|r| !r.is_empty());
             }
             if let Some(categories) = edit.categories {
                 meta.categories = categories;
@@ -2191,6 +2209,8 @@ impl Session {
             roles,
             notify: self.notify_level(id),
             emoji,
+            rules_accepted: self.rules_accepted(id, meta.rules.as_deref()),
+            rules: meta.rules,
         }))
     }
 
@@ -2314,6 +2334,7 @@ impl Session {
             ("picture", &meta.picture),
             ("about", &meta.about),
             ("banner", &meta.banner),
+            ("rules", &meta.rules),
         ] {
             if let Some(v) = v {
                 tags.push(Tag::parse([k, &seal(v)?])?);
@@ -2338,8 +2359,26 @@ impl Session {
             tag.extend(r.attrs.iter().map(String::as_str));
             tags.push(Tag::parse(tag)?);
         }
-        self.group_event(&relay, Kind::GroupEditMetadata, community, tags, "")
-            .await?;
+        // Dated after my last 9002 here: two edits in the same second could
+        // otherwise make the same event twice, and the relay drops the second.
+        let last = Filter::new()
+            .author(self.account().pubkey)
+            .kind(Kind::GroupEditMetadata)
+            .custom_tag(SingleLetterTag::LOWERCASE_H, community)
+            .limit(1);
+        let after = self
+            .client
+            .database()
+            .query(last)
+            .await?
+            .first()
+            .map_or(0, |e| e.created_at.as_secs() + 1);
+        let at = Timestamp::from(Timestamp::now().as_secs().max(after));
+        tags.insert(0, Tag::parse(["h", community])?);
+        let ev = event::builder(Kind::GroupEditMetadata, tags, "")?
+            .custom_created_at(at)
+            .finalize(&self.keys)?;
+        self.publish_to(&relay, &ev).await?;
         self.sync_community(community, &relay).await
     }
 
@@ -2419,7 +2458,7 @@ impl Session {
         let keys = self.meta_keys();
         let open = |v: &mut String| *v = meta::reveal(&keys, v);
         open(&mut m.name);
-        [&mut m.picture, &mut m.about, &mut m.banner]
+        [&mut m.picture, &mut m.about, &mut m.banner, &mut m.rules]
             .into_iter()
             .flatten()
             .for_each(open);
@@ -2619,6 +2658,7 @@ pub(crate) struct Metadata {
     /// A channel's allow and deny tags.
     overrides: Vec<Override>,
     emoji: Vec<Emoji>,
+    rules: Option<String>,
 }
 
 fn metadata(ev: &Event) -> Metadata {
@@ -2632,6 +2672,7 @@ fn metadata(ev: &Event) -> Metadata {
             [k, v, ..] if k == "picture" => meta.picture = Some(v.clone()),
             [k, v, ..] if k == "about" => meta.about = Some(v.clone()),
             [k, v, ..] if k == "banner" => meta.banner = Some(v.clone()),
+            [k, v, ..] if k == "rules" => meta.rules = Some(v.clone()),
             [k, v, rest @ ..] if k == "child" => {
                 meta.children.push(v.clone());
                 if let Some(category) = rest.first().filter(|c| !c.is_empty()) {

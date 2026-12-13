@@ -5,12 +5,14 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import {
   LucideClock,
   LucideDynamicIcon,
   LucideLogOut,
   LucideMessagesSquare,
+  LucideScrollText,
 } from '@lucide/angular';
 import { DatePipe } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
@@ -27,6 +29,8 @@ import { ServerSettings } from '@components/servers/server-settings/server-setti
 import { CallBanner } from '@components/voice/call-banner/call-banner';
 import { ScreenStage } from '@components/voice/screen-stage/screen-stage';
 import { VoiceBar } from '@components/voice/voice-bar/voice-bar';
+import { RulesDialog } from '@components/servers/rules-dialog/rules-dialog';
+import { ModalService } from '@services/modal.service';
 import { ShellService } from '@services/shell.service';
 import { ChatLayout } from '@layouts/chat/chat.layout';
 import { Attachment } from '@models/Media.model';
@@ -68,6 +72,7 @@ export class RootChat {
   public readonly dm = inject(DmStore);
   protected readonly shell = inject(ShellService);
   public readonly community = inject(CommunityStore);
+  protected readonly modal = inject(ModalService);
   private readonly user = inject(ConnectedUserStore);
   protected readonly voice = inject(VoiceStore);
 
@@ -79,11 +84,26 @@ export class RootChat {
     const until = (this.community.current()?.timeout ?? 0) * 1000;
     return this.inChannel() && until > this.now() ? until : 0;
   });
+  /** Rules to accept here before writing (spec § 9, Règles de la communauté). */
+  protected readonly rulesPending = computed(() => {
+    const c = this.community.current();
+    return this.inChannel() && !!c?.rules && !c.rules_accepted;
+  });
+  private rulesShown: string | undefined;
   protected readonly clock = LucideClock;
+  protected readonly rulesIcon = LucideScrollText;
+  protected readonly rulesDialog = RulesDialog;
   protected readonly out = LucideLogOut;
   protected readonly threadIcon = LucideMessagesSquare;
 
   constructor() {
+    // Show them on arrival, once per community and session; then the banner reopens them.
+    effect(() => {
+      const id = this.community.current()?.id;
+      if (!this.rulesPending() || id === this.rulesShown) return;
+      this.rulesShown = id;
+      untracked(() => this.modal.open(RulesDialog));
+    });
     // Lift the banner when the timeout ends: the relay doesn't announce it.
     effect((cleanup) => {
       const until = this.timedOut();

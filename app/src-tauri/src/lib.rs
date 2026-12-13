@@ -835,6 +835,12 @@ async fn set_notify_level(state: State<'_, App>, community: String, level: Notif
     Ok(session(&state).await?.set_notify_level(&community, level)?)
 }
 
+/// Accepts `rules`, the ones `community` shows, on this device.
+#[tauri::command]
+async fn accept_rules(state: State<'_, App>, community: String, rules: String) -> Res<()> {
+    Ok(session(&state).await?.accept_rules(&community, &rules)?)
+}
+
 /// The status I chose, on all my devices (spec § 12).
 #[tauri::command]
 async fn my_status(state: State<'_, App>) -> Res<Status> {
@@ -1319,6 +1325,7 @@ pub fn run() {
             typing_in_dm,
             mark_read,
             set_notify_level,
+            accept_rules,
             my_status,
             set_status,
             set_away,

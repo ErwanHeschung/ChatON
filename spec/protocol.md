@@ -408,6 +408,10 @@ Le relais compare chaque réglage à l'état et exige la permission de ce qui ch
 
 Un rôle supprimé est retiré de ses membres (`39001`). Changer `owner` est réservé au propriétaire, et le nouveau doit être membre ; l'ancien garde ses rôles. Un `9008` de la communauté (propriétaire seulement) la vide de ses membres, supprime ses salons et invalide ses invitations.
 
+### Règles de la communauté
+
+Le `9002` d'une communauté peut porter `["rules", <texte>]`, chiffré avec la clé de métadonnées (§ 13) : 2000 octets au plus en clair, 2768 une fois chiffré (vecteur `group_settings_rules`). Le relais le reprend dans le `39000` ; le changer demande `manage_community`. Le client montre les règles à l'arrivée dans la communauté, puis chaque fois qu'elles changent, et n'écrit pas tant qu'elles ne sont pas acceptées sur cet appareil. Le relais ne peut pas le vérifier : c'est un rappel, pas un verrou.
+
 ### Emojis de la communauté
 
 - Le `9002` d'une communauté porte aussi tous ses emojis : `["emoji", <nom>, <url de l'image>]` (NIP-30), 50 au plus (vecteur `group_settings_emoji`). Nom et URL sont chiffrés avec la clé de métadonnées comme les autres réglages (§ 13) : en clair, nom `[A-Za-z0-9_]{2,32}`, image sur l'instance de la communauté (§ 10), 256 Kio au plus. Le relais reprend la liste dans le `39000`. La changer demande `manage_community` ; le relais ne vérifie que le nombre et la taille chiffrée (260 et 1456 octets).

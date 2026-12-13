@@ -787,6 +787,22 @@ async fn files_in_channels_dms_and_pictures() {
         c.emoji.is_empty().then_some(())
     })
     .await;
+
+    // Rules, sealed like the rest of the settings (spec § 9).
+    let rules = chaton_core::community::CommunityEdit {
+        rules: Some("1. On est gentils.".into()),
+        ..Default::default()
+    };
+    alice.update_community(&community.id, rules).await.unwrap();
+    eventually("bob reads the rules", || async {
+        let c = bob.communities().await.ok()?.into_iter().next()?;
+        (c.rules.as_deref() == Some("1. On est gentils.") && !c.rules_accepted).then_some(())
+    })
+    .await;
+    bob.accept_rules(&community.id, "1. On est gentils.")
+        .unwrap();
+    let c = bob.communities().await.unwrap().into_iter().next().unwrap();
+    assert!(c.rules_accepted);
     let alice_seen = bob.peer(alice.account().pubkey).await;
     let url = alice_seen.picture.expect("alice's picture");
     assert_eq!(bob.picture(&url).await.unwrap(), png);

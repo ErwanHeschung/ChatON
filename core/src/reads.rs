@@ -31,6 +31,14 @@ pub(crate) struct Reads {
     read: HashMap<String, u64>,
     #[serde(default)]
     notify: HashMap<String, NotifyLevel>,
+    /// Per community: SHA-256 of the rules accepted here.
+    #[serde(default)]
+    rules: HashMap<String, String>,
+}
+
+fn rules_hash(rules: &str) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(rules))
 }
 
 impl Reads {
@@ -68,6 +76,19 @@ impl Session {
         self.edit_reads(|r| {
             r.notify.insert(community.into(), level);
         })
+    }
+
+    /// Accepts `rules`, the ones `community` shows now, on this device.
+    pub fn accept_rules(&self, community: &str, rules: &str) -> Result<()> {
+        let hash = rules_hash(rules);
+        self.edit_reads(|r| {
+            r.rules.insert(community.into(), hash);
+        })
+    }
+
+    /// Whether `rules` (none: nothing to accept) were accepted here.
+    pub(crate) fn rules_accepted(&self, community: &str, rules: Option<&str>) -> bool {
+        rules.is_none_or(|t| self.reads(|r| r.rules.get(community) == Some(&rules_hash(t))))
     }
 
     pub(crate) fn notify_level(&self, community: &str) -> NotifyLevel {

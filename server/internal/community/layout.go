@@ -24,6 +24,8 @@ const (
 	maxOverrides = 100
 	// A community's emoji (spec § 9, Emojis de la communauté), sealed: name, image URL.
 	maxEmoji = 50
+	// A community's rules: 2000 bytes, sealed.
+	maxRules = 2768
 )
 
 // channelPerms: the permissions a channel's overrides may name (spec § 9, scope « salon »).
@@ -49,6 +51,7 @@ type layout struct {
 	UserLimit  int
 	Overrides  []Override
 	Emoji      []Emoji
+	Rules      string
 }
 
 // channelLayout: what a channel keeps from its 9007 or 9002.
@@ -69,6 +72,8 @@ func parseLayout(tags nostr.Tags) *layout {
 			l.Slowmode, _ = strconv.Atoi(t[1])
 		case len(t) >= 2 && t[0] == "user_limit":
 			l.UserLimit, _ = strconv.Atoi(t[1])
+		case len(t) >= 2 && t[0] == "rules":
+			l.Rules = t[1]
 		case len(t) >= 3 && t[0] == "emoji":
 			l.Emoji = append(l.Emoji, Emoji{t[1], t[2]})
 		}
@@ -103,6 +108,9 @@ func (l *layout) apply(meta *nostr.Event) {
 	}
 	for _, e := range l.Emoji {
 		meta.Tags = append(meta.Tags, nostr.Tag{"emoji", e.Name, e.URL})
+	}
+	if l.Rules != "" {
+		meta.Tags = append(meta.Tags, nostr.Tag{"rules", l.Rules})
 	}
 	if l.Slowmode > 0 {
 		meta.Tags = append(meta.Tags, nostr.Tag{"slowmode", strconv.Itoa(l.Slowmode)})

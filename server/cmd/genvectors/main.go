@@ -190,6 +190,7 @@ func generate() []byte {
 		valid("group_mention", bob, 9, nostr.Tags{v0, {"h", channel1}, {"p", alice.pk}, {"mention", "moderator"}}, "@alice@chaton.example @Modérateur : regardez"),
 		valid("group_reply", bob, 9, nostr.Tags{v0, {"h", channel1}, {"q", strings.Repeat("ab", 32), "wss://chaton.example", alice.pk}, {"p", alice.pk}}, "Moi aussi !"),
 		valid("group_edit", bob, 9, nostr.Tags{v0, {"h", channel1}, {"edit", strings.Repeat("ab", 32)}, {"p", alice.pk}}, "Moi aussi, demain !"),
+		valid("group_settings_rules", alice, 9002, nostr.Tags{v0, {"h", community}, {"name", "Les chats"}, {"owner", alice.pk}, {"role", "everyone", "everyone", "", "view_channel", "send_messages"}, {"rules", "1. On est gentils avec les chats."}}, ""),
 		valid("group_settings_emoji", alice, 9002, nostr.Tags{v0, {"h", community}, {"name", "Les chats"}, {"owner", alice.pk}, {"role", "everyone", "everyone", "", "view_channel", "send_messages"}, {"emoji", "ronron", "https://chaton.example/" + fileX}}, ""),
 		valid("group_thread", bob, 9, nostr.Tags{v0, {"h", channel1}, {"thread", strings.Repeat("ab", 32)}}, "Je réponds dans le fil"),
 		valid("group_poll", alice, 9, nostr.Tags{v0, {"h", channel1}, {"option", "a", "Croquettes"}, {"option", "b", "Pâtée"}, {"polltype", "singlechoice"}, {"endsAt", "1767225600"}}, "Le dîner ?"),

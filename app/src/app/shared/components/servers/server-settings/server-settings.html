@@ -118,7 +118,7 @@
 
             <form
               class="group"
-              (submit)="$event.preventDefault(); saveOverview(name.value, about.value)"
+              (submit)="$event.preventDefault(); saveOverview(name.value, about.value, rules.value)"
             >
               <div class="row stack">
                 <div class="field wide">
@@ -141,6 +141,19 @@
                     maxlength="500"
                     [value]="c.about ?? ''"
                   ></textarea>
+                </div>
+                <div class="field wide">
+                  <label for="server-rules" i18n="@@server-settings.rules">Rules</label>
+                  <textarea
+                    #rules
+                    id="server-rules"
+                    rows="6"
+                    maxlength="2000"
+                    [value]="c.rules ?? ''"
+                  ></textarea>
+                  <span class="hint" i18n="@@server-settings.rules-hint"
+                    >Shown to everyone before they write, again whenever they change.</span
+                  >
                 </div>
                 <div class="actions">
                   <button

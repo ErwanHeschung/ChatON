@@ -205,10 +205,15 @@ export class ServerSettings {
   protected readonly overview = signal<State>('idle');
   protected readonly image = signal<'idle' | 'picture' | 'banner' | CmdError['code']>('idle');
 
-  protected async saveOverview(name: string, about: string): Promise<void> {
+  protected async saveOverview(name: string, about: string, rules: string): Promise<void> {
     if (!name.trim()) return;
     this.overview.set('saving');
-    const ok = await this.store.update({ name: name.trim(), about: about.trim() });
+    const ok = await this.store.update({
+      name: name.trim(),
+      about: about.trim(),
+      rules: rules.trim(),
+    });
+    if (ok && rules.trim()) await this.store.acceptRules(); // mine: no need to accept them
     this.overview.set(ok ? 'done' : (this.store.error() ?? 'internal'));
   }
 

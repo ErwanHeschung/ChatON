@@ -1,0 +1,12 @@
+<section>
+  <h2 i18n="@@rules.title">Rules of {{ store.current()?.name }}</h2>
+  <p class="rules">{{ store.current()?.rules }}</p>
+  <div class="actions">
+    <button type="button" class="btn btn-ghost" (click)="modal.close()" i18n="@@rules.later">
+      Later
+    </button>
+    <button type="button" class="btn btn-primary" (click)="accept()" i18n="@@rules.accept">
+      I accept
+    </button>
+  </div>
+</section>
