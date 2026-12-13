@@ -134,7 +134,7 @@ Avec NIP-17, **les messages privés sont chiffrés de bout en bout dès l'étape
 ## Étape 9 : voix ✅ (desktop ; Android compilé, à essayer sur un téléphone)
 
 - Portée (2026-11-16) : la voix seule, dans les salons des communautés et en appel dans les MP (1:1 et groupes de 10 au plus). Vidéo et partage d'écran plus tard.
-- **SDK Rust LiveKit** (`livekit` 0.11, feature `voice` de `core`) sur toutes les plateformes : WebKitGTK n'a pas WebRTC, donc pas de SDK JS. L'UI n'affiche que l'état (événement `voice`).
+- **SDK Rust LiveKit** (`livekit` 0.13, feature `voice` de `core`) sur toutes les plateformes : WebKitGTK n'a pas WebRTC, donc pas de SDK JS. L'UI n'affiche que l'état (événement `voice`).
 - Standards réutilisés (`spec/protocol.md` § 11) : NIP-29 « Live AV spaces » (tag `livekit` sur le salon, présence en 39004 signée par le relais), jetons LiveKit, et kind 14 pour les appels (`call`, `call-end`). Aucun kind propre.
 - `server/internal/voice` : jetons de salon (`/.well-known/nip29/livekit/<salon>`, NIP-98, membres seulement) et d'appel (`/api/voice/call`, sans état), webhooks LiveKit pour la présence, éjection des membres retirés, réconciliation au démarrage. Voix coupée sans `SERVER_LIVEKIT*`.
 - Appels en MP **chiffrés de bout en bout** (LiveKit E2EE, clé dans l'invitation chiffrée) : l'instance sait qui appelle qui, pas ce qui se dit. Un appel à deux se termine pour les deux quand l'un raccroche ; en groupe, quand le dernier part. La voix des salons n'est pas chiffrée de bout en bout, comme leur texte.
