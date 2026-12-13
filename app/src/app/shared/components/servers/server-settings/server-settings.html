@@ -170,6 +170,87 @@
           </div>
         }
 
+        @case ('emoji') {
+          <div class="sections">
+            <input
+              #emojiFile
+              type="file"
+              accept="image/png,image/gif,image/webp,image/jpeg"
+              hidden
+              (change)="addEmoji(emojiFile)"
+            />
+            <div class="group">
+              <div class="row">
+                <label class="field grow">
+                  <span class="label" i18n="@@emoji.name">Name</span>
+                  <input
+                    #emojiInput
+                    type="text"
+                    maxlength="32"
+                    placeholder="ronron"
+                    [value]="emojiName()"
+                    (input)="emojiName.set(emojiInput.value)"
+                  />
+                </label>
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="emojiFull() || emojiState() === 'saving' || !emojiName().trim()"
+                  [attr.aria-busy]="emojiState() === 'saving'"
+                  (click)="emojiFile.click()"
+                  i18n="@@emoji.upload"
+                >
+                  Pick an image
+                </button>
+              </div>
+              <p class="row hint" i18n="@@emoji.hint">
+                Members write :name: in a message or a reaction. 2 to 32 letters, digits or _, an
+                image of 256 KB at most, 50 emoji per community.
+              </p>
+              @switch (emojiState()) {
+                @case ('idle') {}
+                @case ('saving') {}
+                @case ('name') {
+                  <p class="row error" i18n="@@emoji.bad-name">
+                    2 to 32 letters, digits or _, without spaces.
+                  </p>
+                }
+                @case ('too_large') {
+                  <p class="row error" i18n="@@emoji.too-large">256 KB at most.</p>
+                }
+                @default {
+                  <p class="row error" i18n="@@form.unknown-error">
+                    Something went wrong. Try again, it works on my machine.
+                  </p>
+                }
+              }
+            </div>
+            <ul class="group">
+              @for (e of c.emoji; track e.name) {
+                <li class="row">
+                  @if (media.picture(e.url) | async; as src) {
+                    <img class="custom-emoji" [src]="src" alt="" />
+                  }
+                  <span class="text grow">:{{ e.name }}:</span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-icon btn-sm"
+                    (click)="store.removeEmoji(e.name)"
+                    i18n-title="@@emoji.remove"
+                    title="Remove"
+                  >
+                    <svg [lucideIcon]="icons.trash" size="16"></svg>
+                  </button>
+                </li>
+              } @empty {
+                <li class="row">
+                  <span class="hint" i18n="@@emoji.none-yet">No emoji yet.</span>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+
         @case ('roles') {
           <div class="roles">
             <div class="role-list">

@@ -406,6 +406,11 @@ Le relais compare chaque réglage à l'état et exige la permission de ce qui ch
 
 Un rôle supprimé est retiré de ses membres (`39001`). Changer `owner` est réservé au propriétaire, et le nouveau doit être membre ; l'ancien garde ses rôles. Un `9008` de la communauté (propriétaire seulement) la vide de ses membres, supprime ses salons et invalide ses invitations.
 
+### Emojis de la communauté
+
+- Le `9002` d'une communauté porte aussi tous ses emojis : `["emoji", <nom>, <url de l'image>]` (NIP-30), 50 au plus (vecteur `group_settings_emoji`). Nom et URL sont chiffrés avec la clé de métadonnées comme les autres réglages (§ 13) : en clair, nom `[A-Za-z0-9_]{2,32}`, image sur l'instance de la communauté (§ 10), 256 Kio au plus. Le relais reprend la liste dans le `39000`. La changer demande `manage_community` ; le relais ne vérifie que le nombre et la taille chiffrée (260 et 1456 octets).
+- Un message, ou une réaction, écrit `:nom:`. Le client l'affiche avec l'image si la communauté du salon a cet emoji ; sinon, le texte reste. Le client ignore un emoji au nom invalide, ou dont l'image n'est pas sur l'instance de la communauté ; pour deux emojis du même nom, le premier compte.
+
 ### Modération
 
 - **Retirer** : `9001` `["h", C], ["p", clé]`, la raison (facultative, 512 octets au plus, 772 une fois chiffrée, § 13) dans `content`. La personne peut revenir avec une invitation.

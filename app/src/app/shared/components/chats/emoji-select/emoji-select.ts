@@ -21,11 +21,13 @@ import {
   LucideLeaf,
   LucideLightbulb,
   LucideSmile,
+  LucideStar,
   LucideTrophy,
 } from '@lucide/angular';
 import type { CompactEmoji, MessagesDataset } from 'emojibase';
 import { TooltipDirective } from '@directives/tooltip';
 import { emojiSegments } from '@pipes/emoji-text.pipe';
+import { CommunityStore } from '@stores/community.store';
 
 interface Emoji {
   unicode: string;
@@ -44,6 +46,7 @@ interface Group {
 
 /** Lucide, never an emoji, as the icon of a group (DESIGN.md). Group 2 (skin tones) is left out. */
 const ICONS: Record<string, LucideIconInput> = {
+  community: LucideStar,
   'smileys-emotion': LucideSmile,
   'people-body': LucideHand,
   'animals-nature': LucideLeaf,
@@ -81,7 +84,21 @@ export class EmojiSelect {
   public readonly pick = output<string>();
 
   protected readonly icons = ICONS;
-  protected readonly groups = signal<Group[]>([]);
+  /** Twemoji's groups, once loaded. */
+  private readonly builtIn = signal<Group[]>([]);
+  /** The channel's community's own emoji first (spec § 9, Emojis de la communauté). */
+  private readonly community = inject(CommunityStore);
+  protected readonly groups = computed(() => {
+    const own = Object.entries(this.community.emoji()).map(([name, src]) => ({
+      unicode: `:${name}:`,
+      src,
+      label: `:${name}:`,
+      terms: words(name.replace(/_/g, ' ')),
+    }));
+    if (!own.length || !this.builtIn().length) return this.builtIn();
+    const name = $localize`:@@emoji.community:This community`;
+    return [{ key: 'community', name, order: -1, emojis: own }, ...this.builtIn()];
+  });
   protected readonly query = signal('');
   protected readonly hovered = signal<Emoji | null>(null);
   /** The group at the top of the list, as the user scrolls; its tab stays selected. */
@@ -159,6 +176,6 @@ export class EmojiSelect {
           terms: words([e.label, ...(e.tags ?? [])].join(' ')),
         });
     }
-    this.groups.set(groups);
+    this.builtIn.set(groups);
   }
 }

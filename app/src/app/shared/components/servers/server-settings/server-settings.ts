@@ -28,6 +28,7 @@ import {
   LucideTrash2,
   LucideUsers,
   LucideX,
+  LucideSmilePlus,
 } from '@lucide/angular';
 import { Avatar } from '@components/avatar/avatar';
 import { UserCard } from '@components/users/user-card/user-card';
@@ -52,7 +53,8 @@ import { CommunityStore } from '@stores/community.store';
 import { DmStore } from '@stores/dm.store';
 import { ConnectedUserStore } from '@stores/connected-user.store';
 
-type Section = 'overview' | 'roles' | 'members' | 'invites' | 'bans' | 'audit' | 'ownership';
+type Section =
+  'overview' | 'emoji' | 'roles' | 'members' | 'invites' | 'bans' | 'audit' | 'ownership';
 type State = 'idle' | 'saving' | 'done' | CmdError['code'];
 
 /** A new role's id: short, random, in the spec's alphabet. */
@@ -119,6 +121,12 @@ export class ServerSettings {
         id: 'overview',
         label: $localize`:@@server-settings.overview:Overview`,
         icon: LucideSlidersHorizontal,
+        shown: can('manage_community'),
+      },
+      {
+        id: 'emoji',
+        label: $localize`:@@server-settings.emoji:Emoji`,
+        icon: LucideSmilePlus,
         shown: can('manage_community'),
       },
       {
@@ -211,6 +219,25 @@ export class ServerSettings {
     this.image.set(banner ? 'banner' : 'picture');
     const ok = await this.store.setPicture(file, banner);
     this.image.set(ok ? 'idle' : (this.store.error() ?? 'internal'));
+  }
+
+  /* --- EMOJI (spec § 9, Emojis de la communauté) --- */
+  protected readonly emojiName = signal('');
+  protected readonly emojiState = signal<'idle' | 'saving' | 'name' | 'too_large' | string>('idle');
+  protected readonly emojiFull = computed(() => (this.community()?.emoji.length ?? 0) >= 50);
+
+  protected async addEmoji(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';
+    const name = this.emojiName().trim();
+    if (!file) return;
+    if (!/^[A-Za-z0-9_]{2,32}$/.test(name)) return this.emojiState.set('name');
+    // 256 KiB at most: core refuses more, saying so before the upload is kinder.
+    if (file.size > 256 * 1024) return this.emojiState.set('too_large');
+    this.emojiState.set('saving');
+    const ok = await this.store.addEmoji(name, file);
+    this.emojiState.set(ok ? 'idle' : (this.store.error() ?? 'internal'));
+    if (ok) this.emojiName.set('');
   }
 
   /* --- ROLES: edited as a draft, saved as one list --- */

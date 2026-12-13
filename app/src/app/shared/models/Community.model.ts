@@ -77,6 +77,8 @@ export interface Community {
   timeout: number;
   /** What notifies me here (this device). */
   notify: NotifyLevel;
+  /** Its own emoji, `:name:` in messages (spec § 9, Emojis de la communauté). */
+  emoji: { name: string; url: string }[];
 }
 
 export type NotifyLevel = 'all' | 'mentions' | 'none';

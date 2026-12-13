@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, effect, inject, untracked } from '@angular/core';
 import {
   patchState,
   signalStore,
@@ -36,6 +36,8 @@ export const CommunityStore = signalStore(
   withState({
     communities: [] as Community[],
     selected: null as string | null,
+    /** Community emoji images opened so far: URL → object URL. */
+    emojiSrc: {} as Record<string, string>,
     channel: null as string | null,
     messages: [] as ChannelMessage[],
     /** The root of the thread shown instead of the channel; null: the channel. */
@@ -50,6 +52,16 @@ export const CommunityStore = signalStore(
     const current = computed(() => store.communities().find((c) => c.id === store.selected()));
     return {
       current,
+      /** In a channel, its community's emoji whose image is open: name → src. */
+      emoji: computed(() => {
+        const out: Record<string, string> = {};
+        if (store.channel())
+          for (const e of current()?.emoji ?? []) {
+            const src = store.emojiSrc()[e.url];
+            if (src) out[e.name] = src;
+          }
+        return out;
+      }),
       isOwner: computed(() => !!current()?.owner && current()?.owner === user.user()?.pubkey),
     };
   }),
@@ -320,6 +332,29 @@ export const CommunityStore = signalStore(
           }
         },
 
+        /** manage_community: adds emoji `name` (`:name:`), its image on my instance. */
+        async addEmoji(name: string, file: File) {
+          const community = store.selected();
+          if (!community) return false;
+          try {
+            await media.upload('add_community_emoji', file, { community, name });
+            patchState(store, { error: null });
+            await load();
+            return true;
+          } catch (e) {
+            patchState(store, { error: (e as CmdError).code ?? 'internal' });
+            return false;
+          }
+        },
+
+        /** manage_community: removes emoji `name`. */
+        async removeEmoji(name: string) {
+          const ok = (await run('remove_community_emoji', { community: store.selected(), name }))
+            .ok;
+          if (ok) await load();
+          return ok;
+        },
+
         /** manage_community: new picture or banner (public, on my instance). */
         async setPicture(file: File, banner = false) {
           const community = store.selected();
@@ -466,9 +501,20 @@ export const CommunityStore = signalStore(
       };
     },
   ),
-  withHooks({
-    onInit(store) {
+  withHooks((store, media = inject(MediaService)) => ({
+    onInit() {
       void listen<CommunityUpdate>('community', (event) => store.onUpdate(event.payload));
+      // Opens the images of the selected community's emoji, once each.
+      effect(() => {
+        for (const { url } of store.current()?.emoji ?? []) {
+          if (url in untracked(store.emojiSrc)) continue;
+          patchState(store, (s) => ({ emojiSrc: { ...s.emojiSrc, [url]: '' } }));
+          void media
+            .picture(url)
+            .then((src) => patchState(store, (s) => ({ emojiSrc: { ...s.emojiSrc, [url]: src } })))
+            .catch(() => undefined);
+        }
+      });
     },
-  }),
+  })),
 );

@@ -14,8 +14,25 @@ const RENAMED: Record<string, string> = { '1f441-fe0f-200d-1f5e8-fe0f': '1f441-2
 export const twemojiUrl = (codepoints: string) =>
   `twemoji/${RENAMED[codepoints] ?? codepoints}.svg`;
 
-/** Splits text into plain runs and Twemoji emoji, so every OS draws the same emoji. */
-export function emojiSegments(text: string): Segment[] {
+/**
+ * Splits text into plain runs and emoji: `:name:` of the community's own (`custom`, name → image),
+ * Twemoji for the others, so every OS draws the same emoji.
+ */
+export function emojiSegments(text: string, custom: Record<string, string> = {}): Segment[] {
+  const segments: Segment[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/:([A-Za-z0-9_]{2,32}):/g)) {
+    const src = Object.hasOwn(custom, m[1]) ? custom[m[1]] : undefined;
+    if (src) {
+      segments.push(...twemoji(text.slice(at, m.index)), { text: m[0], src });
+      at = m.index + m[0].length;
+    }
+  }
+  segments.push(...twemoji(text.slice(at)));
+  return segments;
+}
+
+function twemoji(text: string): Segment[] {
   const segments: Segment[] = [];
   let at = 0;
   for (const e of parse(text, { buildUrl: twemojiUrl })) {
@@ -34,7 +51,7 @@ export function emojiSegments(text: string): Segment[] {
 
 @Pipe({ name: 'emojiText' })
 export class EmojiTextPipe implements PipeTransform {
-  transform(text: string): Segment[] {
-    return emojiSegments(text);
+  transform(text: string, custom?: Record<string, string>): Segment[] {
+    return emojiSegments(text, custom);
   }
 }

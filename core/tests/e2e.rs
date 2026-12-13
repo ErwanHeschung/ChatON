@@ -759,6 +759,34 @@ async fn files_in_channels_dms_and_pictures() {
     })
     .await;
     assert_eq!(bob.picture(&url).await.unwrap(), png);
+
+    // Community emoji: sealed in the settings, shown to members (spec § 9).
+    assert!(
+        alice
+            .add_community_emoji(&community.id, "x", png.clone(), "image/png")
+            .await
+            .is_err()
+    );
+    alice
+        .add_community_emoji(&community.id, "ronron", png.clone(), "image/png")
+        .await
+        .unwrap();
+    let emoji = eventually("bob sees the emoji", || async {
+        let c = bob.communities().await.ok()?.into_iter().next()?;
+        c.emoji.into_iter().next()
+    })
+    .await;
+    assert_eq!(emoji.name, "ronron");
+    assert_eq!(bob.picture(&emoji.url).await.unwrap(), png);
+    alice
+        .remove_community_emoji(&community.id, "ronron")
+        .await
+        .unwrap();
+    eventually("the emoji is gone", || async {
+        let c = bob.communities().await.ok()?.into_iter().next()?;
+        c.emoji.is_empty().then_some(())
+    })
+    .await;
     let alice_seen = bob.peer(alice.account().pubkey).await;
     let url = alice_seen.picture.expect("alice's picture");
     assert_eq!(bob.picture(&url).await.unwrap(), png);

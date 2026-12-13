@@ -1,3 +1,4 @@
+import { CommunityStore } from '@stores/community.store';
 import { DmStore } from '@stores/dm.store';
 import {
   ChangeDetectionStrategy,
@@ -62,6 +63,8 @@ import { ProfileDirective } from '@directives/profile';
 export class ChatBubble {
   protected readonly media = inject(MediaService);
   private readonly dm = inject(DmStore);
+  /** Its emoji, in a channel (spec § 9, Emojis de la communauté). */
+  protected readonly community = inject(CommunityStore);
   public message = input.required<Message>();
   /** Same author as the message above, shortly after: no avatar or name. */
   public readonly continued = input(false);

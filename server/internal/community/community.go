@@ -723,8 +723,12 @@ func (g *Groups) checkEdit(ev nostr.Event, group *nip29.Group) (bool, string) {
 		if moved && !can.Has("manage_channels") {
 			return reject("restricted: arranging channels needs manage_channels")
 		}
+		if err := checkEmoji(next.Emoji); err != nil {
+			return reject("%s", err)
+		}
 		if tagValue(ev, "name") != group.Name || tagValue(ev, "picture") != group.Picture ||
-			tagValue(ev, "about") != group.About || tagValue(ev, "banner") != group.Banner {
+			tagValue(ev, "about") != group.About || tagValue(ev, "banner") != group.Banner ||
+			!slices.Equal(next.Emoji, cur.Emoji) {
 			if !can.Has("manage_community") {
 				return reject("restricted: editing the community needs manage_community")
 			}
@@ -1029,7 +1033,7 @@ func (g *Groups) saved(ctx context.Context, ev nostr.Event) {
 	case ev.Kind == nostr.KindSimpleGroupEditMetadata:
 		group.Children = arrange(before, group.Children)
 		l := parseLayout(ev.Tags)
-		g.layouts[id] = &layout{Categories: l.Categories, In: l.placed(group.Children)}
+		g.layouts[id] = &layout{Categories: l.Categories, In: l.placed(group.Children), Emoji: l.Emoji}
 		g.applySettings(group, ev)
 	case ev.Kind == nostr.KindSimpleGroupDeleteGroup && group.Parent != "":
 		// Its community lists it no more (spec § 9).

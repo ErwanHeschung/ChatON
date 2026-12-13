@@ -1060,6 +1060,28 @@ async fn set_community_picture(state: State<'_, App>, request: tauri::ipc::Reque
         .await?)
 }
 
+#[tauri::command]
+async fn add_community_emoji(state: State<'_, App>, request: tauri::ipc::Request<'_>) -> Res<()> {
+    let file = Upload::from(&request)?;
+    let (community, name, mime) = (
+        file.get("community")?.to_string(),
+        file.get("name")?.to_string(),
+        file.get("mime")?.to_string(),
+    );
+    Ok(session(&state)
+        .await?
+        .add_community_emoji(&community, &name, file.bytes, &mime)
+        .await?)
+}
+
+#[tauri::command]
+async fn remove_community_emoji(state: State<'_, App>, community: String, name: String) -> Res<()> {
+    Ok(session(&state)
+        .await?
+        .remove_community_emoji(&community, &name)
+        .await?)
+}
+
 /// Decrypted bytes, as an `ArrayBuffer` for the UI. `explicit`: the user clicked.
 #[tauri::command]
 async fn open_attachment(
@@ -1236,6 +1258,8 @@ pub fn run() {
             set_profile_picture,
             set_display_name,
             set_community_picture,
+            add_community_emoji,
+            remove_community_emoji,
             open_attachment,
             picture,
             save_attachment,

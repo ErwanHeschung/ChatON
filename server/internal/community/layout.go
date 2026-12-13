@@ -22,6 +22,8 @@ const (
 	maxName      = 260
 	maxTopic     = 1456
 	maxOverrides = 100
+	// A community's emoji (spec § 9, Emojis de la communauté), sealed: name, image URL.
+	maxEmoji = 50
 )
 
 // channelPerms: the permissions a channel's overrides may name (spec § 9, scope « salon »).
@@ -35,6 +37,9 @@ var categoryRe = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 // Category groups channels of a community.
 type Category struct{ ID, Name string }
 
+// Emoji of a community (NIP-30), both values sealed with its metadata key.
+type Emoji struct{ Name, URL string }
+
 // layout is what the library drops from a 39000. A community: its categories
 // and the one each channel sits in. A channel: slow mode, user limit, overrides.
 type layout struct {
@@ -43,6 +48,7 @@ type layout struct {
 	Slowmode   int
 	UserLimit  int
 	Overrides  []Override
+	Emoji      []Emoji
 }
 
 // channelLayout: what a channel keeps from its 9007 or 9002.
@@ -63,6 +69,8 @@ func parseLayout(tags nostr.Tags) *layout {
 			l.Slowmode, _ = strconv.Atoi(t[1])
 		case len(t) >= 2 && t[0] == "user_limit":
 			l.UserLimit, _ = strconv.Atoi(t[1])
+		case len(t) >= 3 && t[0] == "emoji":
+			l.Emoji = append(l.Emoji, Emoji{t[1], t[2]})
 		}
 	}
 	return l
@@ -93,6 +101,9 @@ func (l *layout) apply(meta *nostr.Event) {
 	for _, c := range l.Categories {
 		meta.Tags = append(meta.Tags, nostr.Tag{"category", c.ID, c.Name})
 	}
+	for _, e := range l.Emoji {
+		meta.Tags = append(meta.Tags, nostr.Tag{"emoji", e.Name, e.URL})
+	}
 	if l.Slowmode > 0 {
 		meta.Tags = append(meta.Tags, nostr.Tag{"slowmode", strconv.Itoa(l.Slowmode)})
 	}
@@ -114,6 +125,19 @@ func (l *layout) overrides() []Override {
 		return []Override{}
 	}
 	return l.Overrides
+}
+
+// checkEmoji: how many, how long once sealed; the names are the clients' to check.
+func checkEmoji(emoji []Emoji) error {
+	if len(emoji) > maxEmoji {
+		return fmt.Errorf("invalid: %d emoji at most", maxEmoji)
+	}
+	for _, e := range emoji {
+		if e.Name == "" || len(e.Name) > maxName || e.URL == "" || len(e.URL) > maxTopic {
+			return errors.New("invalid: an emoji has a name and an image URL")
+		}
+	}
+	return nil
 }
 
 // checkOverrideTags: a channel's allow and deny tags, on their own.

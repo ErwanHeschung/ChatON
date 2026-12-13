@@ -123,7 +123,7 @@
                     @if (piece.mention) {
                       <span class="mention">{{ piece.text }}</span>
                     } @else {
-                      @for (part of piece.text | emojiText; track $index) {
+                      @for (part of piece.text | emojiText: community.emoji(); track $index) {
                         @if (part.src) {
                           <img class="emoji" [src]="part.src" [alt]="part.text" draggable="false" />
                         } @else {
@@ -209,7 +209,7 @@
             [disabled]="!message().can?.react"
             (click)="react.emit({ emoji: r.emoji, on: !r.mine })"
           >
-            @for (part of r.emoji | emojiText; track $index) {
+            @for (part of r.emoji | emojiText: community.emoji(); track $index) {
               @if (part.src) {
                 <img class="emoji" [src]="part.src" [alt]="part.text" draggable="false" />
               } @else {

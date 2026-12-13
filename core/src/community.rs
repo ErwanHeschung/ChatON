@@ -89,6 +89,25 @@ pub struct Community {
     pub timeout: u64,
     /// What notifies me here (this device).
     pub notify: NotifyLevel,
+    /// Its own emoji, valid and on its instance (spec § 9, Emojis de la communauté).
+    pub emoji: Vec<Emoji>,
+}
+
+/// A community's emoji (NIP-30): `:name:` in a message shows its image.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Emoji {
+    pub name: String,
+    pub url: String,
+}
+
+/// At most this many per community.
+pub const MAX_EMOJI: usize = 50;
+/// An emoji's image, at most.
+pub const MAX_EMOJI_SIZE: usize = 256 * 1024;
+
+/// `[A-Za-z0-9_]{2,32}`.
+pub fn emoji_name_ok(name: &str) -> bool {
+    (2..=32).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// What `update_community` changes; `None` keeps it (spec § 9, Réglages).
@@ -1253,6 +1272,41 @@ impl Session {
         .await
     }
 
+    /// Adds emoji `name` to `community`, its image uploaded to my instance
+    /// (shown when that's the community's). `manage_community`.
+    pub async fn add_community_emoji(
+        &self,
+        community: &str,
+        name: &str,
+        bytes: Vec<u8>,
+        mime: &str,
+    ) -> Result<()> {
+        if !emoji_name_ok(name) {
+            return Err(Error::Invalid(
+                "an emoji's name is 2 to 32 letters, digits or _".into(),
+            ));
+        }
+        if bytes.len() > MAX_EMOJI_SIZE {
+            return Err(Error::TooLarge);
+        }
+        let url = media::upload(&self.keys, &self.account().relay, bytes, mime).await?;
+        // Past MAX_EMOJI, the relay refuses it.
+        self.edit_community(community, |meta, _| {
+            meta.emoji.retain(|e| e.name != name);
+            meta.emoji.push(Emoji {
+                name: name.into(),
+                url,
+            });
+        })
+        .await
+    }
+
+    /// Removes emoji `name` from `community`. `manage_community`.
+    pub async fn remove_community_emoji(&self, community: &str, name: &str) -> Result<()> {
+        self.edit_community(community, |meta, _| meta.emoji.retain(|e| e.name != name))
+            .await
+    }
+
     /// Name, description, roles, owner: each needs its permission (spec § 9, Réglages).
     pub async fn update_community(&self, community: &str, edit: CommunityEdit) -> Result<()> {
         self.edit_community(community, |meta, policy| {
@@ -1983,6 +2037,16 @@ impl Session {
         let banner = meta
             .banner
             .filter(|url| media::allowed(url, &[host_of(&relay)]).is_some());
+        // Valid names, images on its instance; the first of a name counts.
+        let mut emoji: Vec<Emoji> = Vec::new();
+        for e in meta.emoji {
+            if emoji_name_ok(&e.name)
+                && media::allowed(&e.url, &[host_of(&relay)]).is_some()
+                && !emoji.iter().any(|x| x.name == e.name)
+            {
+                emoji.push(e);
+            }
+        }
         Ok(Some(Community {
             id: id.into(),
             relay,
@@ -1999,6 +2063,7 @@ impl Session {
             owner: meta.owner.and_then(|pk| PublicKey::from_hex(&pk).ok()),
             roles,
             notify: self.notify_level(id),
+            emoji,
         }))
     }
 
@@ -2136,6 +2201,9 @@ impl Session {
         for c in &meta.categories {
             tags.push(Tag::parse(["category", &c.id, &seal(&c.name)?])?);
         }
+        for e in &meta.emoji {
+            tags.push(Tag::parse(["emoji", &seal(&e.name)?, &seal(&e.url)?])?);
+        }
         tags.push(Tag::parse(["owner", &policy.owner])?);
         for r in &policy.roles {
             let name = seal(&r.name)?;
@@ -2229,6 +2297,10 @@ impl Session {
             .flatten()
             .for_each(open);
         m.categories.iter_mut().for_each(|c| open(&mut c.name));
+        for e in &mut m.emoji {
+            open(&mut e.name);
+            open(&mut e.url);
+        }
         Ok(Some(m))
     }
 
@@ -2419,6 +2491,7 @@ pub(crate) struct Metadata {
     user_limit: u32,
     /// A channel's allow and deny tags.
     overrides: Vec<Override>,
+    emoji: Vec<Emoji>,
 }
 
 fn metadata(ev: &Event) -> Metadata {
@@ -2446,6 +2519,10 @@ fn metadata(ev: &Event) -> Metadata {
             [k, v, ..] if k == "user_limit" => meta.user_limit = v.parse().unwrap_or(0),
             [k, ..] if k == "livekit" => meta.voice = true,
             [k, v, ..] if k == "owner" => meta.owner = Some(v.clone()),
+            [k, name, url, ..] if k == "emoji" => meta.emoji.push(Emoji {
+                name: name.clone(),
+                url: url.clone(),
+            }),
             _ => {}
         }
     }

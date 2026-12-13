@@ -345,6 +345,19 @@ func TestCommunitySettings(t *testing.T) {
 		t.Fatal("bob isn't gardien in 39001")
 	}
 
+	// Emoji (spec § 9, Emojis de la communauté): manage_community, 50 at most, kept in the 39000.
+	ronron := nostr.Tag{"emoji", "sealed-name", "sealed-url"}
+	mustReject(t, b, event(bob, nostr.KindSimpleGroupEditMetadata, edit(alice, withGardien, ronron), at(3)), "a gardien adds an emoji")
+	tooMany := edit(alice, withGardien)
+	for range 51 {
+		tooMany = append(tooMany, ronron)
+	}
+	mustReject(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, tooMany, at(3)), "51 emoji")
+	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, edit(alice, withGardien, ronron), at(3)))
+	if e := state(t, url, nostr.KindSimpleGroupMetadata, communityID).Tags.Find("emoji"); e == nil || e[2] != "sealed-url" {
+		t.Fatalf("emoji in 39000: %v", e)
+	}
+
 	// Removing the role takes it from Bob.
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, edit(alice, defaults), at(3)))
 	if hasP(state(t, url, nostr.KindSimpleGroupAdmins, communityID), bob.pk, "gardien") {
