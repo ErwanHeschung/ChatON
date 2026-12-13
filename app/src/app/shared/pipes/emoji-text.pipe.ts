@@ -32,6 +32,21 @@ export function emojiSegments(text: string, custom: Record<string, string> = {})
   return segments;
 }
 
+/**
+ * Only emoji: `jumbo`, shown large. One community emoji alone: `sticker`, larger still
+ * (spec § 9, Emojis de la communauté).
+ */
+export function emojiSize(
+  text: string,
+  custom: Record<string, string> = {},
+): 'sticker' | 'jumbo' | null {
+  const parts = emojiSegments(text, custom).filter((p) => p.text.trim());
+  if (!parts.length || parts.length > 27 || parts.some((p) => !p.src)) return null;
+  return parts.length === 1 && Object.hasOwn(custom, parts[0].text.slice(1, -1))
+    ? 'sticker'
+    : 'jumbo';
+}
+
 function twemoji(text: string): Segment[] {
   const segments: Segment[] = [];
   let at = 0;

@@ -39,7 +39,7 @@ import { splitHandle } from '@models/Dm.model';
 import { Attachment } from '@models/Media.model';
 import { Message } from '@models/Message.model';
 import { MediaService } from '@services/media.service';
-import { EmojiTextPipe } from '@pipes/emoji-text.pipe';
+import { emojiSize, EmojiTextPipe } from '@pipes/emoji-text.pipe';
 import { markdown, Run } from '@pipes/markdown';
 import { invoke } from '@tauri-apps/api/core';
 import { ProfileDirective } from '@directives/profile';
@@ -170,6 +170,8 @@ export class ChatBubble {
       this.react.emit({ emoji, on: true });
     }
   }
+  protected readonly big = computed(() => emojiSize(this.message().text, this.community.emoji()));
+
   /** Markdown blocks; each run of text cut around its mentions, which show as chips. */
   protected readonly blocks = computed(() => {
     const { text, mentions = [] } = this.message();

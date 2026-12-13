@@ -434,6 +434,7 @@ Une communauté peut se montrer dans l'annuaire de son instance. Son `9002` port
 
 - Le `9002` d'une communauté porte aussi tous ses emojis : `["emoji", <nom>, <url de l'image>]` (NIP-30), 50 au plus (vecteur `group_settings_emoji`). Nom et URL sont chiffrés avec la clé de métadonnées comme les autres réglages (§ 13) : en clair, nom `[A-Za-z0-9_]{2,32}`, image sur l'instance de la communauté (§ 10), 256 Kio au plus. Le relais reprend la liste dans le `39000`. La changer demande `manage_community` ; le relais ne vérifie que le nombre et la taille chiffrée (260 et 1456 octets).
 - Un message, ou une réaction, écrit `:nom:`. Le client l'affiche avec l'image si la communauté du salon a cet emoji ; sinon, le texte reste. Le client ignore un emoji au nom invalide, ou dont l'image n'est pas sur l'instance de la communauté ; pour deux emojis du même nom, le premier compte.
+- Autocollant : un message fait d'un seul emoji de la communauté l'affiche en grand. Un message fait seulement d'emojis (27 au plus) les affiche plus grands que le texte. Simple règle d'affichage, le format ne change pas.
 
 ### Modération
 

@@ -103,7 +103,12 @@
         @if (block.kind === 'code') {
           <pre class="code"><code>{{ block.runs[0].text }}</code></pre>
         } @else {
-          <p class="text" [class.quote]="block.kind === 'quote'">
+          <p
+            class="text"
+            [class.quote]="block.kind === 'quote'"
+            [class.jumbo]="big() === 'jumbo'"
+            [class.sticker]="big() === 'sticker'"
+          >
             @for (run of block.runs; track $index; let r = $index) {
               @if (run.code) {
                 <code>{{ run.text }}</code>
