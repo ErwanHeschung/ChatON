@@ -192,6 +192,8 @@ func generate() []byte {
 		valid("group_edit", bob, 9, nostr.Tags{v0, {"h", channel1}, {"edit", strings.Repeat("ab", 32)}, {"p", alice.pk}}, "Moi aussi, demain !"),
 		valid("group_settings_emoji", alice, 9002, nostr.Tags{v0, {"h", community}, {"name", "Les chats"}, {"owner", alice.pk}, {"role", "everyone", "everyone", "", "view_channel", "send_messages"}, {"emoji", "ronron", "https://chaton.example/" + fileX}}, ""),
 		valid("group_thread", bob, 9, nostr.Tags{v0, {"h", channel1}, {"thread", strings.Repeat("ab", 32)}}, "Je réponds dans le fil"),
+		valid("group_poll", alice, 9, nostr.Tags{v0, {"h", channel1}, {"option", "a", "Croquettes"}, {"option", "b", "Pâtée"}, {"polltype", "singlechoice"}, {"endsAt", "1767225600"}}, "Le dîner ?"),
+		valid("poll_vote", bob, 1018, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ab", 32)}, {"response", "b"}}, ""),
 		valid("group_link_preview", bob, 9, nostr.Tags{v0, {"h", channel1}, {"preview", "https://chaton.example/blog", "Le blog de ChatON", "Une messagerie fédérée"}}, "Lisez ça : https://chaton.example/blog"),
 		valid("typing", bob, 24137, nostr.Tags{v0, {"h", channel1}}, ""),
 		valid("group_reaction", bob, 7, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ab", 32)}, {"p", alice.pk}, {"k", "9"}}, "🐱"),

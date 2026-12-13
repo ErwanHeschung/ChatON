@@ -466,6 +466,34 @@ export const CommunityStore = signalStore(
           }
         },
 
+        /** Asks `question` in the open channel (spec § 9, Sondage). */
+        async postPoll(
+          question: string,
+          options: string[],
+          multiple: boolean,
+          endsAt: number | null,
+        ) {
+          const [community, channel] = [store.selected(), store.channel()];
+          const res = await run<ChannelMessage>('post_poll', {
+            community,
+            channel,
+            question,
+            options,
+            multiple,
+            endsAt,
+          });
+          if (res.ok) receive(res.result);
+          return res.ok;
+        },
+
+        /** Votes for `choices` on poll `id`; none takes my vote back. */
+        async vote(id: string, choices: string[]) {
+          const [community, channel] = [store.selected(), store.channel()];
+          if ((await run('vote', { community, channel, id, choices })).ok && channel) {
+            await refresh(channel);
+          }
+        },
+
         async setPinned(id: string, pinned: boolean) {
           const [community, channel] = [store.selected(), store.channel()];
           if ((await run('set_pinned', { community, channel, id, pinned })).ok && channel) {

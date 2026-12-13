@@ -1,5 +1,5 @@
 import { Attachment } from '@models/Media.model';
-import { LinkPreview, Reaction } from '@models/Community.model';
+import { LinkPreview, Reaction, Poll } from '@models/Community.model';
 
 export interface Message {
   id: string;
@@ -19,6 +19,8 @@ export interface Message {
   mine?: boolean;
   /** The page of its first link, read by its author. */
   preview?: LinkPreview | null;
+  /** A poll in a channel, with its votes (spec § 9, Sondage). */
+  poll?: Poll | null;
   /** Its author changed its text. */
   edited?: boolean;
   /** Mine, with text: I may change it. */

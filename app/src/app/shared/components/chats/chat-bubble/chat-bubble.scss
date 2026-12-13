@@ -415,3 +415,50 @@ audio.audio {
     font-weight: normal;
   }
 }
+
+// A poll: each option fills with its share of the votes.
+.poll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 420px;
+  margin-top: var(--space-2);
+}
+
+.poll-option {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: linear-gradient(
+    to right,
+    var(--surface-sunken) var(--share, 0%),
+    transparent var(--share, 0%)
+  );
+  color: var(--content-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    border-color: var(--accent);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  .count {
+    color: var(--content-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.poll-foot {
+  margin: 0;
+  color: var(--content-tertiary);
+  font-size: var(--text-sm);
+}

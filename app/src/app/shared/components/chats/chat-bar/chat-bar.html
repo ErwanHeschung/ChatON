@@ -8,6 +8,17 @@
   <svg [lucideIcon]="attachIcon" size="20"></svg>
 </button>
 <input #picker type="file" hidden (change)="pick(picker)" />
+@if (channel()) {
+  <button
+    type="button"
+    class="btn btn-ghost btn-icon btn-sm"
+    (click)="poll()"
+    title="Ask a question"
+    i18n-title="@@poll.title"
+  >
+    <svg [lucideIcon]="pollIcon" size="20"></svg>
+  </button>
+}
 
 <input
   #text

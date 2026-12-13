@@ -775,6 +775,7 @@ func TestMessages(t *testing.T) {
 	mustPublish(t, b, sealed(bob, "9", 1))
 	mustPublish(t, b, sealed(bob, "7", 1))
 	mustPublish(t, b, sealed(bob, "9005", 1))
+	mustPublish(t, b, sealed(bob, "1018", 1))
 	mustReject(t, b, sealed(bob, "9010", 1), "a member pinning")
 	mustPublish(t, a, sealed(alice, "9010", 1))
 	mustReject(t, b, sealed(bob, "1", 1), "an unknown k")
@@ -787,5 +788,6 @@ func TestMessages(t *testing.T) {
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupPutUser, nostr.Tags{h(communityID), {"p", bob.pk.Hex()}, {"timeout", until}}, at(2)))
 	mustReject(t, b, sealed(bob, "9", 3), "a message while timed out")
 	mustReject(t, b, sealed(bob, "7", 3), "a reaction while timed out")
+	mustReject(t, b, sealed(bob, "1018", 3), "a vote while timed out")
 	mustPublish(t, b, sealed(bob, "9005", 3))
 }

@@ -1981,6 +1981,31 @@ async fn replies_reactions_and_pins() {
     })
     .await;
     assert!(root.last_reply.is_some());
+
+    // A poll: Bob votes, then changes his mind; his latest vote counts.
+    let options = ["Croquettes".to_string(), "Pâtée".to_string()];
+    let poll = alice
+        .post_poll(&community.id, &general, "Le dîner ?", &options, false, None)
+        .await
+        .unwrap();
+    let both = ["0".to_string(), "1".to_string()];
+    assert!(poll.poll.is_some());
+    eventually("bob sees the poll", || seen(bob.clone(), poll.id)).await;
+    bob.vote(&community.id, &general, poll.id, &both[..1])
+        .await
+        .unwrap();
+    bob.vote(&community.id, &general, poll.id, &both[1..])
+        .await
+        .unwrap();
+    let tallied = eventually("alice sees bob's vote", || {
+        let seen = seen(alice.clone(), poll.id);
+        async move {
+            let p = seen.await?.poll?;
+            (p.voters == 1 && p.options[1].voters.len() == 1).then_some(p)
+        }
+    })
+    .await;
+    assert!(tallied.options[0].voters.is_empty());
     assert!(
         bob.edit_message(&community.id, &general, hi.id, "piraté", &[])
             .await

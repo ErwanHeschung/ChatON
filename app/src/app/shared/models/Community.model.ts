@@ -236,6 +236,18 @@ export interface ChannelMessage {
   /** A root: how many messages its thread has, and when the last came. */
   replies: number;
   last_reply: number | null;
+  /** A poll, with its votes (spec § 9, Sondage). */
+  poll: Poll | null;
+}
+
+export interface Poll {
+  options: { id: string; label: string; voters: string[] }[];
+  multiple: boolean;
+  /** Unix seconds; null: no end. */
+  ends_at: number | null;
+  /** My choices (option ids). */
+  mine: string[];
+  voters: number;
 }
 
 /** What a page said, read by the sender: the reader never contacts the site. */

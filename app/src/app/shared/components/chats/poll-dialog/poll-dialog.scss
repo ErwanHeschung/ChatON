@@ -1,0 +1,31 @@
+// Layout from the community dialog; `.field` and inputs are global.
+form.column {
+  gap: var(--space-4);
+}
+
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+  gap: var(--space-2);
+}
+
+.option {
+  display: flex;
+  gap: var(--space-2);
+
+  input {
+    flex: 1;
+  }
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}

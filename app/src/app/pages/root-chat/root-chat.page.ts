@@ -148,6 +148,7 @@ export class RootChat {
         edited: !!m.edited,
         editable: m.author === me && !!m.text && !this.timedOut(),
         preview: m.preview,
+        poll: m.poll,
         reply: m.reply_to && {
           name: this.dm.label(m.reply_to.author),
           text: parent ? parent.text || parent.attachment?.name || '' : null,

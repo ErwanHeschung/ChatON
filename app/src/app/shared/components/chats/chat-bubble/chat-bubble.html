@@ -145,6 +145,41 @@
         }
       }
     }
+    @if (message().poll; as poll) {
+      <div class="poll" role="group" [attr.aria-label]="message().text">
+        @for (o of poll.options; track o.id) {
+          <button
+            type="button"
+            class="poll-option"
+            [attr.aria-pressed]="poll.mine.includes(o.id)"
+            [disabled]="!message().can?.react || pollEnded(poll)"
+            (click)="vote(poll, o.id)"
+            [style.--share]="(poll.voters ? (100 * o.voters.length) / poll.voters : 0) + '%'"
+          >
+            <span class="label">{{ o.label }}</span>
+            <span class="count">{{ o.voters.length }}</span>
+          </button>
+        }
+        <p class="poll-foot">
+          <span i18n="@@poll.voters">{poll.voters, plural,
+            =0 {No votes yet}
+            =1 {1 vote}
+            other {{{ poll.voters }} votes}
+          }</span>
+          @if (poll.ends_at; as end) {
+            ·
+            @if (pollEnded(poll)) {
+              <span i18n="@@poll.ended">Ended</span>
+            } @else {
+              <span i18n="@@poll.ends">Ends {{ end * 1000 | date: 'short' }}</span>
+            }
+          }
+          @if (poll.multiple) {
+            · <span i18n="@@poll.several">Several answers</span>
+          }
+        </p>
+      </div>
+    }
     @if (message().preview; as preview) {
       <!-- Read by the sender when sending: opening it is the reader's first contact with the site. -->
       <a class="preview" [href]="preview.url" (click)="openLink($event, preview.url)">

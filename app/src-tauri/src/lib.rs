@@ -17,7 +17,7 @@ use chaton_core::dm::Message;
 use chaton_core::link::{self, LinkOffer};
 use chaton_core::media::Attachment;
 use chaton_core::network::Instance;
-use chaton_core::nostr::prelude::{EventId, PublicKey};
+use chaton_core::nostr::prelude::{EventId, PublicKey, Timestamp};
 use chaton_core::presence::Status;
 use chaton_core::reads::NotifyLevel;
 use chaton_core::session::{Account, Conversation, Peer, Session};
@@ -978,6 +978,39 @@ async fn search_messages(
     Ok(session(&state).await?.search_messages(&query).await?)
 }
 
+/// Asks `question` in `channel` (spec § 9, Sondage).
+#[tauri::command]
+async fn post_poll(
+    state: State<'_, App>,
+    community: String,
+    channel: String,
+    question: String,
+    options: Vec<String>,
+    multiple: bool,
+    ends_at: Option<u64>,
+) -> Res<ChannelMessage> {
+    let ends_at = ends_at.map(Timestamp::from);
+    Ok(session(&state)
+        .await?
+        .post_poll(&community, &channel, &question, &options, multiple, ends_at)
+        .await?)
+}
+
+/// Votes for `choices` on poll `id`; none takes my vote back.
+#[tauri::command]
+async fn vote(
+    state: State<'_, App>,
+    community: String,
+    channel: String,
+    id: EventId,
+    choices: Vec<String>,
+) -> Res<()> {
+    Ok(session(&state)
+        .await?
+        .vote(&community, &channel, id, &choices)
+        .await?)
+}
+
 /// Adds (`on`) or takes back my `emoji` on message `id`.
 #[tauri::command]
 async fn react(
@@ -1258,6 +1291,8 @@ pub fn run() {
             set_profile_picture,
             set_display_name,
             set_community_picture,
+            post_poll,
+            vote,
             add_community_emoji,
             remove_community_emoji,
             open_attachment,

@@ -1,3 +1,4 @@
+import { Poll } from '@models/Community.model';
 import { CommunityStore } from '@stores/community.store';
 import { DmStore } from '@stores/dm.store';
 import {
@@ -63,6 +64,23 @@ import { ProfileDirective } from '@directives/profile';
 export class ChatBubble {
   protected readonly media = inject(MediaService);
   private readonly dm = inject(DmStore);
+  protected pollEnded(poll: Poll): boolean {
+    return !!poll.ends_at && poll.ends_at * 1000 < Date.now();
+  }
+
+  /** One choice: picks it, or takes it back. Several: toggles it. */
+  protected vote(poll: Poll, id: string): void {
+    const has = poll.mine.includes(id);
+    const choices = poll.multiple
+      ? has
+        ? poll.mine.filter((c) => c !== id)
+        : [...poll.mine, id]
+      : has
+        ? []
+        : [id];
+    void this.community.vote(this.message().id, choices);
+  }
+
   /** Its emoji, in a channel (spec § 9, Emojis de la communauté). */
   protected readonly community = inject(CommunityStore);
   public message = input.required<Message>();

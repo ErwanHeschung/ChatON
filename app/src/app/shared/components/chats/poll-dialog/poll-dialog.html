@@ -1,0 +1,80 @@
+<section>
+  <h2 i18n="@@poll.title">Ask a question</h2>
+  <form
+    class="column"
+    (submit)="$event.preventDefault(); confirm(question.value, multiple.checked, length.value)"
+  >
+    <div class="field">
+      <label for="poll-question" i18n="@@poll.question">Question</label>
+      <input #question id="poll-question" type="text" maxlength="300" required />
+    </div>
+    <fieldset class="field">
+      <legend i18n="@@poll.options">Options</legend>
+      @for (o of options(); track $index; let i = $index) {
+        <div class="option">
+          <input
+            #option
+            type="text"
+            maxlength="100"
+            [value]="o"
+            (input)="setOption(i, option.value)"
+            i18n-aria-label="@@poll.option"
+            aria-label="Option"
+          />
+          @if (options().length > 2) {
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              (click)="removeOption(i)"
+              i18n="@@poll.remove"
+            >
+              Remove
+            </button>
+          }
+        </div>
+      }
+      @if (options().length < 10) {
+        <button type="button" class="btn btn-ghost btn-sm" (click)="addOption()" i18n="@@poll.add">
+          Add an option
+        </button>
+      }
+    </fieldset>
+    <label class="check">
+      <input #multiple type="checkbox" />
+      <span i18n="@@poll.multiple">Several answers allowed</span>
+    </label>
+    <div class="field">
+      <label for="poll-length" i18n="@@poll.length">Open for</label>
+      <select #length id="poll-length">
+        @for (s of lengths; track s) {
+          <option [value]="'' + s" [selected]="s === 86400">
+            @if (s) {
+              {{ s | duration }}
+            } @else {
+              <ng-container i18n="@@poll.forever">No end</ng-container>
+            }
+          </option>
+        }
+      </select>
+    </div>
+    <div class="actions">
+      <button
+        type="submit"
+        class="btn btn-primary"
+        [disabled]="state() === 'saving'"
+        [attr.aria-busy]="state() === 'saving'"
+        i18n="@@poll.post"
+      >
+        Post the poll
+      </button>
+      <button type="button" class="btn btn-ghost" (click)="modal.close()" i18n="@@leave.cancel">
+        Cancel
+      </button>
+    </div>
+  </form>
+  @if (state() === 'error') {
+    <p class="error" i18n="@@form.unknown-error">
+      Something went wrong. Try again, it works on my machine.
+    </p>
+  }
+</section>

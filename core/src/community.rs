@@ -46,11 +46,12 @@ const CHAT_KINDS: [Kind; 4] = [
     Kind::Reaction,
 ];
 /// What a 9011 may carry (spec § 13, Messages).
-const SEALED_KINDS: [Kind; 4] = [
+const SEALED_KINDS: [Kind; 5] = [
     Kind::ChatMessage,
     Kind::Reaction,
     Kind::GroupDeleteEvent,
     SET_PINS,
+    crate::poll::VOTE,
 ];
 /// Between a 9011 and the event inside, at most.
 const SEAL_SKEW_SECS: u64 = 600;
@@ -355,6 +356,8 @@ pub struct ChannelMessage {
     /// A root: how many messages its thread has, and when the last came.
     pub replies: u32,
     pub last_reply: Option<Timestamp>,
+    /// A poll, with its votes (spec § 9, Sondage).
+    pub poll: Option<crate::poll::Poll>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1020,6 +1023,7 @@ impl Session {
             .query(in_channel.clone().kind(Kind::GroupDeleteEvent))
             .await?;
         let reactions = db.query(in_channel.clone().kind(Kind::Reaction)).await?;
+        let votes = db.query(in_channel.clone().kind(crate::poll::VOTE)).await?;
         let pins = db.query(in_channel.kind(SET_PINS)).await?;
         let blocked = self.blocks().await?.keys;
         let shown = messages.iter().filter(|m| !blocked.contains(&m.pubkey));
@@ -1055,6 +1059,11 @@ impl Session {
                     .filter(|r| tag_values(r, "e").any(|e| e == id)),
                 me,
             );
+            if let Some(poll) = &mut m.poll {
+                let mine = |v: &&Event| tag_values(v, "e").next() == Some(id.as_str());
+                let unblocked = |v: &&Event| !blocked.contains(&v.pubkey);
+                poll.tally(votes.iter().filter(mine).filter(unblocked), me);
+            }
         }
         Ok(all)
     }
@@ -1119,6 +1128,43 @@ impl Session {
             .seal_event(community, channel, Kind::ChatMessage, tags, text)
             .await?;
         message(&ev).ok_or_else(|| Error::Invalid("empty message".into()))
+    }
+
+    /// Asks `question` in `channel`, with 2 to 10 `options` (spec § 9, Sondage).
+    pub async fn post_poll(
+        &self,
+        community: &str,
+        channel: &str,
+        question: &str,
+        options: &[String],
+        multiple: bool,
+        ends_at: Option<Timestamp>,
+    ) -> Result<ChannelMessage> {
+        if question.trim().is_empty() {
+            return Err(Error::Invalid("a poll asks a question".into()));
+        }
+        let tags = crate::poll::tags(options, multiple, ends_at)?;
+        let ev = self
+            .seal_event(community, channel, Kind::ChatMessage, tags, question.trim())
+            .await?;
+        message(&ev).ok_or_else(|| Error::Invalid("empty message".into()))
+    }
+
+    /// Votes for `choices` (option ids) on poll `poll` of `channel`; none takes my vote back.
+    pub async fn vote(
+        &self,
+        community: &str,
+        channel: &str,
+        poll: EventId,
+        choices: &[String],
+    ) -> Result<()> {
+        let mut tags = vec![Tag::event(poll)];
+        for c in choices {
+            tags.push(Tag::parse(["response", c])?);
+        }
+        self.seal_event(community, channel, crate::poll::VOTE, tags, "")
+            .await
+            .map(drop)
     }
 
     /// Replaces the text of my message `id` of `channel` with `text`, and its
@@ -1564,6 +1610,12 @@ impl Session {
                 }
                 ok
             }
+            k if k == crate::poll::VOTE => {
+                // On a poll here, by its rules (spec § 9, Vote).
+                let to = target(tag_values(&ev, "e").next()?).await?;
+                to.kind == Kind::ChatMessage
+                    && crate::poll::Poll::of(&to).is_some_and(|p| p.choice(&ev).is_some())
+            }
             _ => can.has("manage_messages") && tag_values(&ev, "e").count() <= MAX_PINS,
         };
         allowed.then_some(ev)
@@ -1911,6 +1963,7 @@ impl Session {
         }
         let channel = || Some(tag_values(ev, "h").next()?.to_string());
         if ev.kind == Kind::Reaction
+            || ev.kind == crate::poll::VOTE
             || ev.kind == SET_PINS
             || (ev.kind == Kind::GroupDeleteEvent && tag_values(ev, "k").any(|k| k == "7"))
         {
@@ -2597,6 +2650,7 @@ fn message(ev: &Event) -> Option<ChannelMessage> {
         thread: thread_of(ev),
         replies: 0,
         last_reply: None,
+        poll: crate::poll::Poll::of(ev),
     })
 }
 

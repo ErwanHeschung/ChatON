@@ -1,5 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { LucideAtSign, LucideDynamicIcon, LucidePaperclip, LucideSmile } from '@lucide/angular';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import {
+  LucideAtSign,
+  LucideChartBar,
+  LucideDynamicIcon,
+  LucidePaperclip,
+  LucideSmile,
+} from '@lucide/angular';
+import { PollDialog } from '@components/chats/poll-dialog/poll-dialog';
+import { ModalService } from '@services/modal.service';
 import { Avatar } from '@components/avatar/avatar';
 import { MentionCandidate } from '@models/Message.model';
 import { EmojiSelect } from '@components/chats/emoji-select/emoji-select';
@@ -17,6 +33,13 @@ export class ChatBar {
   public readonly emojiIcon = LucideSmile;
   public isPickerOpen = false;
   public readonly attachIcon = LucidePaperclip;
+  protected readonly pollIcon = LucideChartBar;
+  private readonly modal = inject(ModalService);
+
+  /** A poll, in a channel (spec § 9, Sondage). */
+  protected poll(): void {
+    this.modal.open(PollDialog);
+  }
   /** A key changed the text: I'm typing. */
   public readonly typing = output<void>();
   /** What's open, for the placeholder: "Message #général", "Message @lea@chaton.fr". */
