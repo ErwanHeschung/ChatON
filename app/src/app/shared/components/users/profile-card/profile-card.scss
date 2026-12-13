@@ -1,17 +1,79 @@
 // A sheet of its own: raised a step above the settings page, flat at rest.
 :host {
+  position: relative;
   display: block;
   overflow: hidden;
+  container-type: inline-size; // layers are placed in card widths (cqw)
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background-color: var(--surface-panel);
 }
 
 .banner {
-  height: var(--banner-height);
+  display: grid;
+  aspect-ratio: 8 / 3; // spec § 3: layers line up with it at any width
   background:
     radial-gradient(120% 160% at 0% 0%, hsl(var(--hue) var(--identity-banner)), transparent 70%),
     var(--surface-frame);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+// Their two colors, mixed into the surface so text keeps its contrast in any theme.
+:host(.tinted) {
+  --card-top: color-mix(in oklab, var(--top) 30%, var(--surface-panel));
+
+  background: linear-gradient(
+    color-mix(in oklab, var(--top) 30%, var(--surface-panel)),
+    color-mix(in oklab, var(--bottom) 30%, var(--surface-panel))
+  );
+
+  .banner {
+    background: linear-gradient(160deg, var(--top), color-mix(in oklab, var(--top), var(--bottom)));
+  }
+}
+
+.layers {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+
+  img {
+    position: absolute;
+    top: calc(var(--y) * 100cqw);
+    left: calc(var(--x) * 100cqw);
+    width: calc(var(--w) * 100cqw);
+    max-width: none;
+    transform: translate(-50%, -50%) rotate(var(--r));
+    user-select: none;
+  }
+
+  // Editing: grabbed wherever the text isn't over it.
+  &.editing {
+    img {
+      cursor: grab;
+      pointer-events: auto;
+      touch-action: none;
+
+      outline: 2px dashed var(--focus-ring);
+      outline-offset: 2px;
+
+      &:active {
+        cursor: grabbing;
+      }
+    }
+  }
+}
+
+// The avatar and the text stay above the layers: only the banner is under them.
+.body ::ng-deep > * {
+  position: relative;
+  z-index: 2;
 }
 
 .body {
@@ -26,7 +88,7 @@
 .avatar {
   --dot-size: 24%;
   --dot-inset: 4%;
-  --dot-cut: var(--surface-panel);
+  --dot-cut: var(--card-top, var(--surface-panel));
 
   position: relative;
   display: grid;
@@ -112,4 +174,13 @@ button.avatar {
   font-size: var(--text-md);
   font-weight: var(--weight-medium);
   letter-spacing: 0;
+}
+
+.about {
+  margin: var(--space-2) 0 0;
+  color: var(--content-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }

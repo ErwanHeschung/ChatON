@@ -57,6 +57,21 @@
         <app-date-time id="ds-empty" />
       </div>
       <div class="field">
+        <span>Color, {{ color() }}</span>
+        <app-color-picker [(value)]="color" />
+      </div>
+      <div class="field">
+        <label for="ds-slider">Slider</label>
+        <input
+          id="ds-slider"
+          type="range"
+          class="slider"
+          [value]="level()"
+          [style.--progress.%]="level()"
+          (input)="level.set(+$any($event.target).value)"
+        />
+      </div>
+      <div class="field">
         <label for="ds-search">Search</label>
         <input id="ds-search" type="search" placeholder="Search" />
       </div>

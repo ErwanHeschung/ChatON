@@ -1,0 +1,161 @@
+// Discord's grammar: what to change on the left, the card as others will see it on the right.
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.preview {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+
+  app-profile-card {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-popover);
+  }
+}
+
+// Narrow: the card first, the controls under it.
+@container (width < 40rem) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview {
+    position: static;
+    order: -1;
+    width: min(20rem, 100%);
+    margin-inline: auto;
+  }
+}
+
+.about {
+  width: 100%;
+
+  textarea {
+    resize: vertical;
+  }
+
+  .count {
+    align-self: flex-end;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* --- COLORS: two pickers, then pairs to start from --- */
+.colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.color {
+  position: relative;
+  padding: 0;
+  width: var(--control-md);
+  height: var(--control-md);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-out);
+
+  &:hover {
+    transform: scale(1.08);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  &[aria-expanded='true'] {
+    outline: 2px solid var(--content-primary);
+    outline-offset: 2px;
+  }
+
+  // No colors yet: what a picker is, in a glance.
+  &.empty {
+    background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  }
+}
+
+.preset {
+  background: linear-gradient(160deg, var(--top), var(--bottom));
+
+  &[aria-pressed='true'] {
+    outline: 2px solid var(--content-primary);
+    outline-offset: 2px;
+  }
+}
+
+.divider {
+  width: 1px;
+  height: var(--control-sm);
+  margin-inline: var(--space-1);
+  background-color: var(--border-subtle);
+}
+
+/* --- IMAGE --- */
+.sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+  animation: rise-in var(--duration-base) var(--ease-out);
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    color: var(--content-secondary);
+    font-size: var(--text-sm);
+  }
+
+  input {
+    width: 100%;
+  }
+}
+
+/* --- SAVE BAR: what isn't saved yet, at the bottom of the sheet --- */
+.savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  animation: rise-in var(--duration-base) var(--ease-out);
+}

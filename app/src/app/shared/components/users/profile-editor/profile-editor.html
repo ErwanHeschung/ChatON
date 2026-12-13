@@ -1,0 +1,249 @@
+@let d = draft();
+@let layer = d.style.layers[0];
+<input #bannerFile type="file" accept="image/*" hidden (change)="setBanner(bannerFile)" />
+<input #layerFile type="file" accept="image/*" hidden (change)="addLayer(layerFile)" />
+
+<div class="editor">
+  <div class="controls">
+    <ng-content></ng-content>
+
+    <div class="group">
+      <div class="row stack">
+        <div class="text">
+          <label class="label" for="about" i18n="@@profile.about">About me</label>
+          <span class="hint" i18n="@@profile.about-hint">Shown on your card, to everyone.</span>
+        </div>
+        <div class="field about">
+          <textarea
+            id="about"
+            rows="4"
+            [attr.maxlength]="maxAbout"
+            [value]="d.about"
+            (input)="setAbout($any($event.target).value)"
+          ></textarea>
+          <span class="hint count">{{ d.about.length }}/{{ maxAbout }}</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="text">
+          <span class="label" i18n="@@profile.banner">Banner</span>
+          <span class="hint" i18n="@@profile.banner-hint"
+            >Wide image, 8:3. Public, on your instance.</span
+          >
+        </div>
+        <div class="actions">
+          @if (d.banner) {
+            <button
+              type="button"
+              class="btn btn-ghost"
+              (click)="clearBanner()"
+              i18n="@@profile.remove"
+            >
+              Remove
+            </button>
+          }
+          <button
+            type="button"
+            class="btn"
+            [disabled]="state() === 'uploading'"
+            (click)="bannerFile.click()"
+            i18n="@@profile.banner-pick"
+          >
+            Choose an image
+          </button>
+        </div>
+      </div>
+
+      <div class="row stack">
+        <div class="text">
+          <span class="label" i18n="@@profile.colors">Card colors</span>
+          <span class="hint" i18n="@@profile.colors-hint"
+            >Top and bottom. Your avatar keeps the color of your key.</span
+          >
+        </div>
+        <div class="colors">
+          @for (slot of slots; track slot.i) {
+            <button
+              type="button"
+              class="color"
+              [style.background-color]="d.style.colors[slot.i] ?? null"
+              [class.empty]="!d.style.colors.length"
+              [attr.aria-expanded]="picking() === slot.i"
+              [title]="slot.label"
+              [attr.aria-label]="slot.label"
+              (click)="picking.set(picking() === slot.i ? null : slot.i)"
+            ></button>
+          }
+          <span class="divider" aria-hidden="true"></span>
+          @for (pair of presets; track $index) {
+            <button
+              type="button"
+              class="color preset"
+              [style.--top]="pair[0]"
+              [style.--bottom]="pair[1]"
+              [attr.aria-pressed]="d.style.colors[0] === pair[0] && d.style.colors[1] === pair[1]"
+              (click)="setColors(pair)"
+              i18n-aria-label="@@profile.preset"
+              aria-label="Color preset"
+            ></button>
+          }
+          @if (d.style.colors.length) {
+            <button
+              type="button"
+              class="link"
+              (click)="clearColors()"
+              i18n="@@profile.colors-reset"
+            >
+              No colors
+            </button>
+          }
+        </div>
+        @let slot = picking();
+        @if (slot !== null) {
+          <app-color-picker
+            [value]="d.style.colors[slot] ?? '#6366f1'"
+            (valueChange)="setColor(slot, $event)"
+          />
+        }
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="row">
+        <div class="text">
+          <span class="label" i18n="@@profile.layer">Image on the card</span>
+          <span class="hint" i18n="@@profile.layer-hint"
+            >A sticker, a frame, anything. Drag it on the preview; it never covers your name.</span
+          >
+        </div>
+        <div class="actions">
+          @if (layer) {
+            <button
+              type="button"
+              class="btn btn-ghost"
+              (click)="removeLayer()"
+              i18n="@@profile.remove"
+            >
+              Remove
+            </button>
+          }
+          <button
+            type="button"
+            class="btn"
+            [disabled]="state() === 'uploading'"
+            (click)="layerFile.click()"
+            i18n="@@profile.banner-pick"
+          >
+            Choose an image
+          </button>
+        </div>
+      </div>
+
+      @if (layer) {
+        <div class="row sliders">
+          <label>
+            <span i18n="@@profile.layer-size">Size</span>
+            <input
+              type="range"
+              min="0.05"
+              max="1.5"
+              step="0.01"
+              class="slider"
+              [style.--progress.%]="((layer.w - 0.05) / (1.5 - 0.05)) * 100"
+              [value]="layer.w"
+              (input)="updateLayer({ w: +$any($event.target).value })"
+            />
+          </label>
+          <label>
+            <span i18n="@@profile.layer-rotation">Rotation</span>
+            <input
+              type="range"
+              min="-180"
+              max="180"
+              step="1"
+              class="slider"
+              [style.--progress.%]="((layer.r - -180) / (180 - -180)) * 100"
+              [value]="layer.r"
+              (input)="updateLayer({ r: +$any($event.target).value })"
+            />
+          </label>
+          <label>
+            <span i18n="@@profile.layer-opacity">Opacity</span>
+            <input
+              type="range"
+              min="0.1"
+              max="1"
+              step="0.01"
+              class="slider"
+              [style.--progress.%]="((layer.o - 0.1) / (1 - 0.1)) * 100"
+              [value]="layer.o"
+              (input)="updateLayer({ o: +$any($event.target).value })"
+            />
+          </label>
+        </div>
+      }
+    </div>
+  </div>
+
+  <aside class="preview" aria-label="Preview" i18n-aria-label="@@profile.preview">
+    <span class="section-label" i18n="@@profile.preview">Preview</span>
+    <app-profile-card
+      [handle]="handle()"
+      [pubkey]="pubkey()"
+      [picture]="picture()"
+      [about]="d.about"
+      [banner]="d.banner"
+      [profileStyle]="d.style"
+      [mine]="true"
+      [editable]="true"
+      [busy]="busy()"
+      [editLayer]="true"
+      (editPicture)="editPicture.emit()"
+      (moveLayer)="updateLayer($event)"
+    ></app-profile-card>
+  </aside>
+</div>
+
+@if (dirty() || state() !== 'idle') {
+  <div class="savebar" role="status">
+    @switch (state()) {
+      @case ('uploading') {
+        <span class="hint" i18n="@@picture.sending">Uploading…</span>
+      }
+      @case ('saving') {
+        <span class="hint" i18n="@@nick.saving">Saving…</span>
+      }
+      @case ('done') {
+        <span class="hint ok" i18n="@@nick.done">Saved.</span>
+      }
+      @case ('too_large') {
+        <span class="error" i18n="@@chat.too-large">File too large (25 MB max)</span>
+      }
+      @case ('idle') {
+        <span class="hint" i18n="@@profile.unsaved">Changes not saved yet.</span>
+      }
+      @default {
+        <span class="error" i18n="@@form.unknown-error"
+          >Something went wrong. Try again, it works on my machine.</span
+        >
+      }
+    }
+    @if (dirty()) {
+      <div class="actions">
+        <button type="button" class="btn btn-ghost" (click)="reset()" i18n="@@profile.reset">
+          Reset
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="state() === 'saving' || state() === 'uploading'"
+          (click)="save()"
+          i18n="@@nick.save"
+        >
+          Save
+        </button>
+      </div>
+    }
+  </div>
+}

@@ -42,97 +42,97 @@
       @case ('profile') {
         @if (me(); as me) {
           <input #picture type="file" accept="image/*" hidden (change)="setPicture(picture)" />
-          <app-profile-card
+          <app-profile-editor
             [handle]="'@' + me.handle"
             [pubkey]="me.pubkey"
             [picture]="me.picture"
-            [mine]="true"
-            [editable]="true"
             [busy]="pictureState() === 'sending'"
             (editPicture)="picture.click()"
-          ></app-profile-card>
-
-          <div class="group">
-            <div class="row stack">
-              <div class="text">
-                <span class="label" i18n="@@nick.title">Display name</span>
-                @switch (nickState()) {
-                  @case ('done') {
-                    <span class="hint ok" i18n="@@nick.done">Saved.</span>
+          >
+            <div class="group">
+              <div class="row stack">
+                <div class="text">
+                  <span class="label" i18n="@@nick.title">Display name</span>
+                  @switch (nickState()) {
+                    @case ('done') {
+                      <span class="hint ok" i18n="@@nick.done">Saved.</span>
+                    }
+                    @case ('idle') {
+                      <span class="hint" i18n="@@nick.hint"
+                        >Any name, even one someone else has. Your handle always shows next to
+                        it.</span
+                      >
+                    }
+                    @case ('saving') {
+                      <span class="hint" i18n="@@nick.saving">Saving…</span>
+                    }
+                    @default {
+                      <span class="error" i18n="@@form.unknown-error"
+                        >Something went wrong. Try again, it works on my machine.</span
+                      >
+                    }
                   }
-                  @case ('idle') {
-                    <span class="hint" i18n="@@nick.hint"
-                      >Any name, even one someone else has. Your handle always shows next to
-                      it.</span
-                    >
-                  }
-                  @case ('saving') {
-                    <span class="hint" i18n="@@nick.saving">Saving…</span>
-                  }
-                  @default {
-                    <span class="error" i18n="@@form.unknown-error"
-                      >Something went wrong. Try again, it works on my machine.</span
-                    >
-                  }
-                }
+                </div>
+                <form class="move" (submit)="$event.preventDefault(); setNick(nick.value)">
+                  <div class="field">
+                    <input
+                      #nick
+                      aria-label="Display name"
+                      i18n-aria-label="@@nick.title"
+                      [value]="me.nick ?? ''"
+                      maxlength="32"
+                      autocomplete="nickname"
+                      placeholder="{{ me.parts[0].slice(1) }}"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    class="btn"
+                    [disabled]="nickState() === 'saving'"
+                    [attr.aria-busy]="nickState() === 'saving'"
+                    i18n="@@nick.save"
+                  >
+                    Save
+                  </button>
+                </form>
               </div>
-              <form class="move" (submit)="$event.preventDefault(); setNick(nick.value)">
-                <div class="field">
-                  <input
-                    #nick
-                    aria-label="Display name"
-                    i18n-aria-label="@@nick.title"
-                    [value]="me.nick ?? ''"
-                    maxlength="32"
-                    autocomplete="nickname"
-                    placeholder="{{ me.parts[0].slice(1) }}"
-                  />
+              <div class="row">
+                <div class="text">
+                  <span class="label" i18n="@@picture-title">Picture</span>
+                  @switch (pictureState()) {
+                    @case ('done') {
+                      <span class="hint ok" i18n="@@picture.done">Picture updated.</span>
+                    }
+                    @case ('too_large') {
+                      <span class="error" i18n="@@chat.too-large">File too large (25 MB max)</span>
+                    }
+                    @case ('idle') {
+                      <span class="hint" i18n="@@picture.hint"
+                        >Public, stored on your instance.</span
+                      >
+                    }
+                    @case ('sending') {
+                      <span class="hint" i18n="@@picture.sending">Uploading…</span>
+                    }
+                    @default {
+                      <span class="error" i18n="@@form.unknown-error"
+                        >Something went wrong. Try again, it works on my machine.</span
+                      >
+                    }
+                  }
                 </div>
                 <button
-                  type="submit"
+                  type="button"
                   class="btn"
-                  [disabled]="nickState() === 'saving'"
-                  [attr.aria-busy]="nickState() === 'saving'"
-                  i18n="@@nick.save"
+                  [disabled]="pictureState() === 'sending'"
+                  (click)="picture.click()"
+                  i18n="@@picture.change"
                 >
-                  Save
+                  Change my picture
                 </button>
-              </form>
-            </div>
-            <div class="row">
-              <div class="text">
-                <span class="label" i18n="@@picture-title">Picture</span>
-                @switch (pictureState()) {
-                  @case ('done') {
-                    <span class="hint ok" i18n="@@picture.done">Picture updated.</span>
-                  }
-                  @case ('too_large') {
-                    <span class="error" i18n="@@chat.too-large">File too large (25 MB max)</span>
-                  }
-                  @case ('idle') {
-                    <span class="hint" i18n="@@picture.hint">Public, stored on your instance.</span>
-                  }
-                  @case ('sending') {
-                    <span class="hint" i18n="@@picture.sending">Uploading…</span>
-                  }
-                  @default {
-                    <span class="error" i18n="@@form.unknown-error"
-                      >Something went wrong. Try again, it works on my machine.</span
-                    >
-                  }
-                }
               </div>
-              <button
-                type="button"
-                class="btn"
-                [disabled]="pictureState() === 'sending'"
-                (click)="picture.click()"
-                i18n="@@picture.change"
-              >
-                Change my picture
-              </button>
             </div>
-          </div>
+          </app-profile-editor>
         }
       }
 
@@ -682,6 +682,10 @@
             <app-language-toggle></app-language-toggle>
           </div>
         </div>
+      }
+
+      @case ('appearance') {
+        <app-appearance></app-appearance>
       }
 
       @case ('about') {

@@ -1,4 +1,33 @@
-<div class="banner" aria-hidden="true"></div>
+<div class="banner" aria-hidden="true">
+  @if (banner(); as banner) {
+    @let src = media.picture(banner) | async;
+    @if (src) {
+      <img [src]="src" alt="" />
+    }
+  }
+</div>
+
+<!-- Over the banner, under the avatar and the text, even while editing: an image can't hide who it is. -->
+@if (layers().length) {
+  <div class="layers" [class.editing]="editLayer()" aria-hidden="true">
+    @for (layer of layers(); track $index) {
+      @let src = media.picture(layer.url) | async;
+      @if (src) {
+        <img
+          [src]="src"
+          alt=""
+          draggable="false"
+          [style.--x]="layer.x"
+          [style.--y]="layer.y"
+          [style.--w]="layer.w"
+          [style.--r]="layer.r + 'deg'"
+          [style.opacity]="layer.o"
+          (pointerdown)="drag($event, layer)"
+        />
+      }
+    }
+  </div>
+}
 
 <div class="body">
   @if (editable()) {
@@ -47,5 +76,8 @@
       {{ parts()[0] }}
     }
   </h2>
+  @if (about(); as about) {
+    <p class="about">{{ about }}</p>
+  }
   <ng-content></ng-content>
 </div>

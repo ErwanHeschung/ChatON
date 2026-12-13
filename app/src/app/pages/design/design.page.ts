@@ -2,6 +2,7 @@ import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { Avatar } from '@components/avatar/avatar';
 import { AudioPlayer, toWav } from '@components/chats/audio-player/audio-player';
+import { ColorPicker } from '@components/color-picker/color-picker';
 import { DateTime, nextHour } from '@components/date-time/date-time';
 import { Select, SelectOption } from '@components/select/select';
 import { LucideDynamicIcon, LucidePlus, LucideSettings, LucideTrash2 } from '@lucide/angular';
@@ -10,6 +11,7 @@ import { LucideDynamicIcon, LucidePlus, LucideSettings, LucideTrash2 } from '@lu
 @Component({
   selector: 'app-design-page',
   imports: [
+    ColorPicker,
     AudioPlayer,
     Avatar,
     CdkMenu,
@@ -28,6 +30,8 @@ export class DesignPage {
   protected readonly icons = { plus: LucidePlus, settings: LucideSettings, trash: LucideTrash2 };
   protected readonly length = signal('86400');
   protected readonly when = signal(nextHour());
+  protected readonly color = signal('#7c3aed');
+  protected readonly level = signal(40);
   /** 7 s of a quiet 440 Hz tone, to try the audio player. */
   protected readonly tone = URL.createObjectURL(wav(7));
   protected readonly names = ['Léa', 'Sam', 'Noa', 'Atelier Rust', 'Collectif Vélo', 'Erwan'];

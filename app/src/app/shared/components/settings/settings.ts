@@ -20,14 +20,16 @@ import {
   LucideInfo,
   LucideKeyRound,
   LucideMonitorSmartphone,
+  LucidePalette,
   LucideServerCog,
   LucideShieldBan,
   LucideSlidersHorizontal,
   LucideUserRound,
   LucideX,
 } from '@lucide/angular';
+import { Appearance } from './appearance/appearance';
 import { LanguageToggle } from '@components/language-toggle/language-toggle';
-import { ProfileCard } from '@components/users/profile-card/profile-card';
+import { ProfileEditor } from '@components/users/profile-editor/profile-editor';
 import { CmdError, LinkDone, LinkRequest } from '@models/Auth.model';
 import { splitHandle } from '@models/Dm.model';
 import { AdminView } from '@models/Network.model';
@@ -44,6 +46,7 @@ type Section =
   | 'devices'
   | 'notifications'
   | 'preferences'
+  | 'appearance'
   | 'instance'
   | 'about';
 
@@ -53,7 +56,7 @@ type Section =
  */
 @Component({
   selector: 'app-settings',
-  imports: [LucideDynamicIcon, ProfileCard, LanguageToggle, Select, SelectOption],
+  imports: [Appearance, LucideDynamicIcon, ProfileEditor, LanguageToggle, Select, SelectOption],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -98,6 +101,11 @@ export class Settings {
         id: 'preferences',
         label: $localize`:@@settings.preferences:Preferences`,
         icon: LucideSlidersHorizontal,
+      },
+      {
+        id: 'appearance',
+        label: $localize`:@@settings.appearance:Appearance`,
+        icon: LucidePalette,
       },
       { id: 'instance', label: $localize`:@@settings.instance:Instance`, icon: LucideServerCog },
       { id: 'about', label: $localize`:@@settings.about:About`, icon: LucideInfo },

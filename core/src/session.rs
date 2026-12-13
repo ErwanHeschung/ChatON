@@ -57,6 +57,11 @@ pub struct Peer {
     /// Free name from their profile (`display_name`), not unique: never shown
     /// without the handle (or npub) next to it.
     pub display_name: Option<String>,
+    /// Bio, banner and card style (spec § 3), images only if hosted by the peer's
+    /// own instance, like `picture`.
+    pub about: Option<String>,
+    pub banner: Option<String>,
+    pub style: crate::profile::Style,
     /// I compared our safety numbers (spec § 14).
     pub verified: bool,
     /// Its handle used to lead to another key, that I haven't let go: maybe
@@ -337,8 +342,43 @@ impl Session {
         profile.name = account.handle.split('@').next().map(str::to_string);
         profile.nip05 = Some(account.handle.clone());
         profile.picture = None;
+        profile.banner = None;
+        let mut style = crate::profile::Style::read(&profile);
+        style.layers.clear();
+        style.write(&mut profile);
         let profile = profile_event(&self.keys, &profile, last)?;
         self.publish_relay_lists(account, also, Some(profile)).await
+    }
+
+    /// My bio, banner and card style (spec § 3). Images must be on my instance
+    /// (`upload_profile_image`); invalid layers and colors are dropped.
+    pub async fn set_profile(
+        &self,
+        about: &str,
+        banner: Option<String>,
+        style: crate::profile::Style,
+    ) -> Result<()> {
+        let hosts: Vec<String> = media::host(&self.account.relay).into_iter().collect();
+        if let Some(url) = &banner
+            && media::allowed(url, &hosts).is_none()
+        {
+            return Err(Error::Invalid("banner not on my instance".into()));
+        }
+        let style = style.clean(&hosts);
+        self.edit_profile(|p| {
+            p.about = crate::profile::about(about);
+            p.banner = banner;
+            style.write(p);
+        })
+        .await
+    }
+
+    /// Uploads a public image (banner, layer) to my instance: its URL.
+    pub async fn upload_profile_image(&self, bytes: Vec<u8>, mime: &str) -> Result<String> {
+        if bytes.len() > media::MAX_SIZE {
+            return Err(Error::TooLarge);
+        }
+        media::upload(&self.keys, &self.account.relay, bytes, mime).await
     }
 
     /// My latest profile (kind 0) on my relay, and when it was made.
@@ -554,10 +594,19 @@ impl Session {
             .as_ref()
             .and_then(|p| p.display_name.as_deref())
             .and_then(display_name);
-        if let Some(domain) = peer.handle.as_deref().and_then(crate::block::domain) {
-            peer.picture = profile
-                .and_then(|p| p.picture)
-                .filter(|url| media::allowed(url, &[domain]).is_some());
+        peer.about = profile
+            .as_ref()
+            .and_then(|p| p.about.as_deref())
+            .and_then(crate::profile::about);
+        if let (Some(domain), Some(profile)) = (
+            peer.handle.as_deref().and_then(crate::block::domain),
+            profile,
+        ) {
+            let hosts = [domain];
+            let on_theirs = |url: &String| media::allowed(url, &hosts).is_some();
+            peer.style = crate::profile::Style::read(&profile).clean(&hosts);
+            peer.picture = profile.picture.filter(on_theirs);
+            peer.banner = profile.banner.filter(on_theirs);
         }
         let peer = self.vouched(peer);
         self.remember(peer.clone());
@@ -1211,6 +1260,9 @@ pub async fn resolve(handle: &str) -> Result<Peer> {
         pubkey: profile.public_key,
         picture: None,
         display_name: None,
+        about: None,
+        banner: None,
+        style: crate::profile::Style::default(),
         verified: false,
         key_changed: false,
         relays: profile.relays,
@@ -1340,6 +1392,9 @@ fn unverified(pubkey: PublicKey) -> Peer {
         pubkey,
         picture: None,
         display_name: None,
+        about: None,
+        banner: None,
+        style: crate::profile::Style::default(),
         verified: false,
         key_changed: false,
         relays: Vec::new(),
@@ -1354,11 +1409,7 @@ pub const MAX_DISPLAY_NAME: usize = 32;
 pub(crate) fn display_name(raw: &str) -> Option<String> {
     let one_line: String = raw
         .chars()
-        // Control and bidi characters: a name mustn't reorder or hide what's around it.
-        .map(|c| {
-            let bidi = matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-            if c.is_control() || bidi { ' ' } else { c }
-        })
+        .map(|c| if crate::profile::hidden(c) { ' ' } else { c })
         .collect();
     let name: String = one_line
         .split_whitespace()

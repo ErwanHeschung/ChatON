@@ -5,6 +5,7 @@ import { ModalService } from './shared/services/modal-service';
 import { Modal } from './shared/components/modal/modal';
 import { Titlebar } from './shared/components/titlebar/titlebar';
 import { isTauri } from '@tauri-apps/api/core';
+import { ThemeService } from '@services/theme.service';
 
 @Component({
   selector: 'app-root',
@@ -20,6 +21,7 @@ export class App {
 
   constructor() {
     inject(Tooltips).listen();
+    inject(ThemeService);
     // No system context menu (Reload, Inspect…) in the app; a text field or a selection keeps it,
     // for copy and paste. Kept in development, for Inspect.
     if (isTauri() && !isDevMode()) {

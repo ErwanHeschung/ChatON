@@ -100,63 +100,71 @@ kbd {
     margin-inline: auto;
     animation: rise-in var(--duration-base) var(--ease-out);
   }
+
+  // Controls and their preview side by side.
+  > app-profile-editor {
+    max-width: calc(var(--settings-width) + 22rem);
+  }
 }
 
 /* --- ROWS: what it is on the left, what to do on the right --- */
-.group {
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background-color: var(--surface-panel);
+// Shared with sections drawn by their own components.
+.content ::ng-deep {
+  .group {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background-color: var(--surface-panel);
 
-  &.danger {
-    border-color: var(--danger-border);
-  }
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-6);
-  padding: var(--space-4) var(--space-5);
-
-  & + & {
-    border-top: 1px solid var(--border-subtle);
+    &.danger {
+      border-color: var(--danger-border);
+    }
   }
 
-  &.stack {
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-6);
+    padding: var(--space-4) var(--space-5);
+
+    & + .row {
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    &.stack {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-4);
+    }
+
+    > .btn,
+    > .badge,
+    > app-language-toggle {
+      flex: none;
+    }
+  }
+
+  .text {
+    display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-4);
+    gap: var(--space-1);
+    min-width: 0;
+    max-width: 60ch;
+
+    .label {
+      color: var(--content-primary);
+      font-size: var(--text-body);
+      font-weight: var(--weight-medium);
+    }
+
+    .error {
+      display: block;
+    }
   }
 
-  > .btn,
-  > .badge,
-  > app-language-toggle {
-    flex: none;
+  .ok {
+    color: var(--accent-text);
   }
-}
-
-.text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  max-width: 60ch;
-
-  .label {
-    color: var(--content-primary);
-    font-size: var(--text-body);
-    font-weight: var(--weight-medium);
-  }
-
-  .error {
-    display: block;
-  }
-}
-
-.ok {
-  color: var(--accent-text);
 }
 
 .value {
@@ -259,7 +267,7 @@ kbd {
     padding: var(--space-4) var(--space-4) var(--space-8);
   }
 
-  .row:not(.stack) {
+  .content ::ng-deep .row:not(.stack) {
     flex-wrap: wrap;
   }
 

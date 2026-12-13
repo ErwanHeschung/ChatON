@@ -1,0 +1,39 @@
+@let c = hsv();
+<div
+  class="area"
+  role="slider"
+  tabindex="0"
+  i18n-aria-label="@@color.area"
+  aria-label="Saturation and brightness"
+  aria-valuemin="0"
+  aria-valuemax="100"
+  [attr.aria-valuenow]="round(c.s * 100)"
+  [attr.aria-valuetext]="value()"
+  [style.--pure]="pure()"
+  (pointerdown)="drag($event)"
+  (keydown)="key($event)"
+>
+  <span class="thumb" [style.left.%]="c.s * 100" [style.top.%]="(1 - c.v) * 100"></span>
+</div>
+<input
+  type="range"
+  class="slider hue"
+  min="0"
+  max="359"
+  step="1"
+  i18n-aria-label="@@color.hue"
+  aria-label="Hue"
+  [value]="c.h"
+  (input)="set({ h: +$any($event.target).value })"
+/>
+<div class="code">
+  <span class="swatch" [style.background-color]="value()" aria-hidden="true"></span>
+  <input
+    spellcheck="false"
+    maxlength="7"
+    i18n-aria-label="@@color.hex"
+    aria-label="Hex code"
+    [value]="value()"
+    (input)="typed($any($event.target).value)"
+  />
+</div>

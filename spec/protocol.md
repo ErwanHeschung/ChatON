@@ -50,9 +50,18 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 
 **Nom affiché** : `display_name` du profil (kind 0), libre et non unique. Le client le ramène à une ligne de 32 caractères au plus, sans caractères de contrôle ni de direction (bidi), et ne l'affiche **jamais** sans le handle vérifié (ou l'npub) à côté : c'est le handle qui identifie. Il suit la clé, donc il survit à une migration ; la photo, hébergée par l'ancienne instance, non.
 
+**Profil personnalisé** : tout est public, comme le reste du kind 0, et le client nettoie ce qu'il lit comme ce qu'il publie.
+
+- `about` : la bio, texte brut de 190 caractères et 6 lignes au plus, sans caractères de contrôle (hors saut de ligne) ni de direction.
+- `banner` : image de bannière, aux mêmes règles que `picture` (§ 10).
+- `chaton` (ajout ChatON, ignoré par les autres clients) : `{"colors": [c1, c2], "layers": [...]}`.
+  - `colors` : deux couleurs `#rrggbb` qui teintent la carte de profil (c1 en haut, c2 en bas). Elles ne changent **pas** la teinte de la personne, tirée de sa clé (avatar, nom dans les messages) : choisie, elle permettrait d'imiter celle d'un autre.
+  - `layers` : une image au plus, posée sur la carte, sous l'avatar et le texte (une liste, pour pouvoir en permettre plus un jour) : `{"url", "x", "y", "w", "r", "o"}`. `url` suit les règles de `picture` (§ 10). `x` et `y` placent le centre de l'image, `w` sa largeur, en fractions de la largeur de la carte (`x` de 0 à 1, `y` de 0 à 2, `w` de 0,05 à 1,5). `r` est la rotation en degrés (−180 à 180), `o` l'opacité (0,1 à 1). Hors bornes, une valeur est ramenée dans les bornes ; un calque invalide est ignoré.
+- La carte a une bannière de proportions 8:3. Les calques passent au-dessus de la bannière et de l'avatar, **jamais** au-dessus du texte : une image ne peut pas cacher le handle ni en dessiner un faux par-dessus.
+
 | Kind | Usage | NIP | Signé ? | Étape |
 |---|---|---|---|---|
-| 0 | Profil (`name`, `display_name`, `picture`, `nip05`) | 01 | oui | 4 |
+| 0 | Profil (`name`, `display_name`, `picture`, `nip05`, `about`, `banner`, `chaton`) | 01, 24 | oui | 4 |
 | 10002 | Liste de relais (outbox) | 65 | oui | 4 |
 | 10050 | Relais préférés pour les MP | 17 | oui | 4 |
 | 14 | Message privé (« rumeur »), y compris l'invitation à un appel (`call`, `call-end`, § 11) | 17 | **non** | 4, 9 |
@@ -103,6 +112,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | 17, 44, 59 | Messages privés chiffrés | 4 |
 | 19 | Encodages `npub`, `nprofile`… (affichage seulement) | 4 |
 | 65 | Liste de relais | 4 |
+| 24 | Champs de profil en plus : `banner` (§ 3) | — |
 | 49 | Clé privée chiffrée par mot de passe : export `ncryptsec` (scrypt log_n 16, mot de passe de 8 caractères au moins), accepté à l'import | — |
 | 29 | Communautés et salons (§ 9) | 6 |
 | 51 | Listes : mes communautés (`10009`), mes blocages (`10000`) | 6, 10 |
@@ -540,7 +550,7 @@ Les fichiers ne passent pas par le relais. Chaque instance expose un serveur **B
 
 ### Images de communauté et de profil
 
-- En clair (elles sont publiques, comme les `39000` et les kind 0) : `picture` dans le `9002` de la communauté, `picture` dans le profil (kind 0).
+- En clair (elles sont publiques, comme les `39000` et les kind 0) : `picture` dans le `9002` de la communauté ; `picture`, `banner` et les calques de `chaton` dans le profil (kind 0, § 3).
 - Affichée seulement si l'URL est sur **sa propre instance** (l'hôte du relais de la communauté, le domaine NIP-05 de l'utilisateur), de la forme `https://<hôte>/<sha256>[.ext]`, et si les octets reçus ont cette empreinte.
 
 ### Téléchargement

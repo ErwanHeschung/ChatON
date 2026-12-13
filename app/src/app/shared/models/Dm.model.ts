@@ -32,6 +32,24 @@ export interface DmMessage {
   expires_at: number | null;
 }
 
+/** The profile card's colors and images (spec § 3). */
+export interface ProfileStyle {
+  /** Two `#rrggbb`, top and bottom, or none. */
+  colors: string[];
+  layers: Layer[];
+}
+
+/** An image on the card: center (`x`, `y`) and width (`w`) in card widths, rotation `r` in
+ * degrees, opacity `o`. */
+export interface Layer {
+  url: string;
+  x: number;
+  y: number;
+  w: number;
+  r: number;
+  o: number;
+}
+
 export interface Peer {
   /** Verified `pseudo@instance`, null if the key's profile doesn't resolve back to it. */
   handle: string | null;
@@ -41,6 +59,10 @@ export interface Peer {
   picture: string | null;
   /** Free name, not unique: always shown with the handle. */
   display_name: string | null;
+  /** Bio, banner and card style (spec § 3), images on their own instance only. */
+  about: string | null;
+  banner: string | null;
+  style: ProfileStyle;
   /** I compared our safety numbers. */
   verified: boolean;
   /** Its handle led to another key before: maybe not the same person. */

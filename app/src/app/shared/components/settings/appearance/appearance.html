@@ -1,0 +1,220 @@
+@let a = theme.appearance();
+<div class="group">
+  <div class="row stack">
+    <span class="label" id="theme-label" i18n="@@appearance.theme">Theme</span>
+    <div class="themes" role="radiogroup" aria-labelledby="theme-label">
+      @for (t of themes; track t.id) {
+        <label class="theme">
+          <input
+            type="radio"
+            name="theme"
+            [checked]="a.theme === t.id"
+            (change)="theme.set({ theme: t.id })"
+          />
+          <!-- System: night and day, cut across. -->
+          <span class="windows" aria-hidden="true">
+            @for (look of t.id === 'system' ? ['nocturne', 'jour'] : [t.id]; track look) {
+              <span class="window" [attr.data-swatch]="look">
+                <span class="side"></span>
+                <span class="sheet">
+                  <span class="line"></span>
+                  <span class="line short"></span>
+                  <span class="dot"></span>
+                </span>
+              </span>
+            }
+          </span>
+          <span class="name">{{ t.label }}</span>
+        </label>
+      }
+    </div>
+  </div>
+
+  <div class="row stack">
+    <span class="label" id="accent-label" i18n="@@appearance.accent">Accent</span>
+    <div class="accents" role="radiogroup" aria-labelledby="accent-label">
+      @for (c of accents; track c.id) {
+        <label class="accent" [attr.data-swatch-accent]="c.id" [title]="c.label">
+          <input
+            type="radio"
+            name="accent"
+            [attr.aria-label]="c.label"
+            [checked]="a.accent === c.id"
+            (change)="theme.set({ accent: c.id })"
+          />
+        </label>
+      }
+      <label
+        class="accent custom"
+        [style.--swatch]="a.accent === 'custom' ? a.accentColor : null"
+        [title]="customLabel"
+      >
+        <input
+          type="radio"
+          name="accent"
+          [attr.aria-label]="customLabel"
+          [checked]="a.accent === 'custom'"
+          (change)="theme.set({ accent: 'custom' })"
+        />
+      </label>
+    </div>
+    @if (a.accent === 'custom') {
+      <app-color-picker
+        [value]="a.accentColor"
+        (valueChange)="theme.set({ accentColor: $event })"
+      />
+    }
+  </div>
+
+  <div class="row">
+    <span class="label" id="text-label" i18n="@@appearance.text">Text size</span>
+    <div class="segmented" role="radiogroup" aria-labelledby="text-label">
+      @for (s of sizes; track s.id) {
+        <label>
+          <input
+            type="radio"
+            name="text"
+            [checked]="a.text === s.id"
+            (change)="theme.set({ text: s.id })"
+          />
+          <span>{{ s.label }}</span>
+        </label>
+      }
+    </div>
+  </div>
+
+  <label class="row">
+    <span class="text">
+      <span class="label" i18n="@@appearance.motion">Fewer animations</span>
+      <span class="hint" i18n="@@appearance.motion-hint">Even if your system asks for them.</span>
+    </span>
+    <input
+      type="checkbox"
+      class="switch"
+      role="switch"
+      [checked]="a.reduceMotion"
+      (change)="theme.set({ reduceMotion: $any($event.target).checked })"
+    />
+  </label>
+</div>
+
+<input #wallpaperFile type="file" accept="image/*" hidden (change)="pickWallpaper(wallpaperFile)" />
+<div class="group">
+  <div class="row">
+    <div class="text">
+      <span class="label" i18n="@@appearance.wallpaper">Background image</span>
+      @if (wallpaperError()) {
+        <span class="error" i18n="@@appearance.wallpaper-error"
+          >This image can't be used. Try another one, or a smaller one.</span
+        >
+      } @else {
+        <span class="hint" i18n="@@appearance.wallpaper-hint"
+          >Behind the whole app, on this device only. Nobody else sees it.</span
+        >
+      }
+    </div>
+    <div class="actions">
+      @if (theme.wallpaper()) {
+        <button
+          type="button"
+          class="btn btn-ghost"
+          (click)="theme.setWallpaper(null)"
+          i18n="@@profile.remove"
+        >
+          Remove
+        </button>
+      }
+      <button
+        type="button"
+        class="btn"
+        (click)="wallpaperFile.click()"
+        i18n="@@profile.banner-pick"
+      >
+        Choose an image
+      </button>
+    </div>
+  </div>
+  @if (theme.wallpaper()) {
+    <div class="row sliders">
+      <label>
+        <span i18n="@@appearance.veil">Surfaces</span>
+        <input
+          type="range"
+          class="slider"
+          min="0.3"
+          max="1"
+          step="0.01"
+          [value]="a.veil"
+          [style.--progress.%]="((a.veil - 0.3) / 0.7) * 100"
+          (input)="theme.set({ veil: +$any($event.target).value })"
+        />
+      </label>
+      <label>
+        <span i18n="@@appearance.blur">Blur</span>
+        <input
+          type="range"
+          class="slider"
+          min="0"
+          max="24"
+          step="1"
+          [value]="a.blur"
+          [style.--progress.%]="(a.blur / 24) * 100"
+          (input)="theme.set({ blur: +$any($event.target).value })"
+        />
+      </label>
+    </div>
+  }
+</div>
+
+@let mine = a.colors[theme.look()] ?? {};
+<div class="group">
+  <div class="row">
+    <div class="text">
+      <span class="label" i18n="@@appearance.colors">Colors of {{ lookName() }}</span>
+      <span class="hint" i18n="@@appearance.colors-hint"
+        >Change any of them; the whole app follows as you go. Each theme keeps its own.</span
+      >
+    </div>
+    @if (customized()) {
+      <button type="button" class="link" (click)="resetColors()" i18n="@@appearance.colors-reset">
+        Back to the theme's
+      </button>
+    }
+  </div>
+  @for (t of tokens; track t.id) {
+    <div class="row token">
+      <span class="label">{{ t.label }}</span>
+      <div class="actions">
+        @if (mine[t.id]) {
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon"
+            (click)="theme.setColor(t.id, null)"
+            i18n-title="@@appearance.color-reset"
+            title="The theme's color"
+          >
+            <svg [lucideIcon]="resetIcon" size="16"></svg>
+          </button>
+        }
+        <button
+          type="button"
+          class="swatch"
+          [style.background-color]="'var(--' + t.id + ')'"
+          [attr.aria-expanded]="picking()?.token === t.id"
+          [attr.aria-label]="t.label"
+          (click)="pick(t.id)"
+        ></button>
+      </div>
+      @if (picking(); as p) {
+        @if (p.token === t.id) {
+          <div class="picker">
+            <app-color-picker
+              [value]="mine[t.id] ?? p.seed"
+              (valueChange)="theme.setColor(t.id, $event)"
+            />
+          </div>
+        }
+      }
+    </div>
+  }
+</div>

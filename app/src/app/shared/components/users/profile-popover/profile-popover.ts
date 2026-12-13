@@ -22,7 +22,15 @@ import { DmStore } from '@stores/dm.store';
   selector: 'app-profile-popover',
   imports: [ProfileCard, LucideDynamicIcon, SafetyNumber],
   template: `
-    <app-profile-card [handle]="handle()" [pubkey]="pubkey()" [picture]="picture()" [mine]="mine()">
+    <app-profile-card
+      [handle]="handle()"
+      [pubkey]="pubkey()"
+      [picture]="peer()?.picture"
+      [about]="peer()?.about"
+      [banner]="peer()?.banner"
+      [profileStyle]="peer()?.style"
+      [mine]="mine()"
+    >
       <div class="actions">
         @if (mine()) {
           <button type="button" class="btn" (click)="editProfile()">
@@ -119,7 +127,7 @@ export class ProfilePopover {
   protected readonly editIcon = LucidePencil;
   protected readonly messageIcon = LucideMessageCircle;
   protected readonly handle = computed(() => this.dm.label(this.pubkey()));
-  protected readonly picture = computed(() => this.dm.peers()[this.pubkey()]?.picture);
+  protected readonly peer = computed(() => this.dm.peers()[this.pubkey()]);
   protected readonly mine = computed(() => this.pubkey() === this.account.user()?.pubkey);
   protected readonly blocked = computed(
     () => this.dm.privacy()?.blocks.keys.includes(this.pubkey()) ?? false,

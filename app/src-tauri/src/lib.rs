@@ -1239,6 +1239,34 @@ async fn set_profile_picture(state: State<'_, App>, request: tauri::ipc::Request
         .await?)
 }
 
+/// My bio, banner and card style (spec § 3).
+#[tauri::command]
+async fn set_profile(
+    state: State<'_, App>,
+    about: String,
+    banner: Option<String>,
+    style: chaton_core::profile::Style,
+) -> Res<()> {
+    Ok(session(&state)
+        .await?
+        .set_profile(&about, banner, style)
+        .await?)
+}
+
+/// A public image for my profile (banner, layer), on my instance: its URL.
+#[tauri::command]
+async fn upload_profile_image(
+    state: State<'_, App>,
+    request: tauri::ipc::Request<'_>,
+) -> Res<String> {
+    let file = Upload::from(&request)?;
+    let mime = file.get("mime")?.to_string();
+    Ok(session(&state)
+        .await?
+        .upload_profile_image(file.bytes, &mime)
+        .await?)
+}
+
 #[tauri::command]
 async fn set_community_picture(state: State<'_, App>, request: tauri::ipc::Request<'_>) -> Res<()> {
     let file = Upload::from(&request)?;
@@ -1500,6 +1528,8 @@ pub fn run() {
             send_dm_file,
             send_channel_file,
             set_profile_picture,
+            set_profile,
+            upload_profile_image,
             set_display_name,
             set_community_picture,
             post_poll,

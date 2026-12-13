@@ -1,0 +1,61 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 16rem;
+  animation: rise-in var(--duration-base) var(--ease-out);
+}
+
+// White to the pure hue across, black from the bottom.
+.area {
+  position: relative;
+  height: 9rem;
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--pure));
+  cursor: crosshair;
+  touch-action: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.thumb {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.hue {
+  width: 100%;
+  --track: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+.code {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  input {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-mono);
+    text-transform: lowercase;
+  }
+}
+
+.swatch {
+  flex: none;
+  width: var(--control-md);
+  height: var(--control-md);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}

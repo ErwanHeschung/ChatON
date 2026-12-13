@@ -23,6 +23,7 @@ pub mod perms;
 pub mod poll;
 pub mod presence;
 pub mod preview;
+pub mod profile;
 pub mod push;
 pub mod reads;
 pub mod receipt;

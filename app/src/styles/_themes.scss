@@ -1,0 +1,196 @@
+// Built-in themes and preferences (Settings › Appearance, ThemeService): token overrides on
+// <html>. Nocturne is the default, in _tokens.scss. The user's own colors go on top, inline.
+
+/* --- JOUR: light, the same blue-violet cast --- */
+:root[data-theme='jour'] {
+  color-scheme: light;
+
+  --surface-frame: #e6e6f2;
+  --surface-sunken: #ededf6;
+  --surface-panel: #f4f4fa;
+  --surface-base: #fafafd;
+  --surface-raised: #ffffff;
+  --surface-hover: #eaeaf5;
+  --surface-overlay: rgb(20 20 45 / 0.4);
+
+  --accent-text: color-mix(in oklab, var(--accent) 55%, #000); /* readable on light surfaces */
+
+  --state-hover: rgb(40 40 100 / 0.05);
+  --state-active: rgb(40 40 100 / 0.09);
+
+  --content-primary: #17172a;
+  --content-secondary: #57566f; /* 6.9:1 */
+  --content-tertiary: #9a99b2;
+
+  --danger: #c93636;
+  --danger-subtle: rgb(201 54 54 / 0.1);
+  --danger-border: rgb(201 54 54 / 0.4);
+  --presence-online: #1a8bbf;
+  --presence-idle: #c27f00;
+
+  --border-subtle: #e0e0ed;
+  --border-strong: #cbcbe0;
+
+  --shadow-popover: 0 12px 32px rgb(30 30 70 / 0.16), 0 2px 8px rgb(30 30 70 / 0.08);
+  --light-edge: inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --light-sheet: linear-gradient(180deg, rgb(130 130 255 / 0.05), transparent 18rem);
+
+  --identity-name: 65% 36%;
+  --identity-banner: 60% 74%;
+}
+
+/* --- ENCRE: true black, for OLED screens --- */
+:root[data-theme='encre'] {
+  --surface-frame: #000000;
+  --surface-sunken: #050508;
+  --surface-panel: #08080c;
+  --surface-base: #0b0b10;
+  --surface-raised: #16161f;
+  --surface-hover: #20202c;
+  --border-subtle: #17171f;
+  --border-strong: #2b2b3a;
+  --light-sheet: none;
+}
+
+/* --- ACCENTS (green, the cat's eyes, stays the default). Not sky or amber: those are presence. --- */
+:root[data-accent] {
+  --accent-subtle: rgb(var(--accent-rgb) / 0.14);
+}
+
+:root[data-accent='violet'] {
+  --accent: #a78bfa;
+  --accent-hover: #c4b5fd;
+  --accent-ink: #1e0b4b;
+  --accent-text: #c4b5fd;
+  --accent-rgb: 167 139 250;
+}
+
+:root[data-accent='rose'] {
+  --accent: #f472b6;
+  --accent-hover: #f9a8d4;
+  --accent-ink: #3b0721;
+  --accent-text: #f9a8d4;
+  --accent-rgb: 244 114 182;
+}
+
+:root[data-accent='orange'] {
+  --accent: #fb923c;
+  --accent-hover: #fdba74;
+  --accent-ink: #3a1402;
+  --accent-text: #fdba74;
+  --accent-rgb: 251 146 60;
+}
+
+:root[data-accent='blanc'] {
+  --accent: #e4e4f0;
+  --accent-hover: #ffffff;
+  --accent-ink: #14142a;
+  --accent-text: #ffffff;
+  --accent-rgb: 228 228 240;
+}
+
+// Their own: ThemeService puts --accent, --accent-rgb and --accent-ink on <html>.
+:root[data-accent='custom'] {
+  --accent-hover: color-mix(in oklab, var(--accent) 75%, #fff);
+  --accent-text: color-mix(in oklab, var(--accent) 75%, #fff);
+}
+
+:root[data-theme='jour'][data-accent='blanc'] {
+  --accent: #2a2a44;
+  --accent-hover: #3a3a5c;
+  --accent-ink: #ffffff;
+  --accent-rgb: 42 42 68;
+}
+
+:root[data-theme='jour'][data-accent] {
+  --accent-text: color-mix(in oklab, var(--accent) 55%, #000);
+}
+
+/* --- WALLPAPER: their image under the app; ThemeService makes the frame, sheet and panels
+   see-through and sets --wallpaper and --wallpaper-blur. Edges pushed out of view when blurred.
+   Full-screen sheets (settings) cover the shell: the image again, under them. --- */
+:root[data-wallpaper] :is(app-settings, app-server-settings) {
+  isolation: isolate;
+  overflow: hidden;
+}
+
+:root[data-wallpaper] :is(body, app-settings, app-server-settings)::before {
+  content: '';
+  position: fixed; // the sheets are fixed full screen too: the image lines up
+  inset: calc(var(--wallpaper-blur) * -2);
+  z-index: -1;
+  background: var(--wallpaper) center / cover no-repeat;
+  filter: blur(var(--wallpaper-blur));
+  pointer-events: none;
+}
+
+// Their own background sits under this image: the veil goes on it instead.
+:root[data-wallpaper] :is(app-settings, app-server-settings)::before {
+  background:
+    linear-gradient(var(--surface-frame), var(--surface-frame)),
+    var(--wallpaper) center / cover no-repeat;
+}
+
+/* --- TEXT SIZE: every size is in rem --- */
+:root[data-text='small'] {
+  font-size: 87.5%;
+}
+
+:root[data-text='large'] {
+  font-size: 112.5%;
+}
+
+/* --- FEWER ANIMATIONS, on demand (the system setting is in _base.scss) --- */
+:root[data-motion='reduce'] {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* --- SWATCHES: each theme and accent drawn in Settings › Appearance, whatever the current one --- */
+[data-swatch='nocturne'] {
+  --swatch-frame: #0b0b17;
+  --swatch-panel: #1e1e36;
+  --swatch-line: #ededf6;
+}
+
+[data-swatch='jour'] {
+  --swatch-frame: #e6e6f2;
+  --swatch-panel: #ffffff;
+  --swatch-line: #17172a;
+}
+
+[data-swatch='encre'] {
+  --swatch-frame: #000000;
+  --swatch-panel: #121218;
+  --swatch-line: #ededf6;
+}
+
+[data-swatch-accent='vert'] {
+  --swatch: #3ee07f;
+}
+
+[data-swatch-accent='violet'] {
+  --swatch: #a78bfa;
+}
+
+[data-swatch-accent='rose'] {
+  --swatch: #f472b6;
+}
+
+[data-swatch-accent='orange'] {
+  --swatch: #fb923c;
+}
+
+[data-swatch-accent='blanc'] {
+  --swatch: #e4e4f0;
+}
+
+// On day, the neutral accent is ink, not white.
+:root[data-theme='jour'] [data-swatch-accent='blanc'] {
+  --swatch: #2a2a44;
+}
