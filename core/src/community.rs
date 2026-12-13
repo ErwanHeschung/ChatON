@@ -520,6 +520,11 @@ pub enum Update {
         channel: Option<String>,
         room: Option<Vec<PublicKey>>,
     },
+    /// Someone read up to a message of the DM conversation `room` (spec § 5).
+    Read {
+        room: Vec<PublicKey>,
+        receipt: crate::receipt::Receipt,
+    },
     /// Another device changed my status.
     Status {
         status: crate::presence::Status,

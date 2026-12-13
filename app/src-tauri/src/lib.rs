@@ -853,6 +853,32 @@ async fn accept_rules(state: State<'_, App>, community: String, rules: String) -
     Ok(session(&state).await?.accept_rules(&community, &rules)?)
 }
 
+/// Read receipts in DMs are on, for all my devices (spec § 5).
+#[tauri::command]
+async fn receipts(state: State<'_, App>) -> Res<bool> {
+    Ok(session(&state).await?.receipts())
+}
+
+#[tauri::command]
+async fn set_receipts(state: State<'_, App>, on: bool) -> Res<()> {
+    Ok(session(&state).await?.set_receipts(on).await?)
+}
+
+/// I've read up to message `id` of the conversation `room`.
+#[tauri::command]
+async fn read_dm(state: State<'_, App>, room: Vec<PublicKey>, id: EventId) -> Res<()> {
+    Ok(session(&state).await?.read_dm(&room, id).await?)
+}
+
+/// What the other members of `room` last read.
+#[tauri::command]
+async fn receipts_in(
+    state: State<'_, App>,
+    room: Vec<PublicKey>,
+) -> Res<Vec<chaton_core::receipt::Receipt>> {
+    Ok(session(&state).await?.receipts_in(&room).await?)
+}
+
 /// The status I chose, on all my devices (spec § 12).
 #[tauri::command]
 async fn my_status(state: State<'_, App>) -> Res<Status> {
@@ -1381,6 +1407,10 @@ pub fn run() {
             accept_rules,
             my_status,
             set_status,
+            receipts,
+            set_receipts,
+            read_dm,
+            receipts_in,
             set_away,
             set_pinned,
             moderate_voice,

@@ -1,3 +1,4 @@
+import { Receipt } from '@models/Dm.model';
 import { Attachment } from '@models/Media.model';
 
 // Shapes returned by core (`community::*`). Keys and ids are hex.
@@ -349,7 +350,8 @@ export type CommunityUpdate =
   /** A DM group's members changed: read the conversations again (spec § 15). */
   | { type: 'rooms' }
   /** `who` is typing in `channel`, or in the DM conversation `room` (spec § 9, § 5). */
-  | { type: 'typing'; who: string; channel: string | null; room: string[] | null };
+  | { type: 'typing'; who: string; channel: string | null; room: string[] | null }
+  | { type: 'read'; room: string[]; receipt: Receipt };
 
 export const ROLE_ADMIN = 'admin';
 export const ROLE_MODERATOR = 'moderator';

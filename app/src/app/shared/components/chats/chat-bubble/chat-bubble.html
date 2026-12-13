@@ -295,6 +295,12 @@
         }
       </button>
     }
+    @if (message().seen) {
+      <p class="seen">
+        <svg [lucideIcon]="icons.seen" size="12"></svg>
+        <span i18n="@@chat.seen">Read</span>
+      </p>
+    }
     @if (message().reactions?.length) {
       <div class="reactions">
         @for (r of message().reactions; track r.emoji) {

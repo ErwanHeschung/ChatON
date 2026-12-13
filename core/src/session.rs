@@ -971,7 +971,9 @@ impl Session {
             if event.kind == Kind::GiftWrap {
                 match dm::unwrap(&self.keys, &event) {
                     Ok(message) => self.on_dm(message, &on_update).await,
-                    // Not a message: a welcome into a room, a wake (spec § 15).
+                    // Not a message: a receipt (spec § 5), a welcome into a room,
+                    // a wake (spec § 15).
+                    Err(_) if let Some(update) = self.read_update(&event) => on_update(update),
                     Err(_) => {
                         for message in self.welcomed(&event).await.unwrap_or_default() {
                             self.on_dm(message, &on_update).await;

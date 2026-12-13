@@ -84,6 +84,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | 444 | Welcome MLS d'un salon de MP (« rumeur » dans un gift wrap, § 15), comme Marmot | 59 | **non** | 13h |
 | **9015** | **Réveil** d'un membre d'un salon de MP, pour sa notification push (« rumeur » dans un gift wrap, § 15) | 59 | **non** | 13h |
 | **9016** | **Retrait** d'un membre d'un salon de MP, par son propriétaire (« rumeur » dans un gift wrap, § 15) | 59 | **non** | 13j |
+| **9017** | **Accusé de lecture** en MP, optionnel (« rumeur » dans un gift wrap, § 5) | 59 | **non** | 14 |
 | 10000 | Mes blocages (sourdine) : clés et instances, **contenu privé** chiffré pour moi (§ 5) | 51 | oui | 10 |
 | 24242 | Autorisation Blossom (envoi d'un fichier, § 10) | Blossom BUD-01 | oui | 6b |
 
@@ -147,6 +148,13 @@ Une rumeur 14 peut porter le même `["preview", <url>, <titre>, <description>]` 
 - Une rumeur `24137` (les `p` du salon, comme un 14 ; contenu vide ; vecteur `dm_typing_rumor`), scellée comme un MP (sceau 13 signé par l'auteur), dans un **gift wrap éphémère `21059`** (NIP-59 : mêmes règles qu'un `1059`, mais le relais ne le stocke jamais). Un par autre membre, vers ses relais de MP ; pas de copie pour mes appareils. Même chemin pour un salon MLS (§ 15).
 - Le relais l'accepte et le sert comme un `1059` : pour un utilisateur local, seulement à lui, authentifié. Il ne compte pas dans la limite de gift wraps par destinataire (§ 6 de `federation.md`), seulement dans celle par IP.
 - Le client n'en envoie que dans une conversation où il a déjà écrit (jamais à une demande), de 10 membres au plus, au plus un toutes les **5 s** pendant qu'on écrit. Il ignore une saisie d'une conversation inconnue ou d'une personne bloquée, et affiche « X écrit… » **7 s** après la dernière, ou jusqu'au prochain message de X.
+
+### Accusés de lecture
+
+- **Optionnels**, coupés par défaut : le réglage `receipts` (booléen, absent = coupé) est dans mon `30078` `chaton/presence` (§ 12), partagé par mes appareils. **Réciproques** : coupés, le client n'en envoie pas et n'affiche pas ceux des autres.
+- Une rumeur `9017` (les `p` du salon, comme un 14 ; `["e", <id>]` du dernier message lu ; contenu vide ; vecteur `dm_read_rumor`), scellée comme un MP, dans un gift wrap `1059` **stocké**, pour que l'autre la voie en revenant. Un par autre membre, vers ses relais de MP ; pas de copie pour mes appareils. Même chemin pour un salon MLS (§ 15).
+- Le client en envoie un quand il affiche un message plus récent d'un autre membre, dans une conversation de 10 membres au plus où il a déjà écrit (jamais à une demande). Il garde le plus récent de chaque membre, et affiche « Lu » sous mon dernier message que tous les autres ont lu (lu : ce message ou un plus récent).
+- Coût : un gift wrap par autre membre à chaque lecture, d'où la limite.
 
 ### Qui écrit : le tag `nip05`
 
@@ -582,7 +590,7 @@ Statuts publiés : `online`, `idle` (absent), `dnd` (ne pas déranger). **Hors l
 
 ### Mon statut, sur tous mes appareils
 
-Le statut que je choisis (`online`, `idle`, `dnd` ou `invisible`) et un compteur `epoch` sont dans un `30078` (NIP-78) `["d", "chaton/presence"]` de ma clé, sur mon relais, contenu `{"status": …, "epoch": n}` chiffré pour moi-même (NIP-44, comme mes blocages). Chaque appareil le relit au démarrage puis régulièrement. Un appareil passe de lui-même à `idle` après 10 minutes sans activité, ou quand l'app est cachée (arrière-plan, fenêtre réduite), si le statut choisi est `online`. **Ne pas déranger** coupe les notifications de l'appareil (messages privés, salons, sonneries), c'est le client qui décide.
+Le statut que je choisis (`online`, `idle`, `dnd` ou `invisible`) et un compteur `epoch` sont dans un `30078` (NIP-78) `["d", "chaton/presence"]` de ma clé, sur mon relais, contenu `{"status": …, "epoch": n, "receipts": bool}` chiffré pour moi-même (NIP-44, comme mes blocages). Chaque appareil le relit au démarrage puis régulièrement. Un appareil passe de lui-même à `idle` après 10 minutes sans activité, ou quand l'app est cachée (arrière-plan, fenêtre réduite), si le statut choisi est `online`. **Ne pas déranger** coupe les notifications de l'appareil (messages privés, salons, sonneries), c'est le client qui décide.
 
 ### En message privé, sans dévoiler mes contacts
 

@@ -2665,3 +2665,44 @@ async fn link_previews_from_the_sender() {
         Some("Des chats & du code".into())
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server, see the module docs"]
+async fn read_receipts_both_ways_only() {
+    let (server, _) = setup();
+    let alice = Arc::new(
+        Session::register(&temp_dir("alice"), &server, &unique("alice"))
+            .await
+            .unwrap(),
+    );
+    listen(&alice);
+    let bob = Arc::new(
+        Session::register(&temp_dir("bob"), &server, &unique("bob"))
+            .await
+            .unwrap(),
+    );
+    let (a, b) = (alice.account().pubkey, bob.account().pubkey);
+    let first = alice.send_dm(&[b], "tu as lu ?").await.unwrap();
+
+    // Off by default: Bob sends nothing, Alice shows nothing.
+    assert!(!bob.receipts());
+    bob.read_dm(&[a], first.id).await.unwrap();
+    alice.set_receipts(true).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(alice.receipts_in(&[b]).await.unwrap().is_empty());
+
+    bob.set_receipts(true).await.unwrap();
+    let second = alice.send_dm(&[b], "et là ?").await.unwrap();
+    bob.read_dm(&[a], first.id).await.unwrap();
+    bob.read_dm(&[a], second.id).await.unwrap();
+    let read = eventually("alice sees bob's latest receipt", || async {
+        let all = alice.receipts_in(&[b]).await.ok()?;
+        (all.len() == 1 && all[0].id == second.id).then_some(all)
+    })
+    .await;
+    assert_eq!(read[0].reader, b);
+
+    // Off again on Alice's side: she doesn't show them.
+    alice.set_receipts(false).await.unwrap();
+    assert!(alice.receipts_in(&[b]).await.unwrap().is_empty());
+}

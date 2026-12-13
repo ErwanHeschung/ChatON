@@ -489,6 +489,25 @@
             </div>
           </div>
 
+          <div class="group">
+            <label class="row">
+              <span class="text">
+                <span class="label" i18n="@@privacy.receipts">Read receipts</span>
+                <span class="hint" i18n="@@privacy.receipts-hint"
+                  >In private conversations of up to 10 people, show who has read your messages.
+                  Both sides must turn them on: off, you neither send nor see them.</span
+                >
+              </span>
+              <input
+                type="checkbox"
+                class="switch"
+                role="switch"
+                [checked]="dm.receiptsOn()"
+                (change)="dm.setReceipts($any($event.target).checked)"
+              />
+            </label>
+          </div>
+
           <h3 class="section-label" i18n="@@privacy.blocked">Blocked</h3>
           <div class="group">
             @for (key of privacy.blocks.keys; track key) {

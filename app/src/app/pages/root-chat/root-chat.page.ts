@@ -126,8 +126,10 @@ export class RootChat {
       // A call can be joined until its end arrives, unless I'm in it.
       const ended = new Set(messages.filter((m) => m.call?.ended).map((m) => m.call?.id));
       const current = this.voice.call()?.id;
+      const seen = this.seen();
       return [...messages].reverse().map((m) => ({
         ...this.message(m.id, m.sender, m.text, m.created_at, m.attachment),
+        seen: m.id === seen,
         edited: !!m.edited,
         editable: m.sender === this.user.user()?.pubkey && !!m.text && !m.call,
         preview: m.preview,
@@ -196,6 +198,23 @@ export class RootChat {
         lastReply: m.last_reply ? new Date(m.last_reply * 1000) : null,
       };
     });
+  });
+
+  /** My latest DM that every other member has read (spec § 5, Accusés de lecture). */
+  private readonly seen = computed(() => {
+    const me = this.user.user()?.pubkey;
+    const messages = this.dm.messages();
+    const receipts = this.dm.receipts();
+    // Each has read their receipt's message (or, unknown here, what came before it).
+    const upTo = this.dm
+      .room()
+      .filter((pk) => pk !== me)
+      .map((pk) => {
+        const r = receipts.find((r) => r.reader === pk);
+        return r ? (messages.find((m) => m.id === r.id)?.created_at ?? r.at) : -1;
+      });
+    const all = upTo.length ? Math.min(...upTo) : -1;
+    return [...messages].reverse().find((m) => m.sender === me && m.created_at <= all)?.id ?? null;
   });
 
   /** Whom my next message answers. */

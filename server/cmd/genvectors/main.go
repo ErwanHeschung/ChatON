@@ -270,6 +270,7 @@ func generate() []byte {
 			{"child", channel1, "texte"}, {"child", voice, "vocal"}, {"owner", alice.pk}, {"category", "texte", "Salons textuels"}, {"category", "vocal", "Salons vocaux"}}, ""),
 		valid("dm_edit_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"edit", strings.Repeat("ab", 32)}}, "Salut Bob 👋 (corrigé)"),
 		valid("dm_typing_rumor", alice, 24137, nostr.Tags{v0, {"p", bob.pk}}, ""),
+		valid("dm_read_rumor", alice, 9017, nostr.Tags{v0, {"p", bob.pk}, {"e", strings.Repeat("ab", 32)}}, ""),
 		valid("call_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"call", callID, "https://chaton.example", callKey}}, "📞 Appel vocal"),
 		valid("call_end_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"call-end", callID}}, "Appel terminé"),
 		// federation (spec § 5): the author's handle in a rumor, my private blocks

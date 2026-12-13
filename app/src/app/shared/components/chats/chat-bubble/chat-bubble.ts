@@ -19,6 +19,7 @@ import { AsyncPipe, DatePipe } from '@angular/common';
 import {
   LucideDownload,
   LucideFlag,
+  LucideCheckCheck,
   LucideDynamicIcon,
   LucideFile,
   LucidePencil,
@@ -149,6 +150,7 @@ export class ChatBubble {
     thread: LucideMessagesSquare,
     calendar: LucideCalendarDays,
     report: LucideFlag,
+    seen: LucideCheckCheck,
   };
 
   /** Enter saves (a changed, non-empty text), Escape gives up; Shift+Enter is a new line. */

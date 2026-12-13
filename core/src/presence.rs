@@ -63,6 +63,9 @@ impl Status {
 struct Setting {
     status: Status,
     epoch: u64,
+    /// Read receipts in DMs, sent and shown (spec § 5, Accusés de lecture).
+    #[serde(default)]
+    receipts: bool,
 }
 
 #[derive(Default)]
@@ -165,6 +168,20 @@ impl Session {
         };
         self.save_setting(setting).await?;
         self.beat(true).await
+    }
+
+    /// Read receipts in DMs are on, for all my devices (spec § 5).
+    pub fn receipts(&self) -> bool {
+        self.presence_state().setting.receipts
+    }
+
+    /// Turns read receipts on or off, for all my devices.
+    pub async fn set_receipts(&self, receipts: bool) -> Result<()> {
+        let setting = Setting {
+            receipts,
+            ..self.presence_state().setting
+        };
+        self.save_setting(setting).await
     }
 
     /// This device is idle (no activity, or in the background) or back.

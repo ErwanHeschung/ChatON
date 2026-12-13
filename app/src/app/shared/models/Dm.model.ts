@@ -3,6 +3,14 @@ import { LinkPreview } from '@models/Community.model';
 
 // Shapes returned by core (`dm::Message`, `session::{Peer, Conversation}`). Keys are hex.
 
+/** `reader` read message `id` of a conversation, and what came before (spec § 5). */
+export interface Receipt {
+  reader: string;
+  id: string;
+  /** Unix seconds. */
+  at: number;
+}
+
 export interface DmMessage {
   id: string;
   sender: string;

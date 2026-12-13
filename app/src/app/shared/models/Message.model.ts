@@ -15,6 +15,8 @@ export interface Message {
   subject?: string | null;
   /** A call started or ended: a note. `joinable`: started, not ended, and I'm not in it. */
   call?: { id: string; ended: boolean; joinable: boolean } | null;
+  /** My DM that every other member has read: shows "Read". */
+  seen?: boolean;
   /** Sent by me: my name shows in green. */
   mine?: boolean;
   /** The page of its first link, read by its author. */

@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, effect, inject, signal } from '@angular/core';
 import {
   patchState,
   signalStore,
@@ -11,7 +11,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { CmdError } from '@models/Auth.model';
 import { CommunityUpdate } from '@models/Community.model';
-import { Conversation, DmMessage, Peer, Privacy, peerLabel, roomKey } from '@models/Dm.model';
+import {
+  Conversation,
+  DmMessage,
+  Peer,
+  Privacy,
+  Receipt,
+  peerLabel,
+  roomKey,
+} from '@models/Dm.model';
 import { ConnectedUserStore } from '@stores/connected-user.store';
 import { MediaService } from '@services/media.service';
 
@@ -34,6 +42,10 @@ export const DmStore = signalStore(
     groupAdd: false,
     /** My blocks and my instance's rules (core). */
     privacy: null as Privacy | null,
+    /** Read receipts sent and shown, on all my devices (spec § 5). */
+    receiptsOn: false,
+    /** What the other members of the open conversation last read. */
+    receipts: [] as Receipt[],
   }),
   withComputed((store, user = inject(ConnectedUserStore)) => {
     const room = computed(() => store.selected()?.split(',') ?? []);
@@ -81,9 +93,11 @@ export const DmStore = signalStore(
     };
 
     const select = async (key: string | null) => {
-      patchState(store, { selected: key, messages: [], sendError: null });
+      patchState(store, { selected: key, messages: [], receipts: [], sendError: null });
       if (key) {
         await reload(key);
+        const receipts = await invoke<Receipt[]>('receipts_in', { room: key.split(',') });
+        if (store.selected() === key) patchState(store, { receipts });
       }
     };
 
@@ -147,7 +161,11 @@ export const DmStore = signalStore(
     };
 
     const loadPrivacy = async () => {
-      patchState(store, { privacy: await invoke<Privacy>('privacy') });
+      const [privacy, receiptsOn] = await Promise.all([
+        invoke<Privacy>('privacy'),
+        invoke<boolean>('receipts'),
+      ]);
+      patchState(store, { privacy, receiptsOn });
     };
 
     /** After my blocks or a group's members changed: what's shown changes too. */
@@ -268,6 +286,16 @@ export const DmStore = signalStore(
         }
       },
 
+      async setReceipts(on: boolean) {
+        await invoke('set_receipts', { on });
+        patchState(store, { receiptsOn: on });
+        const key = store.selected();
+        const receipts = key
+          ? await invoke<Receipt[]>('receipts_in', { room: key.split(',') })
+          : [];
+        patchState(store, { receipts });
+      },
+
       setGroupDraft(members: string[], add = false) {
         patchState(store, { groupDraft: members, groupAdd: add });
       },
@@ -294,9 +322,34 @@ export const DmStore = signalStore(
   }),
   withHooks({
     onInit(store) {
+      const user = inject(ConnectedUserStore);
       void listen<DmMessage>('dm', (event) => store.receive(event.payload));
       void listen<CommunityUpdate>('community', ({ payload }) => {
         if (payload.type === 'blocks' || payload.type === 'rooms') void store.refresh();
+        // Their latest receipt replaces the one before (spec § 5).
+        if (payload.type === 'read' && roomKey(payload.room) === store.selected()) {
+          const r = payload.receipt;
+          patchState(store, (s) => ({
+            receipts: s.receipts.some((o) => o.reader === r.reader && o.at >= r.at)
+              ? s.receipts
+              : [...s.receipts.filter((o) => o.reader !== r.reader), r],
+          }));
+        }
+      });
+      // I read the newest message of others in the open conversation, while the app shows it.
+      // Never to a request (spec § 5); core sends nothing when receipts are off.
+      const visible = signal(!document.hidden);
+      document.addEventListener('visibilitychange', () => visible.set(!document.hidden));
+      let told = '';
+      effect(() => {
+        const key = store.selected();
+        const me = user.user()?.pubkey;
+        const last = [...store.messages()].reverse().find((m) => m.sender !== me);
+        if (!key || !last || !visible() || !store.receiptsOn() || store.request() || store.left())
+          return;
+        if (told === key + last.id) return;
+        told = key + last.id;
+        invoke('read_dm', { room: key.split(','), id: last.id }).catch(() => undefined);
       });
     },
   }),
