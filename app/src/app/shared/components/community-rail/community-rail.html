@@ -1,73 +1,145 @@
-<button
-  type="button"
-  class="rail-item home"
-  (click)="openDms()"
-  [attr.aria-current]="inDms() ? 'true' : null"
-  appTooltip="Private messages"
-  i18n-appTooltip="@@shell.dms"
-  appTooltipSide="right"
-  aria-label="Private messages"
-  i18n-aria-label="@@shell.dms"
->
-  <img ngSrc="/chatON-logo.svg" width="28" height="28" alt="" />
-</button>
+<!-- Desktop: a column (labels from 1280px). Phones: the communities strip over the channels. -->
+<nav class="side" aria-label="Navigation" i18n-aria-label="@@shell.nav">
+  <div class="brand">
+    <img ngSrc="/chatON-logo.svg" width="28" height="28" alt="" />
+    <span class="label">ChatON</span>
+  </div>
 
-<span class="separator" role="separator"></span>
+  <div class="primary">
+    <button
+      type="button"
+      class="item"
+      (click)="go('activity')"
+      [attr.aria-current]="section() === 'activity' && !shell.network() ? 'page' : null"
+      [appTooltip]="labels.activity"
+      appTooltipSide="right"
+    >
+      <svg [lucideIcon]="icons.activity" size="18"></svg>
+      <span class="label">{{ labels.activity }}</span>
+      @if (activityCount(); as n) {
+        <span class="badge mentions"
+          ><span aria-hidden="true">{{ n }}</span></span
+        >
+      }
+    </button>
+    <button
+      type="button"
+      class="item"
+      (click)="go('dms')"
+      [attr.aria-current]="section() === 'dms' && !shell.network() ? 'page' : null"
+      [appTooltip]="labels.dms"
+      appTooltipSide="right"
+    >
+      <svg [lucideIcon]="icons.dms" size="18"></svg>
+      <span class="label">{{ labels.dms }}</span>
+      @if (dm.unreadChats().length) {
+        <span class="dot" aria-hidden="true"></span>
+      }
+    </button>
+    <button
+      type="button"
+      class="item"
+      (click)="toggleNetwork()"
+      [attr.aria-current]="shell.network() ? 'page' : null"
+      [appTooltip]="labels.network"
+      appTooltipSide="right"
+    >
+      <svg [lucideIcon]="icons.network" size="18"></svg>
+      <span class="label">{{ labels.network }}</span>
+    </button>
+  </div>
 
-@for (community of store.communities(); track community.id) {
-  @let mentions = mentionsIn(community);
+  <div class="communities" role="group" [attr.aria-label]="labels.communities">
+    <h3 class="section-label">
+      <span class="label">{{ labels.communities }}</span>
+      <button
+        type="button"
+        class="btn btn-ghost btn-icon btn-sm add"
+        (click)="add()"
+        [appTooltip]="labels.add"
+        appTooltipSide="right"
+        [attr.aria-label]="labels.add"
+      >
+        <svg [lucideIcon]="icons.add" size="16"></svg>
+      </button>
+    </h3>
+    @for (community of store.communities(); track community.id) {
+      @let mentions = mentionsIn(community);
+      <button
+        type="button"
+        class="item community"
+        [class.unread]="unread(community)"
+        (click)="open(community.id)"
+        [attr.aria-current]="
+          section() === 'servers' && !shell.network() && community.id === store.selected()
+            ? 'page'
+            : null
+        "
+        [appTooltip]="community.name"
+        appTooltipSide="right"
+      >
+        <app-avatar
+          [picture]="community.picture"
+          [name]="community.name"
+          [seed]="community.id"
+          size="sm"
+          shape="square"
+        ></app-avatar>
+        <span class="label">{{ community.name }}</span>
+        @if (mentions) {
+          <span class="badge mentions"
+            ><span aria-hidden="true">{{ mentions }}</span
+            ><span class="sr-only" i18n="@@channels.mentions">{mentions, plural,
+              =1 {1 mention}
+              other {{{ mentions }} mentions}
+            }</span></span
+          >
+        } @else if (unread(community)) {
+          <span class="dot" aria-hidden="true"></span>
+        }
+      </button>
+    }
+  </div>
+</nav>
+
+<!-- Phones: the four places, at thumb's reach. -->
+<nav class="tabs" aria-label="Navigation" i18n-aria-label="@@shell.nav">
   <button
     type="button"
-    class="rail-item"
-    [class.unread]="unread(community)"
-    (click)="open(community.id)"
-    [attr.aria-current]="!inDms() && community.id === store.selected() ? 'true' : null"
-    [appTooltip]="community.name"
-    appTooltipSide="right"
-    [attr.aria-label]="community.name"
+    (click)="go('activity')"
+    [attr.aria-current]="section() === 'activity' && !shell.network() ? 'page' : null"
   >
-    <app-avatar
-      [picture]="community.picture"
-      [name]="community.name"
-      [seed]="community.id"
-      size="lg"
-      shape="square"
-    ></app-avatar>
-    @if (mentions) {
-      <span class="badge mentions"
-        ><span aria-hidden="true">{{ mentions }}</span
-        ><span class="sr-only" i18n="@@channels.mentions">{mentions, plural,
-          =1 {1 mention}
-          other {{{ mentions }} mentions}
-        }</span></span
-      >
-    }
+    <span class="icon">
+      <svg [lucideIcon]="icons.activity" size="22"></svg>
+      @if (activityCount()) {
+        <span class="dot" aria-hidden="true"></span>
+      }
+    </span>
+    {{ labels.activity }}
   </button>
-}
-
-<button
-  type="button"
-  class="rail-item add"
-  (click)="add()"
-  appTooltip="Create or join a community"
-  i18n-appTooltip="@@community.add"
-  appTooltipSide="right"
-  aria-label="Create or join a community"
-  i18n-aria-label="@@community.add"
->
-  <svg [lucideIcon]="addIcon" size="22"></svg>
-</button>
-
-<button
-  type="button"
-  class="rail-item network"
-  (click)="toggleNetwork()"
-  [attr.aria-current]="shell.network() ? 'true' : null"
-  appTooltip="Network: the instances you know"
-  i18n-appTooltip="@@network.open"
-  appTooltipSide="right"
-  aria-label="Network"
-  i18n-aria-label="@@network.title"
->
-  <svg [lucideIcon]="networkIcon" size="22"></svg>
-</button>
+  <button
+    type="button"
+    (click)="go('servers')"
+    [attr.aria-current]="section() === 'servers' && !shell.network() ? 'page' : null"
+  >
+    <span class="icon"><svg [lucideIcon]="icons.communities" size="22"></svg></span>
+    {{ labels.communities }}
+  </button>
+  <button
+    type="button"
+    (click)="go('dms')"
+    [attr.aria-current]="section() === 'dms' && !shell.network() ? 'page' : null"
+  >
+    <span class="icon">
+      <svg [lucideIcon]="icons.dms" size="22"></svg>
+      @if (dm.unreadChats().length) {
+        <span class="dot" aria-hidden="true"></span>
+      }
+    </span>
+    {{ labels.tabDms }}
+  </button>
+  <button type="button" (click)="shell.settings.set(true)">
+    <span class="icon"><svg [lucideIcon]="icons.me" size="22"></svg></span>
+    {{ labels.me }}
+  </button>
+</nav>

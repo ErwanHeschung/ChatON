@@ -1,0 +1,70 @@
+<header class="head">
+  <h2 i18n="@@activity.title">Activity</h2>
+</header>
+
+<div class="feed">
+  @if (empty()) {
+    <div class="empty">
+      <svg [lucideIcon]="icons.inbox" size="28"></svg>
+      <p class="title" i18n="@@activity.empty">You're all caught up</p>
+      <p class="hint" i18n="@@activity.empty-hint">
+        Mentions, unread channels and new private messages show up here.
+      </p>
+    </div>
+  }
+
+  @if (dm.unreadChats().length || dm.requests().length) {
+    <section aria-labelledby="activity-dms">
+      <h3 class="section-label" id="activity-dms" i18n="@@activity.dms">Private messages</h3>
+      @for (conversation of dm.unreadChats(); track key(conversation)) {
+        <button type="button" class="list-row item" (click)="openDm(conversation)">
+          <app-user-card [user]="dm.card(key(conversation))"></app-user-card>
+          @if (conversation.last.text) {
+            <span class="preview">{{ conversation.last.text }}</span>
+          }
+          <span class="dot" aria-hidden="true"></span>
+        </button>
+      }
+      @if (dm.requests().length; as n) {
+        <button type="button" class="list-row" (click)="openDm(null)">
+          <span i18n="@@activity.requests">{n, plural,
+            =1 {1 message request}
+            other {{{ n }} message requests}
+          }</span>
+        </button>
+      }
+    </section>
+  }
+
+  @for (group of groups(); track group.community.id) {
+    <section [attr.aria-label]="group.community.name">
+      <h3 class="section-label community">
+        <app-avatar
+          [picture]="group.community.picture"
+          [name]="group.community.name"
+          [seed]="group.community.id"
+          size="xs"
+          shape="square"
+        ></app-avatar>
+        <span>{{ group.community.name }}</span>
+      </h3>
+      @for (channel of group.channels; track channel.id) {
+        <button type="button" class="list-row" (click)="openChannel(group.community, channel)">
+          <svg [lucideIcon]="channel.mentions ? icons.at : icons.hash" size="16"></svg>
+          <span class="name">{{ channel.name }}</span>
+          @if (channel.mentions) {
+            <span class="badge mentions"
+              ><span aria-hidden="true">{{ channel.mentions }}</span
+              ><span class="sr-only" i18n="@@channels.mentions">{channel.mentions, plural,
+                =1 {1 mention}
+                other {{{ channel.mentions }} mentions}
+              }</span></span
+            >
+          } @else {
+            <span class="dot" aria-hidden="true"></span>
+          }
+        </button>
+      }
+    </section>
+  }
+</div>

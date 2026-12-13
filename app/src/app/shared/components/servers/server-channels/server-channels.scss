@@ -128,8 +128,6 @@
   color: var(--content-secondary);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   cursor: pointer;
 
   span {
@@ -223,29 +221,23 @@
   color: var(--content-secondary);
 }
 
-// Unread: brighter, bolder, with a small pill on the sidebar's edge.
+// Unread: brighter and bolder; a dot at the end unless a mention badge is there.
 .list-row.unread {
-  position: relative;
   color: var(--content-primary);
   font-weight: var(--weight-semibold);
 
-  &::before {
+  &:not(:has(.badge.mentions))::after {
     content: '';
-    position: absolute;
-    top: 50%;
-    left: calc(-1 * var(--space-2));
-    width: 4px;
-    height: 8px;
-    border-radius: 0 var(--radius-full) var(--radius-full) 0;
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-left: auto;
+    border-radius: var(--radius-full);
     background-color: var(--content-primary);
-    transform: translateY(-50%);
   }
 }
 
-// Mentions of me: a coral count at the end of the row.
+// Mentions of me: at the end of the row.
 .badge.mentions {
   margin-left: auto;
-  background-color: var(--danger);
-  color: var(--surface-frame);
-  font-variant-numeric: tabular-nums;
 }

@@ -1,109 +1,239 @@
+@use 'variables' as vars;
+
+// The host is no box: `.side` and `.tabs` take their own places in the shell's grid.
 :host {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3); // room for the ring
-  min-height: 100%;
-  padding: var(--space-3) 0;
-  // A few fireflies low in the rail, as on the welcome page.
-  background:
-    radial-gradient(circle at 22% 72%, rgb(var(--accent-rgb) / 0.4) 0 1.5px, transparent 2px),
-    radial-gradient(circle at 70% 84%, rgb(var(--accent-rgb) / 0.25) 0 1px, transparent 1.5px),
-    radial-gradient(circle at 40% 93%, rgb(var(--accent-rgb) / 0.35) 0 1.5px, transparent 2px);
+  display: contents;
 }
 
-// Selection is a green ring around the tile: the picture stays untouched.
-.rail-item {
+.side {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+  padding: var(--space-3) var(--space-3) var(--space-4);
+  overflow-y: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.primary,
+.communities {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.communities .section-label {
+  padding-right: 0;
+}
+
+.item {
   position: relative;
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: center;
-  width: var(--avatar-lg);
-  height: var(--avatar-lg);
-  padding: 0;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--control-md);
+  padding: var(--space-1) var(--space-2);
   border: none;
   border-radius: var(--radius-md);
   background: none;
   color: var(--content-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-align: start;
   cursor: pointer;
   transition:
-    box-shadow var(--duration-fast) var(--ease-out),
     background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    filter var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out);
 
   &:hover {
-    filter: brightness(1.15);
-  }
-
-  &[aria-current='true'] {
-    box-shadow:
-      0 0 0 2px var(--surface-frame),
-      0 0 0 4px var(--accent);
-  }
-}
-
-.home,
-.add,
-.network {
-  background-color: var(--surface-raised);
-
-  &:hover {
-    background-color: var(--surface-hover);
+    background-color: var(--state-hover);
     color: var(--content-primary);
-    filter: none;
+  }
+
+  &[aria-current='page'] {
+    background-color: var(--state-active);
+    color: var(--content-primary);
+
+    svg.lucide {
+      color: var(--accent-text);
+    }
+  }
+
+  .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
-.home[aria-current='true'] {
-  background-color: var(--accent-subtle);
-}
+.community {
+  padding-left: var(--space-1);
 
-.add {
-  color: var(--accent-text);
-}
+  app-avatar {
+    --avatar-sm: 1.75rem;
+  }
 
-// The way out to the wider network: at the foot of the rail, among the fireflies.
-.network {
-  margin-top: auto;
-
-  &[aria-current='true'] {
-    background-color: var(--accent-subtle);
-    color: var(--accent-text);
+  &.unread {
+    color: var(--content-primary);
+    font-weight: var(--weight-semibold);
   }
 }
 
-.separator {
+.dot {
   flex: none;
-  width: var(--space-6);
-  height: 1px;
-  background-color: var(--border-strong);
-}
-
-// Unread: a pill on the rail's edge; mentions: a coral count on the corner.
-.rail-item.unread::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: calc(-1 * var(--space-3));
-  width: 4px;
-  height: 8px;
-  border-radius: 0 var(--radius-full) var(--radius-full) 0;
-  background-color: var(--content-primary);
-  transform: translateY(-50%);
-}
-
-.badge.mentions {
-  position: absolute;
-  right: -6px;
-  bottom: -4px;
-  min-width: 1.25rem;
-  justify-content: center;
-  padding: 0 var(--space-1);
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: var(--radius-full);
-  background-color: var(--danger);
-  box-shadow: 0 0 0 3px var(--surface-frame);
-  color: var(--surface-frame);
-  font-variant-numeric: tabular-nums;
+  background-color: var(--content-primary);
+}
+
+.tabs {
+  display: none;
+}
+
+// Icons only, like a rail: names come from the tooltip and screen readers.
+.side {
+  align-items: center;
+  padding-inline: var(--space-2);
+}
+
+.brand,
+.item {
+  justify-content: center;
+  width: var(--control-lg);
+  padding: 0;
+}
+
+.item {
+  min-height: var(--control-lg);
+}
+
+.community app-avatar {
+  --avatar-sm: 2.25rem;
+}
+
+.label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.communities .section-label {
+  justify-content: center;
+  padding: 0;
+}
+
+// Counts and lights on the icon's corner.
+.badge,
+.dot {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  box-shadow: 0 0 0 2px var(--surface-frame);
+}
+
+.badge {
+  top: 0;
+  right: 0;
+}
+
+// Phones: a strip of communities over their channels, and tabs at the bottom.
+@media (max-width: #{vars.$breakpoint-md - 1px}) {
+  .side {
+    display: none;
+  }
+
+  :host(.servers:not(.chat-open)) .side {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .brand,
+  .primary {
+    display: none;
+  }
+
+  .communities {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .communities .section-label {
+    order: 1;
+  }
+
+  .item[aria-current='page'] {
+    background: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+
+  :host(:not(.chat-open)) .tabs {
+    grid-area: tabs;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--border-subtle);
+    background-color: var(--surface-frame);
+
+    button {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      min-width: 0;
+      padding: 0;
+      border: none;
+      background: none;
+      color: var(--content-secondary);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+      cursor: pointer;
+
+      &[aria-current='page'] {
+        color: var(--accent-text);
+      }
+    }
+
+    .icon {
+      position: relative;
+    }
+
+    .dot {
+      position: absolute;
+      top: 0;
+      right: -2px;
+      box-shadow: 0 0 0 2px var(--surface-frame);
+    }
+  }
 }

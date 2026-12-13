@@ -6,6 +6,7 @@ export const ROUTES = {
   CHAT: 'chat',
   SERVERS: 'servers',
   DMS: 'dms',
+  ACTIVITY: 'activity',
 };
 
 export const routes: Routes = [
@@ -41,7 +42,18 @@ export const routes: Routes = [
           },
         ],
       },
-      { path: '', redirectTo: ROUTES.SERVERS, pathMatch: 'full' },
+      {
+        path: ROUTES.ACTIVITY,
+        children: [
+          {
+            path: '',
+            loadComponent: () =>
+              import('@components/activity/activity').then((m) => m.ActivityList),
+            outlet: 'left-sidebar',
+          },
+        ],
+      },
+      { path: '', redirectTo: ROUTES.ACTIVITY, pathMatch: 'full' },
     ],
   },
   {

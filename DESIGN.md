@@ -1,39 +1,40 @@
 ---
 name: ChatON
-description: Messagerie communautaire auto-hébergée. Un chat dans la nuit ; le vert, ce sont ses yeux.
+description: Messagerie communautaire auto-hébergée. Un chat dans la nuit ; un seul vert, là où il faut agir.
 colors:
-  surface-frame: "#09081a"
-  surface-sunken: "#0c0b20"
-  surface-panel: "#100f27"
-  surface-base: "#14132e"
-  surface-raised: "#211f45"
-  surface-hover: "#2b2956"
+  surface-frame: "#0b0b17"
+  surface-sunken: "#0e0e1c"
+  surface-panel: "#111121"
+  surface-base: "#141426"
+  surface-raised: "#1e1e36"
+  surface-hover: "#282845"
   accent: "#3ee07f"
   accent-hover: "#6cf0a0"
   accent-ink: "#04230f"
   accent-text: "#6cf0a0"
-  content-primary: "#f2f0ff"
-  content-secondary: "#a19dc8"
-  content-tertiary: "#6c6896"
+  content-primary: "#ededf6"
+  content-secondary: "#9d9cb8"
+  content-tertiary: "#67667f"
   danger: "#f87171"
-  border-subtle: "#24224a"
-  border-strong: "#3a3770"
+  border-subtle: "#22223a"
+  border-strong: "#35355a"
 typography:
   display:
-    fontFamily: "Bricolage Grotesque Variable, Inter Variable, sans-serif"
+    fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "6rem"
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.02em"
   headline:
-    fontFamily: "Bricolage Grotesque Variable, Inter Variable, sans-serif"
+    fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "1.375rem"
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.25
+    letterSpacing: "-0.02em"
   title:
-    fontFamily: "Bricolage Grotesque Variable, Inter Variable, sans-serif"
+    fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "1rem"
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.25
   body:
     fontFamily: "Inter Variable, system-ui, sans-serif"
@@ -56,8 +57,8 @@ typography:
     fontWeight: 400
 rounded:
   sm: "6px"
-  md: "10px"
-  lg: "16px"
+  md: "8px"
+  lg: "12px"
   full: "9999px"
 spacing:
   "1": "0.25rem"
@@ -105,12 +106,22 @@ components:
     rounded: "{rounded.md}"
     padding: "0.25rem 0.5rem"
     height: "2.5rem"
+  list-row-active:
+    backgroundColor: "rgb(170 170 220 / 0.12)"
+    textColor: "{colors.content-primary}"
   badge:
     backgroundColor: "{colors.surface-raised}"
     textColor: "{colors.content-secondary}"
     typography: "{typography.caption}"
     rounded: "{rounded.sm}"
     padding: "0 0.5rem"
+    height: "1.25rem"
+  badge-mentions:
+    backgroundColor: "{colors.danger}"
+    textColor: "{colors.surface-frame}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.full}"
+    padding: "0 0.25rem"
     height: "1.25rem"
   message:
     backgroundColor: "transparent"
@@ -132,17 +143,16 @@ Source de vérité du code : `app/src/styles/_tokens.scss` (valeurs), `_base.scs
 
 ## Overview
 
-**Étoile du nord : « Nocturne ».** ChatON, c'est un chaton et « chat on » : un chat éveillé dans la nuit. La nuit est bleu-violet, calme, faite pour discuter longtemps ; la seule lumière est verte, là où il faut agir ou regarder.
+**Étoile du nord : « Nocturne », version sobre.** ChatON, c'est un chaton et « chat on » : un chat éveillé dans la nuit. La nuit est un bleu nuit presque neutre, calme, faite pour discuter longtemps ; la seule lumière est verte, là où il faut agir ou regarder. Le chat est dans la marque, pas dans le décor : un outil pro, sans clin d'œil à chaque écran.
 
-L'identité tient dans des motifs de chat, chacun avec un sens :
-- **Le chat** : le logo (`/chatON-logo.svg`) : bouton des messages privés, intro des salons, écran vide. Les yeux restent des trous dans la tête blanche : pas de lueur.
+L'identité tient dans peu de motifs de chat, chacun avec un sens :
+- **Le logo** : la tête de chat de l'utilisateur (`/chatON-logo.svg`), pleine et blanche, les yeux découpés en sombre : en haut du rail, écran « rien d'ouvert », 404. Le logotype (`/ChatON.svg`, oreilles et moustaches autour de « ChatON ») en haut à gauche de l'accueil, 2,5rem de haut.
+- **Le logo en grand** : la même tête de chat, 12 à 18rem, dans la colonne droite de l'accueil à partir de 1024 px. Pas d'autre illustration.
 - **Oreilles** : **mon** avatar est découpé en tête de chat (`app-avatar [ears]`, masque SVG, même encombrement que le cercle) : une photo remplit aussi les oreilles. Panneau du compte, mes messages, listes de membres. Les oreilles, c'est moi ; nulle part ailleurs.
-- **Moustaches** : de part et d'autre du jour dans l'historique.
-- **Pattes** (`app-paw-trail`, icône Lucide `PawPrint`) : un chat est passé par là. États vides (rien d'ouvert, pas de conversation, pas de communauté), attente (création d'invitation), 404. Les empreintes s'allument une à une, sans bouger si le mouvement est réduit.
-- **Lucioles** : accueil, bas du rail.
-- **Texte** : ton geek, culture mème : écrans vides (« It's dangerous to go alone! », « Pas un chat ici. »), attentes (« Loading the loading screen… »), 404 (« Must have been the wind. ») et erreur générique (« it works on my machine »). Un clin d'œil par endroit, et la phrase dit toujours quoi faire. Jamais dans les erreurs précises (clé, réseau, identifiant), ni sur les boutons d'action hors de la 404.
+- **Pattes** (`app-paw-trail`, icône Lucide `PawPrint`) : seulement l'attente de la création d'invitation et la 404. Les empreintes s'allument une à une, sans bouger si le mouvement est réduit. Les états vides n'en ont pas.
+- **Texte** : direct et utile. Un état vide dit ce qui manque et quoi faire (« Ouvrez une conversation, un salon ou une mention depuis la liste à gauche. »). La 404 garde sa phrase (« Must have been the wind. »).
 
-ChatON est un outil qu'on garde ouvert des heures : l'interface s'efface derrière les conversations. La navigation (rail, colonne) est posée sur un **cadre** plus sombre ; la conversation ouverte est une **feuille** arrondie, encastrée dans ce cadre. Une seule famille de caractères (Inter), des surfaces qui se distinguent par leur valeur (plus clair = plus proche) plutôt que par des ombres. Le vert `#3ee07f` est l'identité du produit (le dégradé de l'accueil, les lucioles) et la seule couleur d'accent.
+ChatON est un outil qu'on garde ouvert des heures : l'interface s'efface derrière les conversations. La navigation (rail, colonne) est posée sur un **cadre** plus sombre ; la conversation ouverte est une **feuille** arrondie, encastrée dans ce cadre. Une seule famille de caractères (Inter), la hiérarchie par la taille et la graisse ; des surfaces qui se distinguent par leur valeur (plus clair = plus proche) plutôt que par des ombres. Le vert `#3ee07f` est la seule couleur d'accent.
 
 Un réseau fédéré expose des identités qui se ressemblent : `erwan@a.fr` et `erwan@b.fr` sont deux personnes. L'interface affiche donc **toujours** l'instance, en atténué, à côté du pseudo.
 
@@ -150,58 +160,59 @@ Un réseau fédéré expose des identités qui se ressemblent : `erwan@a.fr` et 
 - Sombre par conception (usage prolongé, souvent le soir), pas de thème clair pour l'instant.
 - Un seul accent, rare : action principale, sélection, focus.
 - Densité moyenne, façon Discord : listes compactes, messages à plat groupés par auteur.
-- Références : Discord (rail, messages groupés), Linear (« la structure se sent, ne se voit pas », navigation atténuée), Slack (contenu encastré dans un cadre), Element X (une liste à la fois sur téléphone). Pas une copie : pas de pastille de sélection Discord, pas d'icônes partout.
+- Références : Discord (rail d'icônes à gauche, préféré explicitement par l'utilisateur ; messages groupés), Linear (« la structure se sent, ne se voit pas », sélection en aplat neutre), Slack (contenu encastré dans un cadre, Activité), Element X (onglets en bas, une liste à la fois sur téléphone). Pas une copie : pas de pastille de sélection Discord.
 - Profondeur par la valeur des surfaces ; ombre réservée à ce qui flotte.
 
 ## Colors
 
-Nuit bleu-violet en six paliers, un vert franc, un rouge doux pour le danger. Le cadre est uni : une seule couleur de fond autour de la feuille, barre de titre comprise.
+Nuit bleu nuit, à peine violette, en six paliers ; un vert franc ; un rouge doux pour le danger. Le cadre est uni : une seule couleur de fond autour de la feuille, barre de titre comprise.
 
 ### Primary
-- **Vert** (#3ee07f) `--accent` : bouton principal (un par écran au plus), anneau de la communauté ouverte, focus clavier. Texte posé dessus : `--accent-ink` (#04230f, 10:1). `--accent-rgb` pour les transparences (`rgb(var(--accent-rgb) / .3)`).
-- **Vert clair** (#6cf0a0) `--accent-hover` / `--accent-text` : survol du bouton principal ; texte vert (mon propre nom dans les messages, nom du salon dans l'intro, icône du salon actif, liens).
-- **Vert voilé** (`rgb(62 224 127 / .14)`) `--accent-subtle` : ligne sélectionnée (en dégradé qui s'éteint vers la droite), onglet actif, halo des champs au focus.
+- **Vert** (#3ee07f) `--accent` : bouton principal (un par écran au plus), focus clavier, anneau de qui parle, anneau de la communauté ouverte dans la bande du téléphone. Texte posé dessus : `--accent-ink` (#04230f, 10:1). `--accent-rgb` pour les transparences (`rgb(var(--accent-rgb) / .3)`).
+- **Vert clair** (#6cf0a0) `--accent-hover` / `--accent-text` : survol du bouton principal ; texte vert (mon propre nom dans les messages, icône de la ligne ouverte et de l'entrée de navigation active, onglet actif sur téléphone, liens).
+- **Vert voilé** (`rgb(62 224 127 / .14)`) `--accent-subtle` : bascule `.btn-ghost` pressée, onglet actif d'un dialogue, puce de mention, halo des champs au focus. Plus sur les lignes sélectionnées.
 
 ### Neutral
-- **Cadre** (#09081a) `--surface-frame` : rail des communautés et colonne de navigation, autour de la feuille.
-- **Puits** (#0c0b20) `--surface-sunken` : intérieur des champs, barre de saisie, panneau du compte, clés affichées.
-- **Panneau** (#100f27) `--surface-panel` : membres, dans la feuille, un cran sous la conversation.
-- **Nuit** (#14132e) `--surface-base` : les pages publiques. La feuille (conversation ouverte) garde le fond du cadre : une seule couleur de fond, la bordure dessine la feuille.
-- **Nuit levée** (#211f45) `--surface-raised` : boutons, cartes de fichier, dialogues, menus, infobulles, sélecteur d'émojis.
-- **Nuit survolée** (#2b2956) `--surface-hover` : survol d'un élément levé.
-- **Lune** (#f2f0ff) `--content-primary` : texte (16:1).
-- **Brume** (#a19dc8) `--content-secondary` : méta, aides, instance d'un handle, placeholders (6,9:1).
-- **Ombre violette** (#6c6896) `--content-tertiary` : désactivé et icônes décoratives seulement (3,4:1, **jamais** pour du petit texte).
-- **Bordures** : `--border-subtle` (#24224a) entre colonnes ; `--border-strong` (#3a3770) autour des contrôles, moustaches.
-- **États neutres** : `--state-hover` et `--state-active` (voiles lavande) pour tout ce qui n'est pas sélectionné.
+- **Cadre** `--surface-frame` : rail des communautés et colonne de navigation, autour de la feuille.
+- **Puits** `--surface-sunken` : intérieur des champs, barre de saisie, panneau du compte, clés affichées.
+- **Panneau** `--surface-panel` : membres, dans la feuille, un cran sous la conversation.
+- **Nuit** `--surface-base` : l'accueil (son champ entier). La feuille (conversation ouverte) garde le fond du cadre : une seule couleur de fond, la bordure dessine la feuille.
+- **Nuit levée** `--surface-raised` : boutons, cartes de fichier, dialogues, menus, infobulles, sélecteur d'émojis.
+- **Nuit survolée** `--surface-hover` : survol d'un élément levé.
+- **Lune** `--content-primary` : texte (15,6:1).
+- **Brume** `--content-secondary` : méta, aides, instance d'un handle, placeholders (6,8:1).
+- **Ardoise** `--content-tertiary` : désactivé et icônes décoratives seulement (3,3:1, **jamais** pour du petit texte).
+- **Bordures** : `--border-subtle` entre colonnes, filets (séparateur de jour, faits de l'accueil) ; `--border-strong` autour des contrôles.
+- **États neutres** : `--state-hover` (`rgb(170 170 220 / .07)`) et `--state-active` (`/ .12`), voiles gris-bleu : survol, et aplat de ce qui est ouvert (ligne, entrée du rail).
 
 ### Status
-- **Corail** (#f87171) `--danger` : erreurs, actions destructrices (6,4:1), avec `--danger-subtle` (fond) et `--danger-border`.
+- **Corail** `--danger` : erreurs, actions destructrices (6,4:1), compte des mentions (`.badge.mentions`), avec `--danger-subtle` (fond) et `--danger-border`.
 - **Présence** : `--presence-online` (ciel, #5ec8f0), `--presence-idle` (ambre, #e5a50a), `--presence-dnd` (le corail), `--presence-offline` (`--content-tertiary`). Jamais de vert : la règle du vert vaut aussi pour « en ligne ».
 
 ### Named Rules
-**La règle du vert.** Le vert ne décore jamais. S'il n'indique ni l'action principale, ni la sélection, ni le focus, ni « c'est moi », il n'a rien à faire là. Seule exception : les lucioles, qui sont la marque.
+**La règle du vert.** Le vert ne décore jamais. S'il n'indique ni l'action principale, ni la sélection, ni le focus, ni « c'est moi », il n'a rien à faire là. Le logo reste blanc. Les teintes de repli des avatars sautent donc les verts (75 à 165°), pour tous les avatars.
 
-**La règle du survol neutre.** Le survol est gris (`--state-hover`) ; seul ce qui est sélectionné devient vert. Un survol vert ferait croire à une sélection.
+**La règle de la sélection sobre.** Survol = `--state-hover`, ouvert = aplat `--state-active` ; le vert ne touche que l'icône (`--accent-text`). Ni dégradé, ni fond vert sur une ligne.
 
 ## Typography
 
-**Lecture :** Inter variable avec taille optique (`@fontsource-variable/inter`, `opsz.css`), repli `system-ui`. Variantes `cv11` (a à un étage) et `ss01` (chiffres ouverts). Messages, listes, boutons, champs.
-**Noms et titres :** Bricolage Grotesque variable (`@fontsource-variable/bricolage-grotesque`, `opsz.css`), `--font-display`, 700, resserrée (-0,015em). Tous les `h1` et `h2` : nom de la communauté, titre de la conversation, intro, dialogues. Elle donne le caractère ; elle ne descend jamais dans le texte courant.
+**Une seule famille :** Inter variable avec taille optique (`@fontsource-variable/inter`, `opsz.css`), repli `system-ui`. Variantes `cv11` (a à un étage) et `ss01` (chiffres ouverts). Tout : messages, listes, boutons, champs, titres. `--font-display` existe encore mais vaut `--font-sans`.
+**Titres :** `h1` et `h2` en 600, resserrés (-0,02em) : nom de la communauté, titre de la conversation, intro, dialogues.
 **Mono :** pile système (`ui-monospace`…) pour les clés, codes et invitations.
 
 **Caractère :** une sans neutre et lisible, qui porte titres, boutons, données et messages sans changer de voix.
 
 ### Hierarchy
 Échelle fixe en rem (ratio ~1,2), pas de taille fluide : `--text-xs` 12, `--text-sm` 14, `--text-body` 15, `--text-md` 16, `--text-lg` 18, `--text-xl` 22, `--text-2xl` 28, `--text-display` 96 px.
-- **Display** (700, 6rem) : le « 404 », rien d'autre.
-- **Intro** (display 700, 1,75rem) : « Bienvenue dans #général », en tête d'historique.
-- **Headline** (display 700, 1,375rem) : titre de dialogue (`h2`).
-- **Title** (display 600 à 700, 1rem) : nom de la communauté, titre de la conversation dans l'en-tête.
+- **Display** (600, 6rem) : le « 404 », rien d'autre dans l'app.
+- **Titre de l'accueil** (600, `clamp(2.5rem, 6vw, 4.5rem)`, interligne 1,02, -0,035em) : « Your communities. Your keys. », propre à l'accueil.
+- **Intro** (600, 1,75rem) : le nom du salon en tête d'historique, sous une tuile `#`.
+- **Headline** (600, 1,375rem) : titre de dialogue (`h2`).
+- **Title** (600, 1rem) : nom de la communauté, titre de la conversation dans l'en-tête, « Activité ».
 - **Body** (400, 0,9375rem, 1,45) : messages (75ch au plus), lignes de liste.
 - **Label** (500, 0,875rem) : boutons, labels, champs de la colonne.
 - **Auteur** (600, body) : nom au-dessus d'un groupe de messages.
-- **Section** (`.section-label`, 600, 0,75rem, majuscules, +0,04em) : « SALONS », « MEMBRES — 3 ».
+- **Section** (`.section-label`, 600, 0,75rem, casse de phrase, sans interlettrage) : « Salons », « Membres — 3 », nom d'une catégorie.
 - **Caption** (500, 0,75rem) : badges, heure, séparateur de jour.
 
 ### Named Rules
@@ -210,11 +221,12 @@ Nuit bleu-violet en six paliers, un vert franc, un rouge doux pour le danger. Le
 ## Layout
 
 - **Grille de 4 px** : `--space-1` (4) à `--space-12` (48). Petit écart dans un groupe (`--space-1`/`-2`), grand entre les groupes (`--space-4`/`-6`).
-- **Coquille de chat** (`chat.layout`) : `rail` (`--rail-width`, 4,5rem) | `sidebar` (`--sidebar-width`, 15rem) | feuille, hauteur `100dvh`, sur `--surface-frame`. La feuille a une marge `--space-2`, un rayon lg et une bordure `--border-subtle` ; elle contient l'en-tête (`--header-height`, 3rem), la conversation et les membres (`--members-width`, 15rem). Le haut de la colonne (nom de la communauté ou recherche) s'aligne sur l'en-tête de la feuille.
-- **Ce qui est ouvert** : `ShellService` (`core/services`) tient la conversation ouverte (pour l'en-tête, l'intro, le placeholder), `chatOpen` (téléphone) et `members` (panneau affiché, par défaut à partir de 1024 px, là où il ne recouvre pas la conversation).
+- **Coquille de chat** (`chat.layout`) : `rail` (`--rail-width`, 4,5rem, icônes seules à toute largeur desktop) | `sidebar` (`--sidebar-width`, 16rem) | feuille, hauteur `100dvh`, sur `--surface-frame`. La feuille a une marge `--space-2`, un rayon lg et une bordure `--border-subtle` ; elle contient l'en-tête (`--header-height`, 3rem), la conversation et les membres (`--members-width`, 15rem). Le haut de la colonne (nom de la communauté ou recherche) s'aligne sur l'en-tête de la feuille.
+- **Ce qui est ouvert** : `ShellService` (`core/services`) tient la conversation ouverte (pour l'en-tête, l'intro, le placeholder), `chatOpen` (téléphone) et `members` (panneau affiché, par défaut à partir de 1024 px, là où il ne recouvre pas la conversation). Rien d'ouvert (`idle`) : pas de membres, l'en-tête garde sa place sans se voir, la feuille montre le logo et une phrase.
+- **Accueil de l'app** : la route par défaut est **Activité** (`/chat/activity`) : mentions, salons non lus et MP non lus, groupés par communauté (avatar `xs` carré + nom en `.section-label`), les MP en tête.
 - **Listes** : lignes de 32 à 40 px, 2 px entre elles, `--space-2` de marge intérieure ; regroupées sous des `.section-label`.
-- **Messages** : à plat, avatar 40 px + texte, puis la pièce jointe. Une image s'affiche seule (Enregistrer dans la barre d'actions au survol) ; un autre fichier, en carte. Heure seule : le séparateur donne le jour. Un message du même auteur à moins de 7 min, le même jour, continue le groupe (ni avatar ni nom, heure au survol dans la gouttière). `--space-4` avant chaque groupe. Mon nom en `--accent-text`. Séparateur de jour entre deux paires de moustaches. Intro en tête de l'historique. Liste ancrée en bas (`column-reverse`).
-- **Téléphone (< 768)** : une vue à la fois. Rail + colonne ; un tap sur un salon ou une conversation ouvre la feuille en plein écran, avec ← dans l'en-tête.
+- **Messages** : à plat, avatar 40 px + texte, puis la pièce jointe. Une image s'affiche seule (Enregistrer dans la barre d'actions au survol) ; un autre fichier, en carte. Heure seule : le séparateur donne le jour. Un message du même auteur à moins de 7 min, le même jour, continue le groupe (ni avatar ni nom, heure au survol dans la gouttière). `--space-4` avant chaque groupe. Mon nom en `--accent-text`. Séparateur de jour : le jour au milieu d'un filet `--border-subtle`. Intro en tête de l'historique. Liste ancrée en bas (`column-reverse`).
+- **Téléphone (< 768)** : une vue à la fois. Pas de rail : quatre onglets en bas (`--tabbar-height`, 3,5rem + zone sûre) : Activité, Communautés, Messages, Moi (Moi ouvre les paramètres ; mon panneau ne garde que la barre de voix). Sur l'onglet Communautés, une bande horizontale de tuiles au-dessus des salons. Un tap sur un salon ou une conversation ouvre la feuille en plein écran, avec ← dans l'en-tête, sans onglets.
 - **Tablette (< 1024)** : les membres glissent par-dessus la conversation, avec un voile ; un tap sur le voile les ferme.
 - **Tailles de contrôle** : `--control-sm` 32, `--control-md` 40, `--control-lg` 48 ; avatars 32 / 40 / 48.
 - **Points de rupture** (`_variables.scss`) : 640, 768, 1024, 1280.
@@ -229,8 +241,8 @@ Profondeur par la valeur : plus une surface est claire, plus elle est proche (ca
 ## Shapes
 
 - `--radius-sm` (6 px) : badges, petits boutons.
-- `--radius-md` (10 px, le rayon historique) : boutons, champs, lignes, tuiles de communauté.
-- `--radius-lg` (16 px) : la feuille, dialogues, barre de saisie.
+- `--radius-md` (8 px) : boutons, champs, lignes, entrées du rail, tuiles de communauté.
+- `--radius-lg` (12 px) : la feuille, dialogues, barre de saisie, groupes de réglages.
 - `--radius-full` : avatars de personnes, pastille « chiffré ».
 - Une personne est **ronde**, une communauté est **carrée** (`app-avatar shape="square"`).
 - Bordures d'un pixel, jamais de bordure colorée épaisse sur un côté.
@@ -262,19 +274,19 @@ Action discrète dans une ligne de méta (Supprimer, Enregistrer, Nommer modéra
 Les `input`, `textarea` et `select` sont stylés sans classe : puits, bordure forte, rayon md, halo vert au focus, `.input-error` ou `aria-invalid="true"` en corail. `.field` empile label, champ et `.hint` / `.error`. La barre de saisie du chat dessine elle-même le cadre et dépouille son champ.
 
 ### Navigation (`.list-row`)
-Salons, conversations, membres. En `<button>` elle devient interactive : survol neutre, `aria-current="true"` en vert voilé avec texte en 500 et icône verte. En `<div>` ou `<li>`, c'est une simple ligne.
+Salons, conversations, membres, Activité. En `<button>` elle devient interactive : survol `--state-hover`, `aria-current="true"` en aplat `--state-active`, texte `--content-primary` en 500, icône en `--accent-text`. En `<div>` ou `<li>`, c'est une simple ligne.
 
 ### Section label (`.section-label`)
-Nomme un groupe de lignes (« SALONS », « ADMINS — 1 »), avec au besoin un `.btn-ghost.btn-icon.btn-sm` à droite (+ salon, + groupe, + personnes). Ce n'est pas un titre de page.
+Nomme un groupe de lignes (« Salons », « Admins — 1 »), en casse de phrase, avec au besoin un `.btn-ghost.btn-icon.btn-sm` à droite (+ salon, + groupe, + personnes). Ce n'est pas un titre de page.
 
 ### Salons (`app-server-channels`)
-D'abord les salons sans catégorie sous « SALONS », puis chaque catégorie : son nom en petites capitales avec un chevron, repliable (sur l'appareil seulement ; replié, on voit encore le salon ouvert et le salon vocal où je suis). Avec `manage_channels`, des actions en `.btn-ghost.btn-icon.btn-sm` qui n'apparaissent qu'au survol ou au focus de leur ligne (toujours sur écran tactile) : « + » et engrenage sur une catégorie, engrenage au bout d'un salon. On réordonne en glissant un salon, d'une catégorie à l'autre aussi (CDK drag-drop ; au toucher, après un appui de 300 ms) : l'ordre s'affiche tout de suite et part au relais. Un salon vocal limité affiche « présents/places » en `--content-secondary`, chiffres tabulaires ; un salon privé, un petit cadenas (Lucide `Lock`, 12 px) après son nom. L'engrenage (`manage_channels` ou `manage_roles`) ouvre `ChannelDialog`, qui sert aussi aux catégories : onglet Général (nom, sujet, mode lent ou places, suppression confirmée en place) et onglet Permissions (interrupteur « Salon privé », puis pour la cible choisie, `@everyone`, un rôle ou un membre, chaque permission du salon en trois états Refuser / Hériter / Autoriser : corail, neutre, vert ; une cible ou une permission hors de ma portée est grisée). Les libellés des permissions viennent de `servers/permissions.ts`, partagé avec l'éditeur de rôles.
+D'abord les salons sans catégorie sous « Salons », puis chaque catégorie : son nom en casse de phrase avec un chevron, repliable (sur l'appareil seulement ; replié, on voit encore le salon ouvert et le salon vocal où je suis). Avec `manage_channels`, des actions en `.btn-ghost.btn-icon.btn-sm` qui n'apparaissent qu'au survol ou au focus de leur ligne (toujours sur écran tactile) : « + » et engrenage sur une catégorie, engrenage au bout d'un salon. On réordonne en glissant un salon, d'une catégorie à l'autre aussi (CDK drag-drop ; au toucher, après un appui de 300 ms) : l'ordre s'affiche tout de suite et part au relais. Un salon vocal limité affiche « présents/places » en `--content-secondary`, chiffres tabulaires ; un salon privé, un petit cadenas (Lucide `Lock`, 12 px) après son nom. L'engrenage (`manage_channels` ou `manage_roles`) ouvre `ChannelDialog`, qui sert aussi aux catégories : onglet Général (nom, sujet, mode lent ou places, suppression confirmée en place) et onglet Permissions (interrupteur « Salon privé », puis pour la cible choisie, `@everyone`, un rôle ou un membre, chaque permission du salon en trois états Refuser / Hériter / Autoriser : corail, neutre, vert ; une cible ou une permission hors de ma portée est grisée). Les libellés des permissions viennent de `servers/permissions.ts`, partagé avec l'éditeur de rôles.
 
 ### Menu (`.menu`, `.menu-item`)
 Avec `CdkMenu` : actions de la communauté (Inviter : `InviteDialog` crée tout de suite un lien de 7 jours sans limite, à copier ; dessous, séparés par un filet, « Expire après » et « Utilisations » avec « Nouveau lien » ; Créer une catégorie, Paramètres de la communauté, Quitter), chacune selon sa permission. Nuit levée, ombre popover ; `.menu-item.danger` pour le destructif. Un élément de menu ferme toujours le menu : une confirmation passe par un dialogue (`LeaveDialog`).
 
 ### Rail (`app-community-rail`)
-Le chat (`/chatON-logo.svg`) mène aux messages privés, puis les communautés en tuiles carrées lg, puis « + ». Sélection = un anneau vert de 2 px autour de la tuile, détaché par 2 px de cadre, sans lueur. L'image n'est jamais recouverte. Quelques lucioles fixes en bas du rail. Infobulle à droite.
+Un rail d'icônes à gauche, façon Discord, à toutes les largeurs desktop (l'utilisateur le préfère à une colonne libellée). De haut en bas : le logo (`/chatON-logo.svg`, 28 px), puis Activité (`Bell`), Messages privés (`MessageCircle`), Réseau (`Globe`), puis « + » (créer ou rejoindre) et les communautés en tuiles carrées (avatar `sm` à 2,25rem). Entrées de `--control-lg`, rayon md ; survol `--state-hover`, active (`aria-current="page"`) en aplat `--state-active`, icône `--accent-text` ; l'image d'une tuile n'est jamais recouverte. Au coin haut-droit : `.badge.mentions` (mentions, ou somme Activité) ou un point blanc de 8 px (non-lu sans mention), cerné de 2 px de cadre. Les noms : infobulle à droite et `.sr-only`. Sur téléphone, le rail devient les onglets du bas et la bande des communautés (tuile ouverte : anneau intérieur vert de 2 px).
 
 ### Barre de titre (`app-titlebar`)
 Desktop seulement : les décorations natives sont désactivées (`decorations: false`), l'app dessine ses propres contrôles. Transparente, elle flotte au-dessus de la page (au-dessus des dialogues aussi) ; les layouts réservent `--titlebar-height` en `padding-top` (0 sans barre, ce qui laisse téléphone et navigateur intacts), leur fond passe donc dessous ; tout le vide sert à déplacer la fenêtre (double-clic : agrandir). À droite, Réduire, Agrandir, Fermer en `.btn-ghost.btn-icon.btn-sm` (Lucide `Minus`, `Square`, `X`) ; Fermer survole en corail.
@@ -298,7 +310,7 @@ Plein écran, pas une modale : la grammaire de la coquille. Les sections (Profil
 La même grammaire que les paramètres du compte (feuille plein écran, `settings.scss`), sections selon les permissions : Vue d'ensemble, Rôles, Membres, Invitations, Bans, Journal, Propriété. Invitations : une ligne par code encore valable (code en mono, « Par X · 7/10 utilisations · jusqu'au … »), « Copier » et « Révoquer » en corail pour les miennes, ou toutes avec `manage_invites` ; sur téléphone les boutons passent dessous. Bans : une ligne par ban (carte, raison entre guillemets, qui et quand, « Lever le ban »). Journal : une phrase par action (« X a banni Y »), la raison dessous, l'heure à droite en chiffres tabulaires ; sur téléphone l'heure passe dessous. Dates et durées toujours dans la langue de l'app (`LOCALE_ID`, `DurationPipe`), jamais celle du navigateur. Rôles : la liste à gauche (pastille de couleur, ↑↓ au survol), l'éditeur à droite (nom, pastilles de couleur, interrupteurs `.switch` pour « Afficher à part », « Mentionnable » et chaque permission) ; une barre collante « Modifications non enregistrées » tant que le brouillon diffère. Les couleurs de rôle sont une palette fixe (`ROLE_COLORS`), lisibles sur le cadre, jamais le vert d'accent. Un rôle à mon niveau ou au-dessus se lit sans se modifier. `ShellService.serverSettings` l'ouvre.
 
 ### Carte de profil (`app-profile-card`)
-L'objet que l'on personnalisera : bannière, avatar `2xl` (`--avatar-2xl`) à moitié dessus, handle en titre (le `@` en Inter, celui de Bricolage est cerclé ; l'instance en `--content-secondary`). Sans bannière personnalisée, la couleur de fond de l'app (`--surface-frame`). `mine` : oreilles ; `editable` (paramètres) : l'avatar devient le bouton pour changer de photo (appareil photo au survol).
+L'objet que l'on personnalisera : bannière, avatar `2xl` (`--avatar-2xl`) à moitié dessus, handle en titre (l'instance en `--content-secondary`). Sans bannière personnalisée, la couleur de fond de l'app (`--surface-frame`). `mine` : oreilles ; `editable` (paramètres) : l'avatar devient le bouton pour changer de photo (appareil photo au survol).
 
 Cliquer sur quelqu'un (membre du panneau, avatar ou nom d'un auteur de message) ouvre sa carte à côté (directive `appProfile`, `app-profile-popover`) : « Envoyer un message » ouvre le MP, « Modifier le profil » sur la sienne ouvre les paramètres. Clic dehors ou Échap ferme, le focus revient au déclencheur.
 
@@ -326,7 +338,7 @@ Sous un salon vocal, chaque personne que je peux modérer (`mute_members` ou `mo
 ### Mentions, non-lus, notifications (`app-chat-bar`, `app-server-channels`, `app-community-rail`)
 - **Autocomplétion** : `@` dans le compositeur d'un salon ouvre au-dessus de la barre une liste `--surface-raised` (8 au plus) : les membres (avatar, nom affiché, handle en `--content-secondary` s'il diffère), les rôles qu'on peut mentionner (pastille de leur couleur ; tous avec `mention_everyone`, sinon les `mentionable`), puis `@everyone` (icône `AtSign`, « tout le monde ici ») avec `mention_everyone`. ↑↓ choisit, Entrée ou Tab insère le handle complet (`@lea@miaou.fr`, la règle du handle) ou `@Nom du rôle`, Échap ferme. Pas de liste en MP.
 - **Dans le message** : chaque mention est une puce `--accent-subtle` en `--accent-text` (le vert, c'est moi et les miens). Un message qui me mentionne a la ligne teintée `--accent-subtle` avec une barre `--accent` de 2 px à gauche.
-- **Non-lus** : un salon non lu passe en `--content-primary` gras, avec une petite pilule blanche au bord de la barre latérale ; ses mentions, un `.badge` corail (`--danger`, chiffre `--surface-frame`) au bout de la ligne. Dans le rail, la même pilule au bord, et la somme des mentions en pastille ronde corail au coin de la tuile, cernée du fond du rail. Le nombre seul se voit ; « 2 mentions » se lit (`.sr-only`).
+- **Non-lus** : un salon non lu passe en `--content-primary` gras, avec un point `--content-primary` de 8 px au bout de la ligne ; s'il me mentionne, `.badge.mentions` (pilule corail, chiffre `--surface-frame`, chiffres tabulaires) prend la place du point. Dans le rail, les mêmes au coin de la tuile. Le nombre seul se voit ; « 2 mentions » se lit (`.sr-only`).
 - **Notifications** : dans le menu de la communauté, un groupe « Notifications » entre deux filets : Tous les messages, Mentions seulement (par défaut), Rien, une coche devant le choix. Réglé pour cet appareil. L'alerte bureau dit qui, puis `#salon · communauté` et le texte.
 
 ### Présence (`app-status-dot`, `app-user-panel`)
@@ -342,21 +354,21 @@ Sous un salon vocal, chaque personne que je peux modérer (`mute_members` ou `mo
 - **Paramètres → Confidentialité** : une phrase sur les règles de l'instance, puis « Bloqués » (personnes et `@instances`), Débloquer en `.btn-ghost.btn-sm`. **Compte → Changer d'instance** : instance + pseudo dans une ligne de `.field`, « Déménager », l'avertissement de garder l'ancienne instance quelques jours.
 
 ### Réseau (`app-network`)
-Globe au pied du rail (parmi les lucioles), qui ouvre la carte dans la feuille ; l'en-tête dit « Réseau ». La carte est le moment fort de la vue, le reste est sobre.
+Globe dans le rail, sous Messages privés, qui ouvre la carte dans la feuille ; l'en-tête dit « Réseau ». La carte est le moment fort de la vue, le reste est sobre.
 - **Fond peint une fois** : mer, graticule, terres et nuit forment une image SVG fixe (couleurs lues dans les tokens) ; seules les lucioles, routes et étiquettes sont dans le SVG vivant par-dessus. Sinon chaque image d'animation repeint les côtes et refait le flou de la nuit.
 - **Le monde en projection Equal Earth** (aires justes, bords arrondis : sa silhouette fait le cadre, pas de carte encadrée). Mer `--surface-panel`, terre en aplat `--surface-hover` cernée de `--border-strong`, graticule tous les 30° en `--border-subtle`, contour `--border-strong`. Pas de points, pas de halo flou : la précision fait le soin.
 - **La nuit, maintenant** : une ombre `--surface-frame` à 78 % sur la moitié du globe où il fait nuit, son bord flouté en crépuscule (position du soleil calculée au chargement, puis toutes les 5 min). La légende la nomme (icône Lucide `Moon`).
 - **Chaque instance est une luciole nette** : point plein cerclé de la couleur du cadre ; vert si elle répond, avec un seul anneau quand sa réponse arrive (au chargement et à chaque Revérifier, d'autant plus tard qu'elle est lente), puis plus rien : rien ne clignote en boucle, corail si non, creux cerclé de `--content-secondary` si bloquée. **La mienne est une tête de chat** (la silhouette de l'avatar à oreilles : les oreilles, c'est moi), blanche cerclée de vert, dessinée en dernier. Une cible invisible autour de chaque luciole, pour le doigt. Plusieurs dans un pays : en cercle, d'autant plus large qu'elles sont nombreuses.
 - **Routes** : de la mienne, un trait fin continu (pointillé corail si injoignable, à peine visible si bloquée). Sur chaque route vers une instance qui répond, une comète (traîne puis tête claire) fait l'aller à une vitesse qui suit la racine de la latence, puis se repose aussi longtemps. Mouvement réduit : ni comète ni anneau.
 - **Étiquettes** : celle de la luciole pointée, sinon la mienne ; au-dessus de toutes les lucioles. `Miaou · miaou.fr`, le domaine en `--content-secondary` (petit texte : jamais de tertiaire) ; à gauche de la luciole près du bord droit ; jamais le nom seul, n'importe quel admin peut s'appeler « ChatON officiel ». Cliquer une luciole amène sa ligne en vue.
-- **Sous la carte** : « **6** sur 8 répondent » en Bricolage (le chiffre en `--text-2xl`, accordé : « 1 sur 1 répond »), annoncé aux lecteurs d'écran ; la légende, réduite aux états présents, plus la nuit ; « Vérifié à 21:14 » et Revérifier. Seule mon instance : pas de légende, mais « Pas un chat à l'horizon… » et comment la carte grandit.
+- **Sous la carte** : « **6** sur 8 répondent » (le chiffre en `--text-2xl`, accordé : « 1 sur 1 répond »), annoncé aux lecteurs d'écran ; la légende, réduite aux états présents, plus la nuit ; « Vérifié à 21:14 » et Revérifier. Seule mon instance : pas de légende, mais « Pas un chat à l'horizon… » et comment la carte grandit.
 - **La liste** : la mienne, puis ce qui demande attention (injoignables, bloquées), puis le reste. Chaque ligne prend le focus au clavier, et le focus allume sa luciole comme le survol (au toucher, pas de survol). Une injoignable dit qui elle touche : « Léa, Sam : vos messages attendront ». Pastille d'état, le nom que l'admin donne à l'instance (`SERVER_NAME`) suivi de `@domaine` atténué, ou `@domaine` seul (le mien en `--accent-text`), contacts et communautés, pays en toutes lettres (pas de drapeaux : Windows n'en a pas), latence en chiffres tabulaires ou un badge Injoignable / Bloquée. Survoler une ligne allume sa luciole, et inversement.
 
 ### Avatar (`app-avatar`)
-Image de l'instance (via core) ou initiale sur une teinte dérivée de `seed` (clé publique, id de communauté) : la même clé garde toujours la même couleur. `size` sm / md / lg / xl / 2xl, `shape` circle / square.
+Image de l'instance (via core) ou initiale sur une teinte dérivée de `seed` (clé publique, id de communauté) : la même clé garde toujours la même couleur, jamais un vert (75 à 165° sautés). `size` xs / sm / md / lg / xl / 2xl (xs : une communauté à côté de son nom, rayon sm en carré), `shape` circle / square.
 
-### Badges (`.badge`, `.badge-accent`)
-Rôles et comptes. Dans la liste des membres, les rôles sont des sections plutôt que des badges.
+### Badges (`.badge`, `.badge-accent`, `.badge.mentions`)
+Rôles et comptes. Dans la liste des membres, les rôles sont des sections plutôt que des badges. `.badge.mentions` : le compte des mentions, partout (lignes, rail, Activité), pilule corail ronde de 1,25rem au moins.
 
 ### Dialogs (`app-modal`)
 Nuit levée, rayon lg, ombre popover, fermeture par la croix, un clic dehors ou Échap. Le contenu se plafonne en `min(Nrem, 100vw - 5rem)` (pas de `%` : le dialogue s'ajuste à son contenu).
@@ -376,9 +388,11 @@ npub, nsec, invitations : mono, puits, coupure n'importe où, sélection en un c
 
 ### Don't:
 - **Don't** `all: unset` sur un bouton : partir de `.btn-ghost` ou `.link`.
-- **Don't** de vert au survol, ni en décoration (règle du vert).
+- **Don't** de vert au survol, ni en décoration, ni en fond de ligne sélectionnée (règle du vert, règle de la sélection sobre).
 - **Don't** de `--content-tertiary` pour du texte lisible.
 - **Don't** d'ombre sur ce qui ne flotte pas.
 - **Don't** de glyphe Unicode ou d'émoji comme icône : Lucide uniquement (`PawPrint` et `Cat` compris).
-- **Don't** de motif de chat sans sens : des oreilles marquent « moi » ou « à l'écoute » ; des pattes, une absence ou une attente.
+- **Don't** de motif de chat sans sens : des oreilles marquent « moi » ; des pattes, seulement l'attente d'une invitation et la 404. Pas de motif de chat dans les états vides.
+- **Don't** de deuxième famille de caractères : Inter seule.
+- **Don't** de libellé de section en majuscules.
 - **Don't** de `100vh` (préférer `100dvh`), ni de largeur en `%` dans un dialogue.

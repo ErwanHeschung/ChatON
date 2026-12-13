@@ -5,7 +5,6 @@ import { UserCard } from '@components/users/user-card/user-card';
 import { GroupDialog } from '@components/chats/group-dialog/group-dialog';
 import { Conversation, roomKey } from '@models/Dm.model';
 import { UserShort } from '@models/User.model';
-import { PawTrail } from '@components/paw-trail/paw-trail';
 import { ModalService } from '@services/modal.service';
 import { ShellService } from '@services/shell.service';
 import { DmStore } from '@stores/dm.store';
@@ -13,7 +12,7 @@ import { DmStore } from '@stores/dm.store';
 /** Sidebar of the DM view: find `@pseudo@instance`, list conversations. */
 @Component({
   selector: 'app-dm-list',
-  imports: [UserCard, LucideDynamicIcon, PawTrail, NgTemplateOutlet],
+  imports: [UserCard, LucideDynamicIcon, NgTemplateOutlet],
   templateUrl: './dm-list.html',
   styleUrl: './dm-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,23 +53,8 @@ export class DmList implements OnInit, OnDestroy {
     return roomKey(conversation.room);
   }
 
-  /** A 1:1 shows the other person, a group its name and size. */
   public card(conversation: Conversation): UserShort {
-    const key = roomKey(conversation.room);
-    const others = this.dm.others(key);
-    if (others.length > 1) {
-      const title = this.dm.title(key);
-      return {
-        id: key,
-        username: `${title} (${others.length + 1})`,
-      };
-    }
-    const pubkey = others[0] ?? key;
-    return {
-      id: pubkey,
-      username: this.dm.label(pubkey),
-      picture: this.dm.peers()[pubkey]?.picture,
-    };
+    return this.dm.card(this.key(conversation));
   }
 
   public newGroup(): void {

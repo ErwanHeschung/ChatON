@@ -65,7 +65,7 @@
   font-weight: var(--weight-regular);
 }
 
-// The day between two sets of whiskers.
+// The day, on a hairline.
 .day {
   display: flex;
   align-items: center;
@@ -75,23 +75,14 @@
   color: var(--content-secondary);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-}
 
-.whiskers {
-  width: 6.5rem;
-  height: 0.875rem;
-  fill: none;
-  stroke: var(--border-strong);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-
-  &.right {
-    transform: scaleX(-1);
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background-color: var(--border-subtle);
   }
-}
-
-.accent {
-  color: var(--accent-text);
 }
 
 .error {

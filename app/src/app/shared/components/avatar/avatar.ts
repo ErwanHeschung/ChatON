@@ -25,7 +25,7 @@ export class Avatar {
   public readonly name = input.required<string>();
   /** A stable id (pubkey, community id); defaults to the name. */
   public readonly seed = input('');
-  public readonly size = input<'sm' | 'md' | 'lg' | 'xl' | '2xl'>('md');
+  public readonly size = input<'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl'>('md');
   public readonly shape = input<'circle' | 'square'>('circle');
   /** Cat ears: marks me. */
   public readonly ears = input(false);
@@ -41,8 +41,9 @@ export class Avatar {
   protected readonly hue = computed(() => {
     let hash = 0;
     for (const char of this.seed() || this.name()) {
-      hash = (hash * 31 + char.charCodeAt(0)) % 360;
+      hash = (hash * 31 + char.charCodeAt(0)) % 270;
     }
-    return hash;
+    // Greens (75-165) are skipped: green says me, what's selected and the main action.
+    return hash < 75 ? hash : hash + 90;
   });
 }

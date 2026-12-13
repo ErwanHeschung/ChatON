@@ -1,10 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { DatePipe, NgOptimizedImage } from '@angular/common';
-import { LucideDynamicIcon, LucideUsers, LucideX } from '@lucide/angular';
+import { LucideDynamicIcon, LucideHash, LucideUsers, LucideX } from '@lucide/angular';
 import { Avatar } from '@components/avatar/avatar';
 import { ChatBar } from '@components/chats/chat-bar/chat-bar';
 import { ChatBubble } from '@components/chats/chat-bubble/chat-bubble';
-import { PawTrail } from '@components/paw-trail/paw-trail';
 import { MentionCandidate, Message } from '@models/Message.model';
 import { ShellService } from '@services/shell.service';
 import { TypingStore } from '@stores/typing.store';
@@ -25,7 +24,7 @@ function dayLabel(date: Date): 'today' | 'yesterday' | Date {
 
 @Component({
   selector: 'app-chat',
-  imports: [ChatBubble, ChatBar, Avatar, DatePipe, LucideDynamicIcon, NgOptimizedImage, PawTrail],
+  imports: [ChatBubble, ChatBar, Avatar, DatePipe, LucideDynamicIcon, NgOptimizedImage],
   templateUrl: './chat.html',
   styleUrl: './chat.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,7 +32,7 @@ function dayLabel(date: Date): 'today' | 'yesterday' | Date {
 export class Chat {
   protected readonly shell = inject(ShellService);
   protected readonly typingStore = inject(TypingStore);
-  protected readonly icons = { group: LucideUsers, close: LucideX };
+  protected readonly icons = { group: LucideUsers, close: LucideX, hash: LucideHash };
   /** Newest first: the list is rendered bottom-up (`column-reverse`). */
   public readonly messages = input<Message[]>([]);
   public readonly disabled = input(false);

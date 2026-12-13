@@ -5,13 +5,13 @@
   color-scheme: dark;
 
   /* --- SURFACES (night, blue-violet; darkest = furthest back). Navigation recedes, the conversation leads. --- */
-  --surface-frame: #09081a; /* community rail, sidebar: the night around the sheet */
-  --surface-sunken: #0c0b20; /* inputs, composer, account panel, key text */
-  --surface-panel: #100f27; /* members panel, inside the sheet */
-  --surface-base: #14132e; /* the sheet: open conversation, public pages */
-  --surface-raised: #211f45; /* file cards, dialogs, popovers, tooltips, menus */
-  --surface-hover: #2b2956; /* hover on a raised surface */
-  --surface-overlay: rgb(4 3 16 / 0.75); /* modal backdrop */
+  --surface-frame: #0b0b17; /* community rail, sidebar: the night around the sheet */
+  --surface-sunken: #0e0e1c; /* inputs, composer, account panel, key text */
+  --surface-panel: #111121; /* members panel, inside the sheet */
+  --surface-base: #141426; /* the sheet: open conversation, public pages */
+  --surface-raised: #1e1e36; /* file cards, dialogs, popovers, tooltips, menus */
+  --surface-hover: #282845; /* hover on a raised surface */
+  --surface-overlay: rgb(5 5 14 / 0.72); /* modal backdrop */
 
   /* --- ACCENT (green #3ee07f, the cat's eyes): primary actions, selection, focus. Never decoration. --- */
   --accent: #3ee07f;
@@ -22,14 +22,14 @@
   --accent-rgb: 62 224 127; /* for rgb(var(--accent-rgb) / alpha) */
 
   /* --- STATES (neutral overlays, for anything not selected) --- */
-  --state-hover: rgb(165 160 220 / 0.08);
-  --state-active: rgb(165 160 220 / 0.14);
+  --state-hover: rgb(170 170 220 / 0.07);
+  --state-active: rgb(170 170 220 / 0.12);
   --focus-ring: var(--accent);
 
   /* --- CONTENT (contrast on --surface-base) --- */
-  --content-primary: #f2f0ff; /* 16:1, text */
-  --content-secondary: #a19dc8; /* 6.9:1, meta, hints, placeholders */
-  --content-tertiary: #6c6896; /* 3.4:1, disabled and decorative icons only, never small text */
+  --content-primary: #ededf6; /* 15.6:1, text */
+  --content-secondary: #9d9cb8; /* 6.8:1, meta, hints, placeholders */
+  --content-tertiary: #67667f; /* 3.3:1, disabled and decorative icons only, never small text */
 
   /* --- STATUS --- */
   --danger: #f87171; /* 6.4:1 */
@@ -43,12 +43,12 @@
   --presence-offline: var(--content-tertiary);
 
   /* --- BORDERS --- */
-  --border-subtle: #24224a; /* dividers between panels */
-  --border-strong: #3a3770; /* controls, cards, whiskers */
+  --border-subtle: #22223a; /* dividers between panels */
+  --border-strong: #35355a; /* controls, cards */
 
-  /* --- TYPE (Inter for reading, Bricolage Grotesque for names and titles; ratio ~1.2, fixed rem) --- */
+  /* --- TYPE (Inter only: hierarchy from size and weight; ratio ~1.2, fixed rem) --- */
   --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Bricolage Grotesque Variable', var(--font-sans);
+  --font-display: var(--font-sans);
   --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, Consolas, monospace;
   --text-xs: 0.75rem; /* 12: badges */
   --text-sm: 0.875rem; /* 14: meta, sidebars, buttons */
@@ -79,13 +79,15 @@
   --control-sm: 2rem;
   --control-md: 2.5rem;
   --control-lg: 3rem;
+  --avatar-xs: 1.25rem; /* a community beside its name in a list */
   --avatar-sm: 2rem;
   --avatar-md: 2.5rem;
   --avatar-lg: 3rem;
   --avatar-xl: 4rem;
   --avatar-2xl: 5.5rem; /* the profile card */
-  --rail-width: 4.5rem;
-  --sidebar-width: 15rem;
+  --rail-width: 4.5rem; /* the rail: app sections and communities, as icons */
+  --tabbar-height: 3.5rem; /* phones: the tabs at the bottom */
+  --sidebar-width: 16rem;
   --members-width: 15rem;
   --header-height: 3rem; /* sidebar header and sheet header line up */
   --banner-height: 7.5rem; /* profile card banner */
@@ -94,8 +96,8 @@
 
   /* --- RADIUS --- */
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
   --radius-full: 9999px;
 
   /* --- ELEVATION (only for things floating above the app) --- */

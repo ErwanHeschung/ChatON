@@ -38,7 +38,6 @@ import {
   LucideCalendarDays,
 } from '@lucide/angular';
 import { ChannelDialog } from '@components/servers/channel-dialog/channel-dialog';
-import { PawTrail } from '@components/paw-trail/paw-trail';
 import { ServerBanner } from '@components/servers/server-banner/server-banner';
 import { UserCard } from '@components/users/user-card/user-card';
 import { ProfileDirective } from '@directives/profile';
@@ -68,7 +67,6 @@ import { VoiceStore } from '@stores/voice.store';
     CdkDropList,
     CdkDropListGroup,
     LucideDynamicIcon,
-    PawTrail,
     ServerBanner,
     UserCard,
     ProfileDirective,
@@ -152,7 +150,7 @@ export class ServerChannels implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.store
       .load()
-      .then(() => this.store.select())
+      .then(() => (this.store.channel() ? undefined : this.store.select()))
       .catch(() => undefined);
   }
 

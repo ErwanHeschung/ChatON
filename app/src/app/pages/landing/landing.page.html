@@ -1,24 +1,51 @@
 <app-public-layout>
-  <app-language-toggle class="language-toggle"></app-language-toggle>
+  <header class="top">
+    <img class="brand" ngSrc="/ChatON.svg" width="1004" height="338" alt="ChatON" />
+    <app-language-toggle></app-language-toggle>
+  </header>
 
-  <img ngSrc="/ChatON.svg" width="1004" height="338" priority alt="ChatON title" class="hero-img" />
+  <main class="hero">
+    <div class="copy">
+      <h1 i18n="@@landing.title">Your communities.<br />Your keys.</h1>
+      <p class="lede" i18n="@@landing.lede">
+        ChatON is a messenger for communities: channels, voice and private messages. Your account is
+        a key you own, so you can change instances and keep who you are.
+      </p>
 
-  <p
-    class="description"
-    i18n="
-      App description|A short description of the app displayed on the landing page@@app-description"
-  >
-    Talk with your friends on your own private chat server, hosted on your machine. No more worries
-    about data privacy or third-party services.
-  </p>
+      <div class="buttons">
+        <button class="btn btn-primary btn-lg" (click)="openRegister()" i18n="@@landing.register">
+          Register
+        </button>
+        <button class="btn btn-lg" (click)="openLinkJoin()" i18n="@@landing.link">
+          Sign in with another device
+        </button>
+        <button class="btn btn-ghost btn-lg" (click)="openLogin()" i18n="@@landing.import">
+          Import a key
+        </button>
+      </div>
+    </div>
 
-  <div class="buttons">
-    <button class="btn btn-primary btn-lg" (click)="openRegister()" i18n="@@landing.register">
-      Register
-    </button>
-    <button class="btn btn-lg" (click)="openLinkJoin()" i18n="@@landing.link">
-      Sign in with another device
-    </button>
-    <button class="btn btn-lg" (click)="openLogin()" i18n="@@landing.import">Import a key</button>
-  </div>
+    <img class="logo" ngSrc="/chatON-logo.svg" width="500" height="500" alt="" />
+
+    <dl class="facts">
+      <div>
+        <dt i18n="@@landing.fact-key">An identity that's yours</dt>
+        <dd i18n="@@landing.fact-key-text">
+          Your account is a key pair, not a login. No instance owns it.
+        </dd>
+      </div>
+      <div>
+        <dt i18n="@@landing.fact-e2e">Private messages stay private</dt>
+        <dd i18n="@@landing.fact-e2e-text">
+          They're end-to-end encrypted: your instance can't read them.
+        </dd>
+      </div>
+      <div>
+        <dt i18n="@@landing.fact-host">Instances that talk to each other</dt>
+        <dd i18n="@@landing.fact-host-text">
+          Host one on a small server or a Raspberry Pi, and reach people on every other.
+        </dd>
+      </div>
+    </dl>
+  </main>
 </app-public-layout>

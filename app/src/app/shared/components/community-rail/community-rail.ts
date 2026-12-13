@@ -1,7 +1,22 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { NgOptimizedImage } from '@angular/common';
 import { NavigationEnd, Router } from '@angular/router';
-import { LucideDynamicIcon, LucideGlobe, LucidePlus } from '@lucide/angular';
+import {
+  LucideBell,
+  LucideCircleUser,
+  LucideDynamicIcon,
+  LucideGlobe,
+  LucideLayoutGrid,
+  LucideMessageCircle,
+  LucidePlus,
+} from '@lucide/angular';
 import { filter } from 'rxjs';
 import { ROUTES } from '@app/app.routes';
 import { Avatar } from '@components/avatar/avatar';
@@ -10,36 +25,80 @@ import { TooltipDirective } from '@directives/tooltip';
 import { ModalService } from '@services/modal.service';
 import { ShellService } from '@services/shell.service';
 import { CommunityStore } from '@stores/community.store';
+import { DmStore } from '@stores/dm.store';
 import { Community } from '@models/Community.model';
 
-/** Far left: private messages (the cat), then my communities, then "create or join". */
+type Section = 'activity' | 'dms' | 'servers';
+
+/**
+ * The app's navigation: Activity, private messages, the network, then my communities.
+ * Labels from 1280px, icons below; on phones, tabs at the bottom and a strip of communities.
+ */
 @Component({
   selector: 'app-community-rail',
   imports: [Avatar, LucideDynamicIcon, NgOptimizedImage, TooltipDirective],
   templateUrl: './community-rail.html',
   styleUrl: './community-rail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class]': 'section()', '[class.chat-open]': 'shell.chatOpen()' },
 })
 export class CommunityRail implements OnInit {
   protected readonly store = inject(CommunityStore);
+  protected readonly dm = inject(DmStore);
   private readonly router = inject(Router);
   private readonly modal = inject(ModalService);
   protected readonly shell = inject(ShellService);
-  protected readonly addIcon = LucidePlus;
-  protected readonly networkIcon = LucideGlobe;
-  /** The DM view is open (else a community). */
-  protected readonly inDms = signal(false);
+  protected readonly icons = {
+    activity: LucideBell,
+    dms: LucideMessageCircle,
+    network: LucideGlobe,
+    communities: LucideLayoutGrid,
+    me: LucideCircleUser,
+    add: LucidePlus,
+  };
+  protected readonly labels = {
+    activity: $localize`:@@activity.title:Activity`,
+    dms: $localize`:@@shell.dms:Private messages`,
+    tabDms: $localize`:@@shell.tab-dms:Messages`,
+    network: $localize`:@@network.title:Network`,
+    communities: $localize`:@@shell.communities:Communities`,
+    me: $localize`:@@shell.me:Me`,
+    add: $localize`:@@community.add:Create or join a community`,
+  };
+
+  protected readonly section = signal<Section>('activity');
+  /** Labels are shown: no tooltips needed. */
+
+  /** Mentions of me, and conversations with something new: what Activity holds. */
+  protected readonly activityCount = computed(
+    () =>
+      this.store.communities().reduce((n, c) => n + this.mentionsIn(c), 0) +
+      this.dm.unreadChats().length,
+  );
 
   ngOnInit(): void {
-    const update = () => this.inDms.set(this.router.url.includes(`/${ROUTES.DMS}`));
+    const update = () => {
+      const url = this.router.url;
+      this.section.set(
+        url.includes(`/${ROUTES.DMS}`)
+          ? 'dms'
+          : url.includes(`/${ROUTES.SERVERS}`)
+            ? 'servers'
+            : 'activity',
+      );
+    };
     update();
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(update);
     this.store.load().catch(() => undefined);
+    this.dm.load().catch(() => undefined);
   }
 
-  public openDms(): void {
+  public go(section: Section): void {
     this.shell.network.set(false);
-    void this.router.navigate([ROUTES.CHAT, ROUTES.DMS]);
+    void this.router.navigate([
+      ROUTES.CHAT,
+      { activity: ROUTES.ACTIVITY, dms: ROUTES.DMS, servers: ROUTES.SERVERS }[section],
+    ]);
   }
 
   /** The map takes the sheet (on phones, the screen) until something else is opened. */
@@ -51,7 +110,7 @@ export class CommunityRail implements OnInit {
   public open(id: string): void {
     this.shell.network.set(false);
     void this.store.select(id);
-    if (this.inDms()) {
+    if (this.section() !== 'servers') {
       void this.router.navigate([ROUTES.CHAT, ROUTES.SERVERS]);
     }
   }

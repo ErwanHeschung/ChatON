@@ -1,4 +1,7 @@
-<app-chat-layout [voice]="!!voice.state() || !!voice.error()">
+<app-chat-layout
+  [voice]="!!voice.state() || !!voice.error()"
+  [idle]="!shell.network() && !inChannel() && !dm.selected()"
+>
   <app-community-rail rail></app-community-rail>
 
   <router-outlet sidebar name="left-sidebar"></router-outlet>

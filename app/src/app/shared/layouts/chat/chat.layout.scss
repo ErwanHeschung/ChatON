@@ -1,6 +1,7 @@
 @use 'variables' as vars;
 
-// rail | sidebar | sheet, with my account across the bottom of rail and sidebar.
+// rail | sidebar | sheet. The rail (app-community-rail) places itself: its column, and on phones
+// a strip of communities and the tabs. My account sits under the rail and the sidebar.
 :host {
   display: grid;
   grid-template-areas:
@@ -11,17 +12,6 @@
   height: 100dvh;
   padding-top: var(--titlebar-height);
   background: var(--surface-frame);
-}
-
-.rail {
-  grid-area: rail;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
 }
 
 .sidebar {
@@ -82,6 +72,11 @@
   display: none;
 }
 
+// Nothing open: the header's place stays, empty and unseen.
+:host(.idle) .sheet-header {
+  visibility: hidden;
+}
+
 :host(.members-open) {
   .sheet-body {
     grid-template-columns: minmax(0, 1fr) var(--members-width);
@@ -121,13 +116,16 @@
   }
 }
 
-// Phones: the lists, or the conversation after a tap.
+// Phones: a list (with tabs under it), or the conversation after a tap.
 @media (max-width: #{vars.$breakpoint-md - 1px}) {
   :host {
     grid-template-areas:
-      'rail sidebar'
-      'account account';
-    grid-template-columns: var(--rail-width) minmax(0, 1fr);
+      'rail'
+      'sidebar'
+      'account'
+      'tabs';
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sheet {
@@ -135,6 +133,15 @@
     margin: 0;
     border: none;
     border-radius: 0;
+  }
+
+  // "Me" is a tab: the account panel only keeps the voice bar.
+  .me {
+    display: none;
+  }
+
+  :host(.voice) .account {
+    padding-bottom: var(--space-2);
   }
 
   // Forward into a conversation from the right, back to the lists from the left.
@@ -148,29 +155,14 @@
       'sheet'
       'account';
     grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-columns: minmax(0, 1fr);
 
-    .rail,
-    .sidebar,
-    .account {
+    .sidebar {
       display: none;
     }
 
     .sheet {
       display: grid;
       animation: slide-in var(--duration-base) var(--ease-out);
-    }
-  }
-
-  // In voice: mute and hang up stay at hand under the conversation, without my account.
-  :host(.chat-open.voice) {
-    .account {
-      display: block;
-      padding-bottom: var(--space-2);
-    }
-
-    .me {
-      display: none;
     }
   }
 }

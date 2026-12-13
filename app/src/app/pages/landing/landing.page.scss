@@ -5,46 +5,112 @@
   width: 100%;
 }
 
-.hero-img {
-  width: min(50%, 50rem);
-  height: auto;
+app-public-layout {
+  justify-content: flex-start;
+  background-color: var(--surface-base);
 }
 
-.description {
-  max-width: 48ch;
-  margin: var(--space-8) var(--space-4);
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(100%, 68rem);
+  padding: var(--space-4) var(--space-6);
+}
+
+.brand {
+  width: auto;
+  height: 2.5rem;
+}
+
+.hero {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  column-gap: var(--space-12);
+  width: min(100%, 68rem);
+  padding: var(--space-12) var(--space-6);
+}
+
+h1 {
+  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+
+.lede {
+  max-width: 52ch;
+  margin-top: var(--space-6);
   color: var(--content-secondary);
   font-size: var(--text-lg);
-  text-align: center;
 }
 
 .buttons {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: var(--space-3);
-  padding: 0 var(--space-4);
+  margin-top: var(--space-8);
 }
 
-.language-toggle {
-  position: absolute;
-  top: var(--space-4);
-  right: var(--space-4);
-  z-index: 2;
+.logo {
+  width: clamp(12rem, 22vw, 18rem);
+  height: auto;
 }
 
-@media (max-width: vars.$breakpoint-md) {
-  .hero-img {
-    width: 90%;
+// Three facts on hairlines, under the fold of the hero.
+.facts {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-8);
+  margin: var(--space-12) 0 0;
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--border-subtle);
+
+  dt {
+    font-weight: var(--weight-semibold);
   }
 
-  .description {
+  dd {
+    margin: var(--space-1) 0 0;
+    color: var(--content-secondary);
+    font-size: var(--text-sm);
+  }
+}
+
+@media (max-width: #{vars.$breakpoint-lg - 1px}) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .logo {
+    display: none;
+  }
+}
+
+@media (max-width: #{vars.$breakpoint-md - 1px}) {
+  .top,
+  .hero {
+    padding-inline: var(--space-4);
+  }
+
+  .hero {
+    padding-block: var(--space-8);
+  }
+
+  .lede {
     font-size: var(--text-md);
   }
 
   .buttons {
     flex-direction: column;
     align-items: stretch;
-    width: min(22rem, 100%);
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
   }
 }

@@ -22,6 +22,7 @@ import {
 } from '@models/Dm.model';
 import { ConnectedUserStore } from '@stores/connected-user.store';
 import { MediaService } from '@services/media.service';
+import { UserShort } from '@models/User.model';
 
 /** The disappearing-message delays offered, in seconds (spec § 5). */
 export const TIMERS = [
@@ -58,6 +59,9 @@ export const DmStore = signalStore(
     receiptsOn: false,
     /** What the other members of the open conversation last read. */
     receipts: [] as Receipt[],
+    /** Room keys with a message from someone else since I last opened them. */
+    // ponytail: this session only, core keeps no DM read mark; persist it there if a restart should keep it.
+    unread: [] as string[],
   }),
   withComputed((store, user = inject(ConnectedUserStore)) => {
     const room = computed(() => store.selected()?.split(',') ?? []);
@@ -80,6 +84,10 @@ export const DmStore = signalStore(
       /** The open conversation is a request: show who's asking, offer to block. */
       request: computed(() => (open()?.request ? open() : undefined)),
       chats: computed(() => store.conversations().filter((c) => !c.request)),
+      /** Conversations (not requests) with something new: the Activity view and the nav's count. */
+      unreadChats: computed(() =>
+        store.conversations().filter((c) => !c.request && store.unread().includes(roomKey(c.room))),
+      ),
       requests: computed(() => store.conversations().filter((c) => c.request)),
       /** How long messages last in the open conversation, 0 = for good: its latest timer. */
       timer: computed(
@@ -109,7 +117,13 @@ export const DmStore = signalStore(
     };
 
     const select = async (key: string | null) => {
-      patchState(store, { selected: key, messages: [], receipts: [], sendError: null });
+      patchState(store, (s) => ({
+        selected: key,
+        messages: [],
+        receipts: [],
+        sendError: null,
+        unread: s.unread.filter((k) => k !== key),
+      }));
       if (key) {
         await reload(key);
         const receipts = await invoke<Receipt[]>('receipts_in', { room: key.split(',') });
@@ -145,6 +159,8 @@ export const DmStore = signalStore(
         };
         return {
           conversations: [conversation, ...s.conversations.filter((c) => c !== old)],
+          unread:
+            mine || s.selected === key || s.unread.includes(key) ? s.unread : [...s.unread, key],
           messages:
             s.selected === key && !s.messages.some((m) => m.id === message.id)
               ? [...s.messages, message]
@@ -230,6 +246,18 @@ export const DmStore = signalStore(
       title(key: string) {
         const subject = store.conversations().find((c) => roomKey(c.room) === key)?.subject;
         return subject ?? others(key).map(label).join(', ');
+      },
+
+      /** A row's person or group: a 1:1 shows the other person, a group its name and size. */
+      card(key: string): UserShort {
+        const people = others(key);
+        if (people.length > 1) {
+          const subject = store.conversations().find((c) => roomKey(c.room) === key)?.subject;
+          const title = subject ?? people.map(label).join(', ');
+          return { id: key, username: `${title} (${people.length + 1})` };
+        }
+        const pubkey = people[0] ?? key;
+        return { id: pubkey, username: label(pubkey), picture: store.peers()[pubkey]?.picture };
       },
 
       async load() {

@@ -19,6 +19,14 @@ $head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox
   user-select: none;
 }
 
+:host(.xs) {
+  --size: var(--avatar-xs);
+}
+
+:host(.xs.square) {
+  border-radius: var(--radius-sm);
+}
+
 :host(.sm) {
   --size: var(--avatar-sm);
 }

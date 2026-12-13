@@ -13,9 +13,6 @@
     ></app-chat-bubble>
     @if (row.day; as day) {
       <div class="day" role="separator">
-        <svg class="whiskers" viewBox="0 0 60 16" aria-hidden="true">
-          <path d="M2 3Q30 0 58 5M2 8Q30 7 58 9M2 14Q30 11 58 13" />
-        </svg>
         @switch (day) {
           @case ('today') {
             <span i18n="@@chat.today">Today</span>
@@ -27,9 +24,6 @@
             <span>{{ day | date: 'longDate' }}</span>
           }
         }
-        <svg class="whiskers right" viewBox="0 0 60 16" aria-hidden="true">
-          <path d="M2 3Q30 0 58 5M2 8Q30 7 58 9M2 14Q30 11 58 13" />
-        </svg>
       </div>
     }
   }
@@ -39,13 +33,14 @@
     <header class="intro">
       @switch (view.kind) {
         @case ('channel') {
-          <span class="intro-icon"
-            ><img ngSrc="/chatON-logo.svg" width="36" height="36" alt=""
-          /></span>
-          <h2 i18n="@@intro.channel-title">
-            Welcome to <span class="accent">#{{ view.title }}</span>
-          </h2>
-          <p class="hint" i18n="@@intro.channel">This is the start of the channel. First!</p>
+          <span class="intro-icon"><svg [lucideIcon]="icons.hash" size="32"></svg></span>
+          <h2>{{ view.title }}</h2>
+          <p class="hint">
+            <span i18n="@@intro.channel-start">This is the start of #{{ view.title }}.</span>
+            @if (view.topic) {
+              {{ view.topic }}
+            }
+          </p>
         }
         @case ('group') {
           <span class="intro-icon"><svg [lucideIcon]="icons.group" size="32"></svg></span>
@@ -74,11 +69,9 @@
     </header>
   } @else {
     <div class="nothing">
-      <img ngSrc="/chatON-logo.svg" width="64" height="64" alt="" />
-      <app-paw-trail></app-paw-trail>
-      <p class="hint" i18n="@@chat.nothing">
-        I can haz conversation? Pick one on the left, or find someone by their
-        &#64;handle&#64;instance.
+      <img ngSrc="/chatON-logo.svg" width="56" height="56" alt="" />
+      <p class="hint" i18n="@@chat.nothing-open">
+        Open a conversation, a channel or a mention from the list on the left.
       </p>
     </div>
   }
