@@ -1,4 +1,5 @@
 import { Attachment } from '@models/Media.model';
+import { LinkPreview } from '@models/Community.model';
 
 // Shapes returned by core (`dm::Message`, `session::{Peer, Conversation}`). Keys are hex.
 
@@ -16,6 +17,7 @@ export interface DmMessage {
   call: { id: string; ended: boolean } | null;
   /** When its author last edited it (unix seconds). */
   edited: number | null;
+  preview: LinkPreview | null;
 }
 
 export interface Peer {

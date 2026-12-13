@@ -54,6 +54,8 @@ pub struct Message {
     pub(crate) edit: Option<EventId>,
     /// When its author last edited it.
     pub edited: Option<Timestamp>,
+    /// The page of its first link, read by its author (spec § 5, Aperçu de lien).
+    pub preview: Option<crate::preview::Preview>,
 }
 
 impl Message {
@@ -121,10 +123,21 @@ pub struct Wraps {
 
 /// A text message to `to` (one person, or the other members of a group).
 pub fn wrap(sender: &Keys, author: &[Tag], to: &[PublicKey], text: &str) -> Result<Wraps> {
+    wrap_with(sender, author, to, text, vec![])
+}
+
+/// Same, with `tags` (a link preview, spec § 5).
+pub fn wrap_with(
+    sender: &Keys,
+    author: &[Tag],
+    to: &[PublicKey],
+    text: &str,
+    tags: Vec<Tag>,
+) -> Result<Wraps> {
     if text.is_empty() {
         return Err(Error::Invalid("empty message".into()));
     }
-    wrap_rumor(sender, author, to, Kind::PrivateDirectMessage, vec![], text)
+    wrap_rumor(sender, author, to, Kind::PrivateDirectMessage, tags, text)
 }
 
 /// Replaces the text of my message `id` in the conversation with `to` (spec § 5).
@@ -369,6 +382,7 @@ pub(crate) fn read(
     if room.len() < 2 || room.len() > max || !room.contains(&me) {
         return Err(reject());
     }
+    let preview = crate::preview::Preview::from_tags(rumor.tags.iter(), &rumor.content);
     Ok(Message {
         id,
         sender,
@@ -382,6 +396,7 @@ pub(crate) fn read(
         presence,
         edit,
         edited: None,
+        preview,
     })
 }
 

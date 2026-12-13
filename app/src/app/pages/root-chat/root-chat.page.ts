@@ -98,6 +98,7 @@ export class RootChat {
         ...this.message(m.id, m.sender, m.text, m.created_at, m.attachment),
         edited: !!m.edited,
         editable: m.sender === this.user.user()?.pubkey && !!m.text && !m.call,
+        preview: m.preview,
         subject: m.subject,
         call: m.call && {
           ...m.call,
@@ -134,6 +135,7 @@ export class RootChat {
         deletable: moderator || m.author === me,
         edited: !!m.edited,
         editable: m.author === me && !!m.text && !this.timedOut(),
+        preview: m.preview,
         reply: m.reply_to && {
           name: this.dm.label(m.reply_to.author),
           text: parent ? parent.text || parent.attachment?.name || '' : null,

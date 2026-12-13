@@ -2336,3 +2336,75 @@ async fn typing_in_a_channel_and_a_dm() {
         (alice.account().pubkey, None, Some(both))
     );
 }
+
+/// A web page with Open Graph tags, on a local port.
+async fn web_page() -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/blog", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut conn, _)) = listener.accept().await {
+            let mut buf = vec![0; 16 * 1024];
+            drop(conn.read(&mut buf).await);
+            let body = r#"<html><head><meta property="og:title" content="Le blog">
+                <meta property="og:description" content="Des chats &amp; du code"></head></html>"#;
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            drop(conn.write_all((head + body).as_bytes()).await);
+        }
+    });
+    url
+}
+
+/// Step 14e (spec § 9 and § 5): the sender reads the page; the preview travels
+/// in the message, and the reader never contacts the site.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server, see the module docs"]
+async fn link_previews_from_the_sender() {
+    let (server, _) = setup();
+    let alice = Arc::new(
+        Session::register(&temp_dir("alice"), &server, &unique("alice"))
+            .await
+            .unwrap(),
+    );
+    listen(&alice);
+    let bob = Arc::new(
+        Session::register(&temp_dir("bob"), &server, &unique("bob"))
+            .await
+            .unwrap(),
+    );
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let listener = bob.clone();
+    tokio::spawn(async move { listener.listen(move |u| dms(&tx, u)).await });
+    let page = web_page().await;
+
+    let sent = alice
+        .send_dm(&[bob.account().pubkey], &format!("Regarde {page} !"))
+        .await
+        .unwrap();
+    let preview = sent.preview.expect("alice's copy has the preview");
+    assert_eq!(
+        (
+            preview.url.as_str(),
+            preview.title.as_str(),
+            preview.description.as_str()
+        ),
+        (page.as_str(), "Le blog", "Des chats & du code")
+    );
+    let got = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+        .await
+        .expect("bob got nothing")
+        .unwrap();
+    assert_eq!(got.preview.map(|p| p.title), Some("Le blog".into()));
+
+    // In a channel too.
+    let community = alice.create_community("Les chats").await.unwrap();
+    let general = alice.communities().await.unwrap()[0].channels[0].id.clone();
+    let m = alice.send(&community.id, &general, &page).await.unwrap();
+    assert_eq!(
+        m.preview.map(|p| p.description),
+        Some("Des chats & du code".into())
+    );
+}

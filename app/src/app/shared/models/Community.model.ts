@@ -227,6 +227,15 @@ export interface ChannelMessage {
   mention: boolean;
   /** When its author last edited it (unix seconds). */
   edited: number | null;
+  /** The page of its first link, read by its author (spec § 9). */
+  preview: LinkPreview | null;
+}
+
+/** What a page said, read by the sender: the reader never contacts the site. */
+export interface LinkPreview {
+  url: string;
+  title: string;
+  description: string;
 }
 
 export interface Reaction {

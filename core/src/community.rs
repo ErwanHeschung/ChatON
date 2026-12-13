@@ -329,6 +329,8 @@ pub struct ChannelMessage {
     pub mention: bool,
     /// When its author last edited it (spec § 9, Modification).
     pub edited: Option<Timestamp>,
+    /// The page of its first link, read by its author (spec § 9, Aperçu de lien).
+    pub preview: Option<crate::preview::Preview>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1080,6 +1082,9 @@ impl Session {
             }
         }
         tags.extend(people.into_iter().map(Tag::public_key));
+        if let Some(preview) = crate::preview::fetch(text).await {
+            tags.push(preview.to_tag()?);
+        }
         let ev = self
             .seal_event(community, channel, Kind::ChatMessage, tags, text)
             .await?;
@@ -2487,6 +2492,7 @@ fn message(ev: &Event) -> Option<ChannelMessage> {
         mentions: mentions_of(ev),
         mention: false,
         edited: None,
+        preview: crate::preview::Preview::from_tags(ev.tags.iter(), &ev.content),
     })
 }
 
@@ -2598,6 +2604,7 @@ fn visible<'a>(
             m.text.clone_from(&e.content);
             m.mentions = mentions_of(e);
             m.edited = Some(e.created_at);
+            m.preview = m.preview.take().filter(|p| p.shows(&m.text));
         }
     }
     all.sort_by_key(|m| (m.created_at, m.id));

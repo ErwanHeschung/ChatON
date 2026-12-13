@@ -52,3 +52,5 @@ C'est ce dont elle a besoin pour faire son travail, et rien ne le cache aujourd'
 - **Export de la clé** : un `nsec` donne le compte à qui le trouve. Exporté chiffré (NIP-49, `ncryptsec`), il ne sert à rien sans son mot de passe ; un mot de passe faible reste attaquable hors ligne (scrypt ralentit chaque essai, sans plus).
 - **Clé perdue** : sans export ni autre appareil lié, le compte est perdu. Une clé ne se révoque pas : qui vole un `nsec` l'a pour toujours.
 - **Métadonnées réseau** : une instance voit les adresses IP de ceux qui s'y connectent, LiveKit aussi.
+- **Aperçus de liens** : l'expéditeur lit la page du premier lien de son message en l'envoyant (`protocol.md` § 9) ; le site voit son adresse IP et l'heure, comme s'il l'avait ouverte. Le lecteur, lui, ne contacte le site qu'en cliquant. L'aperçu est ce que l'expéditeur a reçu : un expéditeur malveillant peut écrire le titre qu'il veut, mais pas pour un autre lien que celui de son texte.
+

@@ -159,6 +159,10 @@ export class ChatBubble {
     this.revealed.update((open) => new Set(open).add(id));
   }
 
+  protected host(url: string): string {
+    return URL.canParse(url) ? new URL(url).host : url;
+  }
+
   /** In the system browser, through core (http and https only), never in the app. */
   protected openLink(event: MouseEvent, url: string): void {
     event.preventDefault();

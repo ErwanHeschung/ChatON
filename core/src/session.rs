@@ -591,8 +591,18 @@ impl Session {
     /// Sends `text` to `to`, one person or a group's members (NIP-17), and
     /// returns the message as stored.
     pub async fn send_dm(&self, to: &[PublicKey], text: &str) -> Result<Message> {
-        self.deliver(dm::wrap(&self.keys, &self.author_tags()?, to, text)?)
-            .await
+        let mut tags = Vec::new();
+        if let Some(preview) = crate::preview::fetch(text).await {
+            tags.push(preview.to_tag()?);
+        }
+        self.deliver(dm::wrap_with(
+            &self.keys,
+            &self.author_tags()?,
+            to,
+            text,
+            tags,
+        )?)
+        .await
     }
 
     /// Replaces the text of my message `id` in the conversation with `to`
@@ -887,6 +897,7 @@ impl Session {
             {
                 m.text = e.text;
                 m.edited = Some(e.created_at);
+                m.preview = m.preview.take().filter(|p| p.shows(&m.text));
             }
         }
         for m in by_id.into_values() {

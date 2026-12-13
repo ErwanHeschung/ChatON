@@ -18,6 +18,7 @@ pub mod mls;
 pub mod network;
 pub mod perms;
 pub mod presence;
+pub mod preview;
 pub mod push;
 pub mod reads;
 pub mod room;

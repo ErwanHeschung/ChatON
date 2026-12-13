@@ -1,5 +1,5 @@
 import { Attachment } from '@models/Media.model';
-import { Reaction } from '@models/Community.model';
+import { LinkPreview, Reaction } from '@models/Community.model';
 
 export interface Message {
   id: string;
@@ -17,6 +17,8 @@ export interface Message {
   call?: { id: string; ended: boolean; joinable: boolean } | null;
   /** Sent by me: my name shows in green. */
   mine?: boolean;
+  /** The page of its first link, read by its author. */
+  preview?: LinkPreview | null;
   /** Its author changed its text. */
   edited?: boolean;
   /** Mine, with text: I may change it. */
