@@ -643,6 +643,9 @@
     "date.hour": "Heure",
     "date.minute": "Minute",
     "date.clear": "Effacer",
-    "date.done": "OK"
+    "date.done": "OK",
+    "audio.play": "Lire",
+    "audio.pause": "Pause",
+    "audio.seek": "Position dans l’audio"
   }
 }

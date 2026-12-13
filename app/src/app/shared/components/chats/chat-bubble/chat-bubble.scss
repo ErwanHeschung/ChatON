@@ -405,9 +405,7 @@ pre.code {
   }
 }
 
-audio.audio {
-  display: block;
-  width: min(20rem, 100%);
+.audio {
   margin-top: var(--space-1);
 }
 

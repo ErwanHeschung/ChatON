@@ -45,10 +45,12 @@ import { markdown, Run } from '@pipes/markdown';
 import { invoke } from '@tauri-apps/api/core';
 import { ProfileDirective } from '@directives/profile';
 
+import { AudioPlayer } from '@components/chats/audio-player/audio-player';
 @Component({
   selector: 'app-chat-bubble',
   imports: [
     Avatar,
+    AudioPlayer,
     AsyncPipe,
     DatePipe,
     EmojiSelect,

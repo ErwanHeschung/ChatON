@@ -145,7 +145,7 @@
 }
 
 /* --- INPUTS (element defaults; the chat bar strips them) --- */
-input:not([type='file'], [type='checkbox'], [type='radio']),
+input:not([type='file'], [type='checkbox'], [type='radio'], [type='range']),
 textarea {
   width: 100%;
   min-height: var(--control-md);

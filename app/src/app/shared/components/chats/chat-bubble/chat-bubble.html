@@ -265,7 +265,7 @@
       @let src = isImage(file) || isAudio(file) ? (media.image(file) | async) : null;
       @if (src && isAudio(file)) {
         <!-- A voice message, or any sound: played here, decrypted on this device. -->
-        <audio class="audio" controls preload="metadata" [src]="src"></audio>
+        <app-audio-player class="audio" [src]="src" />
       } @else if (src) {
         <!-- An image shows alone; Save is in the hover toolbar. -->
         <img class="attachment" [src]="src" [alt]="file.name" />

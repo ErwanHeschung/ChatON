@@ -1,6 +1,7 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { Avatar } from '@components/avatar/avatar';
+import { AudioPlayer, toWav } from '@components/chats/audio-player/audio-player';
 import { DateTime, nextHour } from '@components/date-time/date-time';
 import { Select, SelectOption } from '@components/select/select';
 import { LucideDynamicIcon, LucidePlus, LucideSettings, LucideTrash2 } from '@lucide/angular';
@@ -9,6 +10,7 @@ import { LucideDynamicIcon, LucidePlus, LucideSettings, LucideTrash2 } from '@lu
 @Component({
   selector: 'app-design-page',
   imports: [
+    AudioPlayer,
     Avatar,
     CdkMenu,
     CdkMenuItem,
@@ -26,5 +28,17 @@ export class DesignPage {
   protected readonly icons = { plus: LucidePlus, settings: LucideSettings, trash: LucideTrash2 };
   protected readonly length = signal('86400');
   protected readonly when = signal(nextHour());
+  /** 7 s of a quiet 440 Hz tone, to try the audio player. */
+  protected readonly tone = URL.createObjectURL(wav(7));
   protected readonly names = ['Léa', 'Sam', 'Noa', 'Atelier Rust', 'Collectif Vélo', 'Erwan'];
+}
+
+/** A 440 Hz tone, as a WAV. */
+function wav(seconds: number): Blob {
+  const rate = 8000;
+  const buffer = new AudioBuffer({ length: rate * seconds, sampleRate: rate });
+  buffer
+    .getChannelData(0)
+    .forEach((_, i, data) => (data[i] = Math.sin((i / rate) * 880 * Math.PI) * 0.1));
+  return toWav(buffer);
 }
