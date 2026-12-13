@@ -26,6 +26,8 @@ tauri-plugin-opener = "2"
 tokio = { version = "1", features = ["sync"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Same version as wry's: turns the microphone on in the webview (voice messages).
+webkit2gtk = "2.0"
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

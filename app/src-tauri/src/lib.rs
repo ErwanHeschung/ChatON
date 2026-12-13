@@ -1357,6 +1357,40 @@ fn keychain() -> Result<(), keyring_core::Error> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// WebKitGTK has no microphone by default: no `navigator.mediaDevices`, so voice
+/// messages (MediaRecorder in the page) can't record. Turn it on, and grant the
+/// microphone when the page asks; a request with the camera or the screen is
+/// left to WebKit, which denies it (calls capture natively, through LiveKit).
+#[cfg(target_os = "linux")]
+fn enable_microphone(app: &tauri::App) {
+    use tauri::Manager;
+    use webkit2gtk::glib::Cast;
+    use webkit2gtk::{
+        PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
+        UserMediaPermissionRequestExt, WebViewExt,
+    };
+    for window in app.webview_windows().values() {
+        let done = window.with_webview(|webview| {
+            let view = webview.inner();
+            if let Some(settings) = WebViewExt::settings(&view) {
+                settings.set_enable_media_stream(true);
+            }
+            view.connect_permission_request(|_, request| {
+                match request.downcast_ref::<UserMediaPermissionRequest>() {
+                    Some(media) if media.is_for_audio_device() && !media.is_for_video_device() => {
+                        request.allow();
+                        true
+                    }
+                    _ => false,
+                }
+            });
+        });
+        if let Err(e) = done {
+            eprintln!("microphone not enabled: {e}");
+        }
+    }
+}
+
 pub fn run() {
     // No keychain = no account can be saved; the UI shows the error on register.
     if let Err(e) = keychain() {
@@ -1369,6 +1403,11 @@ pub fn run() {
         .plugin(push::init())
         .plugin(voice::init())
         .manage(App::default())
+        .setup(|_app| {
+            #[cfg(target_os = "linux")]
+            enable_microphone(_app);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             current_account,
             register,

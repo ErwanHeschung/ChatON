@@ -867,6 +867,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tokio",
+ "webkit2gtk",
  "webrtc-sys-build",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
