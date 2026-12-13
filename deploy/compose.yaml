@@ -8,6 +8,7 @@ services:
       SERVER_PUBLICURL: https://${DOMAIN:?set DOMAIN in .env}
       SERVER_NAME: ${SERVER_NAME:-}
       SERVER_COUNTRY: ${SERVER_COUNTRY:-}
+      SERVER_ADMINS: ${SERVER_ADMINS:-}
       # Voice when LIVEKIT_SECRET is set: LiveKit answers on the same domain (Caddyfile).
       SERVER_LIVEKITURL: ${LIVEKIT_SECRET:+wss://${DOMAIN}}
       SERVER_LIVEKITKEY: ${LIVEKIT_SECRET:+chaton}

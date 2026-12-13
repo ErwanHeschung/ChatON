@@ -547,6 +547,130 @@
         }
       }
 
+      @case ('instance') {
+        @if (admin(); as admin) {
+          <div class="group">
+            <div class="row">
+              <span class="label" i18n="@@admin.users">Accounts</span>
+              <span class="value">{{ admin.users }}</span>
+            </div>
+            <div class="row">
+              <span class="label" i18n="@@admin.voice">Voice and calls</span>
+              @if (admin.voice) {
+                <span class="badge" i18n="@@admin.on">On</span>
+              } @else {
+                <span class="badge" i18n="@@admin.off">Off</span>
+              }
+            </div>
+            <div class="row">
+              <div class="text">
+                <span class="label" i18n="@@admin.mode">Federation</span>
+                @switch (adminState()) {
+                  @case ('idle') {
+                    <span class="hint" i18n="@@admin.mode-hint"
+                      >Saved at once on the instance, for everyone on it.</span
+                    >
+                  }
+                  @case ('saving') {
+                    <span class="hint" i18n="@@nick.saving">Saving…</span>
+                  }
+                  @case ('invalid') {
+                    <span class="error" i18n="@@admin.invalid"
+                      >Not saved: an instance or a key isn't valid.</span
+                    >
+                  }
+                  @default {
+                    <span class="error" i18n="@@form.unknown-error"
+                      >Something went wrong. Try again, it works on my machine.</span
+                    >
+                  }
+                }
+              </div>
+              <div class="field">
+                <select
+                  #mode
+                  aria-label="Federation"
+                  i18n-aria-label="@@admin.mode"
+                  [value]="admin.mode"
+                  (change)="saveRules({ mode: $any(mode.value) })"
+                >
+                  <option value="blacklist" i18n="@@admin.blacklist">
+                    Every instance but the blocked ones
+                  </option>
+                  <option value="whitelist" i18n="@@admin.whitelist">Only the allowed ones</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          @if (admin.mode === 'whitelist') {
+            <h3 class="section-label" i18n="@@admin.allowed">Allowed instances</h3>
+          } @else {
+            <h3 class="section-label" i18n="@@admin.blocked-instances">Blocked instances</h3>
+          }
+          <div class="group">
+            @for (instance of admin.instances; track instance) {
+              <div class="row">
+                <span class="value"><span class="instance">&#64;</span>{{ instance }}</span>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  (click)="dropRule('instances', instance)"
+                  i18n="@@admin.remove"
+                >
+                  Remove
+                </button>
+              </div>
+            }
+            <form class="row move" (submit)="$event.preventDefault(); addRule('instances', domain)">
+              <div class="field">
+                <input
+                  #domain
+                  aria-label="Instance"
+                  i18n-aria-label="@@register.instance-label"
+                  placeholder="chaton.example"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+              <button type="submit" class="btn" i18n="@@admin.add">Add</button>
+            </form>
+          </div>
+
+          <h3 class="section-label" i18n="@@admin.blocked-keys">Blocked keys</h3>
+          <div class="group">
+            @for (key of admin.keys; track key) {
+              <div class="row">
+                <div class="key">
+                  <code [title]="key">{{ key }}</code>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  (click)="dropRule('keys', key)"
+                  i18n="@@admin.remove"
+                >
+                  Remove
+                </button>
+              </div>
+            }
+            <form class="row move" (submit)="$event.preventDefault(); addRule('keys', npub)">
+              <div class="field">
+                <input
+                  #npub
+                  aria-label="Key to block"
+                  i18n-aria-label="@@admin.key-label"
+                  placeholder="npub1…"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+              <button type="submit" class="btn" i18n="@@admin.add">Add</button>
+            </form>
+          </div>
+        }
+      }
+
       @case ('preferences') {
         <div class="group">
           <div class="row">

@@ -144,7 +144,7 @@ cd app && npm run build && ./node_modules/.bin/eslint src
 # server
 cd server && go vet ./... && go test ./...
 cd server && SERVER_PORT=:8080 SERVER_PUBLICURL=http://localhost:8080 go run ./cmd/server
-# autres variables : SERVER_DBPATH (chaton.bolt, bbolt), SERVER_NAME (nom de l'instance, NIP-11, affiché par les clients à côté du domaine ; aucun par défaut), SERVER_BLOCKEDPUBKEYS (hex, séparées par des virgules),
+# autres variables : SERVER_DBPATH (chaton.bolt, bbolt), SERVER_NAME (nom de l'instance, NIP-11, affiché par les clients à côté du domaine ; aucun par défaut), SERVER_BLOCKEDPUBKEYS (hex, séparées par des virgules), SERVER_ADMINS (npub ou hex, séparées par des virgules : page « Instance » de l'app, spec/federation.md § 6),
 # SERVER_RELAYKEY (hex, clé qui signe l'état des communautés ; sinon relay.key à côté de la base, à sauvegarder avec elle),
 # SERVER_BLOBDIR (fichiers envoyés, Blossom ; sinon blobs/ à côté de la base, index dans blobs.bolt),
 # SERVER_VAPIDKEY (base64url, signe les push ; sinon vapid.key à côté de la base, à sauvegarder avec elle),

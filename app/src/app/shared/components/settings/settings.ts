@@ -19,6 +19,7 @@ import {
   LucideInfo,
   LucideKeyRound,
   LucideMonitorSmartphone,
+  LucideServerCog,
   LucideShieldBan,
   LucideSlidersHorizontal,
   LucideUserRound,
@@ -28,6 +29,7 @@ import { LanguageToggle } from '@components/language-toggle/language-toggle';
 import { ProfileCard } from '@components/users/profile-card/profile-card';
 import { CmdError, LinkDone, LinkRequest } from '@models/Auth.model';
 import { splitHandle } from '@models/Dm.model';
+import { AdminView } from '@models/Network.model';
 import { AuthService } from '@services/auth.service';
 import { MediaService } from '@services/media.service';
 import { ShellService } from '@services/shell.service';
@@ -35,7 +37,14 @@ import { ConnectedUserStore } from '@stores/connected-user.store';
 import { DmStore } from '@stores/dm.store';
 
 type Section =
-  'profile' | 'account' | 'privacy' | 'devices' | 'notifications' | 'preferences' | 'about';
+  | 'profile'
+  | 'account'
+  | 'privacy'
+  | 'devices'
+  | 'notifications'
+  | 'preferences'
+  | 'instance'
+  | 'about';
 
 /**
  * Settings, full screen like the chat shell: sections in the frame, the open one in the sheet.
@@ -89,10 +98,15 @@ export class Settings {
         label: $localize`:@@settings.preferences:Preferences`,
         icon: LucideSlidersHorizontal,
       },
+      { id: 'instance', label: $localize`:@@settings.instance:Instance`, icon: LucideServerCog },
       { id: 'about', label: $localize`:@@settings.about:About`, icon: LucideInfo },
     ];
-    // Desktop notifies while running: nothing to set up there.
-    return all.filter((s) => s.id !== 'notifications' || this.account.push() !== 'unsupported');
+    // Desktop notifies while running: nothing to set up there. Instance: its admins only.
+    return all.filter(
+      (s) =>
+        (s.id !== 'notifications' || this.account.push() !== 'unsupported') &&
+        (s.id !== 'instance' || this.admin()),
+    );
   });
   protected readonly section = signal<Section>('profile');
   protected readonly current = computed(() => this.sections().find((s) => s.id === this.section()));
@@ -124,7 +138,14 @@ export class Settings {
   public readonly pictureState = signal<'idle' | 'sending' | 'done' | CmdError['code']>('idle');
   public readonly moving = signal<'idle' | 'moving' | CmdError['code']>('idle');
 
+  /** My instance, when I'm one of its admins (spec/federation.md § 6). */
+  protected readonly admin = signal<AdminView | null>(null);
+  protected readonly adminState = signal<'idle' | 'saving' | CmdError['code']>('idle');
+
   constructor() {
+    invoke<AdminView | null>('admin')
+      .then((v) => this.admin.set(v))
+      .catch(() => undefined);
     if (!this.dm.privacy()) void this.dm.loadPrivacy().catch(() => undefined);
     getVersion()
       .then((v) => this.version.set(v))
@@ -155,6 +176,34 @@ export class Settings {
       // ponytail: a reload resets every store to the new account, as after logout.
       .then(() => location.assign('/'))
       .catch((e: CmdError) => this.moving.set(e.code ?? 'internal'));
+  }
+
+  /** Saves my instance's rules with `change` applied; the instance answers with what it applies. */
+  protected saveRules(change: Partial<Pick<AdminView, 'mode' | 'instances' | 'keys'>>): void {
+    const cur = this.admin();
+    if (!cur) return;
+    const next = { mode: cur.mode, instances: cur.instances, keys: cur.keys, ...change };
+    this.adminState.set('saving');
+    invoke<AdminView>('set_rules', next)
+      .then((v) => {
+        this.admin.set(v);
+        this.adminState.set('idle');
+      })
+      .catch((e: CmdError) => this.adminState.set(e.code ?? 'internal'));
+  }
+
+  /** Adds the typed instance or key to its list, then clears the input. */
+  protected addRule(list: 'instances' | 'keys', input: HTMLInputElement): void {
+    const value = input.value.trim();
+    const cur = this.admin();
+    if (!value || !cur || cur[list].includes(value)) return;
+    input.value = '';
+    this.saveRules({ [list]: [...cur[list], value] });
+  }
+
+  protected dropRule(list: 'instances' | 'keys', value: string): void {
+    const cur = this.admin();
+    if (cur) this.saveRules({ [list]: cur[list].filter((v) => v !== value) });
   }
 
   protected open(section: Section): void {

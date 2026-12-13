@@ -480,6 +480,27 @@ async fn set_dm_timer(state: State<'_, App>, room: Vec<PublicKey>, ttl: u64) -> 
     Ok(session(&state).await?.set_dm_timer(&room, ttl).await?)
 }
 
+/// My instance's figures and rules, or null when I'm not one of its admins
+/// (spec/federation.md § 6).
+#[tauri::command]
+async fn admin(state: State<'_, App>) -> Res<Option<chaton_core::admin::AdminView>> {
+    Ok(session(&state).await?.admin().await?)
+}
+
+/// As an admin, replaces my instance's mode, blocked instances and keys.
+#[tauri::command]
+async fn set_rules(
+    state: State<'_, App>,
+    mode: String,
+    instances: Vec<String>,
+    keys: Vec<String>,
+) -> Res<chaton_core::admin::AdminView> {
+    Ok(session(&state)
+        .await?
+        .set_rules(&mode, &instances, &keys)
+        .await?)
+}
+
 /// As its creator, makes `members` the people of the MLS group `room`
 /// (spec § 15). Returns the conversation's new members.
 #[tauri::command]
@@ -1371,6 +1392,8 @@ pub fn run() {
             send_dm,
             name_group,
             set_dm_timer,
+            admin,
+            set_rules,
             set_room_members,
             leave_room,
             conversations,

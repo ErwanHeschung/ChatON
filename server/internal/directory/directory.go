@@ -60,6 +60,16 @@ func New(db *bbolt.DB, publicURL string) (*Directory, error) {
 	return &Directory{db, publicURL, relayURL, validator.New(), time.Now}, nil
 }
 
+// Users: how many handles this instance gave.
+func (d *Directory) Users() int {
+	n := 0
+	_ = d.db.View(func(tx *bbolt.Tx) error {
+		n = tx.Bucket(byPubKey).Stats().KeyN
+		return nil
+	})
+	return n
+}
+
 // IsLocal reports whether pubkey holds a handle on this instance. Fails closed.
 func (d *Directory) IsLocal(pubkey nostr.PubKey) bool {
 	local := false

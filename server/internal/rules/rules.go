@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"fiatjaf.com/nostr"
@@ -100,6 +101,7 @@ type Store struct {
 	cur   atomic.Pointer[Rules]
 	path  string
 	extra []string
+	save  sync.Mutex
 }
 
 // Open loads path; a missing file means the defaults (blacklist, nothing blocked).
@@ -130,17 +132,52 @@ func (s *Store) Reload() error {
 	return nil
 }
 
+// Mode: "blacklist" or "whitelist".
+func (r *Rules) Mode() string {
+	if r.Whitelist {
+		return "whitelist"
+	}
+	return "blacklist"
+}
+
+// FileKeys: the blocked keys from rules.yaml, without SERVER_BLOCKEDPUBKEYS
+// (Parse appends those last).
+func (s *Store) FileKeys() []nostr.PubKey {
+	keys := s.Get().Keys
+	return append([]nostr.PubKey{}, keys[:len(keys)-len(s.extra)]...)
+}
+
+// Save rewrites rules.yaml with this mode, instances and keys, keeping its
+// limits, and applies it at once. If they don't parse, nothing changes.
+func (s *Store) Save(mode string, instances, keys []string) error {
+	s.save.Lock()
+	defer s.save.Unlock()
+	data, err := yaml.Marshal(file{Mode: mode, Instances: instances, Keys: keys, Limits: s.Get().Limits})
+	if err != nil {
+		return fmt.Errorf("rules: %w", err)
+	}
+	r, err := Parse(data, s.extra)
+	if err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return fmt.Errorf("rules: %w", err)
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return fmt.Errorf("rules: %w", err)
+	}
+	s.cur.Store(r)
+	return nil
+}
+
 // Register serves GET /.well-known/chaton/rules: mode and instances, for the
 // clients of this instance, which apply them to DMs. Keys and limits stay private.
 func (s *Store) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /.well-known/chaton/rules", func(w http.ResponseWriter, _ *http.Request) {
 		r := s.Get()
-		mode := "blacklist"
-		if r.Whitelist {
-			mode = "whitelist"
-		}
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"mode": mode, "instances": append([]string{}, r.Instances...)})
+		_ = json.NewEncoder(w).Encode(map[string]any{"mode": r.Mode(), "instances": append([]string{}, r.Instances...)})
 	})
 }

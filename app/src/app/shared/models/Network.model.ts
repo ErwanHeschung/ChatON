@@ -13,3 +13,13 @@ export interface Instance {
   /** NIP-11 `relay_countries`, as its admin says (ISO 3166 alpha-2). */
   countries: string[];
 }
+
+/** My instance, as its admins see it (core `admin::AdminView`). */
+export interface AdminView {
+  users: number;
+  voice: boolean;
+  mode: 'blacklist' | 'whitelist';
+  instances: string[];
+  /** Blocked keys, as npubs. */
+  keys: string[];
+}

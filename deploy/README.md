@@ -61,7 +61,7 @@ Les messages privés sont chiffrés de bout en bout. Même avec la sauvegarde, l
 
 ## Règles de l'instance
 
-Le fichier `rules.yaml` se place dans le volume `data`. Il sert à bloquer des instances ou des clés et à régler les limites de débit (format : `spec/federation.md` § 6). Pour le recharger sans redémarrer :
+Avec ta clé dans `SERVER_ADMINS` (`.env`), l'app montre une page « Instance » dans ses réglages : nombre d'utilisateurs, mode, instances et clés bloquées, enregistrés aussitôt. Sinon, le fichier `rules.yaml` se place dans le volume `data`. Il sert à bloquer des instances ou des clés et à régler les limites de débit (format : `spec/federation.md` § 6). Pour le recharger sans redémarrer :
 
 ```bash
 docker compose kill -s HUP chaton

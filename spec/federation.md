@@ -146,3 +146,11 @@ limits:
 - **Ce que le client applique** : les **MP**. Le serveur ne sait pas d'où vient un gift wrap (clé jetable, contenu chiffré). Le client de ses utilisateurs lit les règles publiées et écarte, après déchiffrement, un MP dont l'instance vérifiée (tag `nip05`, `protocol.md` § 5) est refusée, ou, en liste blanche, dont l'instance est inconnue. Un client modifié peut l'ignorer : c'est alors le choix de son utilisateur.
 - **Où est une instance** : son admin le déclare dans le champ standard NIP-11 `relay_countries` (codes ISO 3166 alpha-2, `SERVER_COUNTRY`). Le client place sur sa carte du réseau les instances qu'il connaît déjà (la sienne, celles de ses contacts et de ses communautés), et demande à chacune son document NIP-11 pour savoir si elle répond. Aucun annuaire ni service de géolocalisation : rien n'est révélé à un tiers.
 - **Trois niveaux de blocage** : l'instance (ces règles, par l'admin), la communauté (retrait d'un membre, par ses modérateurs, `protocol.md` § 9), l'utilisateur (`10000`, `protocol.md` § 5).
+
+### Administrer depuis l'app
+
+Les clés de `SERVER_ADMINS` (npub ou hex, séparées par des virgules) administrent l'instance depuis leur client. Sans cette variable, rien ne s'administre à distance : on édite `rules.yaml`.
+
+- `GET /api/admin`, signé en NIP-98 : `{"users": <handles réservés>, "voice": bool, "mode", "instances": […], "keys": [<hex>…]}`. `keys` : celles de `rules.yaml`, pas celles de `SERVER_BLOCKEDPUBKEYS`, qui restent bloquées sans être modifiables. `403` pour une autre clé : c'est ainsi qu'un client sait s'il montre la page d'administration.
+- `PUT /api/admin/rules`, signé en NIP-98, corps `{"mode", "instances", "keys"}` : le serveur réécrit `rules.yaml` (en gardant `limits`, écrites en entier, valeurs par défaut comprises, mais pas les commentaires) et l'applique aussitôt. `400` si le mode n'est ni `blacklist` ni `whitelist` ou si une clé n'est pas valide ; le fichier reste alors tel quel. Réponse : comme `GET`.
+- Ce qui ne s'administre pas ainsi : les débits (lus au démarrage), les handles, et rien de ce que le serveur ne peut déjà voir.

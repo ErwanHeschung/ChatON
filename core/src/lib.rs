@@ -6,6 +6,7 @@
 //! Secrets go through `keyring-core`'s default store: the app must call
 //! `keyring_core::set_default_store` with its platform store at startup.
 
+pub mod admin;
 pub mod automod;
 pub mod block;
 pub mod calendar;

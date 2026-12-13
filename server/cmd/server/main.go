@@ -14,6 +14,7 @@ import (
 	"fiatjaf.com/nostr/eventstore/boltdb"
 
 	"github.com/ErwanHeschung/ChatON/server/configs"
+	"github.com/ErwanHeschung/ChatON/server/internal/admin"
 	"github.com/ErwanHeschung/ChatON/server/internal/community"
 	"github.com/ErwanHeschung/ChatON/server/internal/configloader"
 	"github.com/ErwanHeschung/ChatON/server/internal/directory"
@@ -110,6 +111,15 @@ func main() {
 
 	// Voice (spec § 11): only next to a LiveKit server.
 	lk := voice.Config{URL: s.LiveKitURL, Key: s.LiveKitKey, Secret: s.LiveKitSecret}
+	// Administration from the app (spec/federation.md § 6): only for SERVER_ADMINS.
+	if len(s.Admins) > 0 {
+		admins, err := admin.ParseKeys(s.Admins)
+		if err != nil {
+			log.Fatal("SERVER_ADMINS: ", err)
+		}
+		a := &admin.Admin{Admins: admins, Rules: instanceRules, Users: dir.Users, Voice: lk != voice.Config{}, PublicURL: strings.TrimSuffix(s.PublicURL, "/")}
+		a.Register(mux)
+	}
 	switch {
 	case lk == voice.Config{}:
 		log.Println("Voice off: set SERVER_LIVEKITURL, SERVER_LIVEKITKEY and SERVER_LIVEKITSECRET")

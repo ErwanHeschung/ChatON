@@ -22,6 +22,7 @@ type ServerConfig struct {
 	DBPath           string   // SERVER_DBPATH, bbolt file (events + handles)
 	Name             string   // SERVER_NAME, shown in NIP-11 and by clients next to the domain (none by default)
 	BlockedPubkeys   []string // SERVER_BLOCKEDPUBKEYS, comma-separated hex keys
+	Admins           []string // SERVER_ADMINS, comma-separated hex keys: administer the instance from the app
 	RelayKey         string   // SERVER_RELAYKEY, hex: signs group state; default relay.key next to the DB
 	BlobDir          string   // SERVER_BLOBDIR, uploaded files; default blobs/ next to the DB
 	VAPIDKey         string   // SERVER_VAPIDKEY, base64url P-256: signs pushes; default vapid.key next to the DB

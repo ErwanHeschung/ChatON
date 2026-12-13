@@ -2815,3 +2815,14 @@ async fn disappearing_messages() {
     .await;
     assert!(theirs.iter().all(|m| m.id != gone.id), "bob still shows it");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server, see the module docs"]
+async fn only_admins_see_the_admin_page() {
+    let (server, _) = setup();
+    let alice = Session::register(&temp_dir("admin"), &server, &unique("admin"))
+        .await
+        .unwrap();
+    assert_eq!(alice.admin().await.unwrap(), None);
+    assert!(alice.set_rules("blacklist", &[], &[]).await.is_err());
+}
