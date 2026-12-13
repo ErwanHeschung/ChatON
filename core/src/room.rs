@@ -15,6 +15,7 @@ use openmls::prelude::MlsGroup;
 
 use crate::community::{host_of, random_id, tag_values};
 use crate::dm::{self, Message};
+use crate::media::{self, Attachment};
 use crate::mls::{self, Audience, Mls, Opened};
 use crate::session::{Session, TIMEOUT};
 use crate::{Error, Result, event};
@@ -477,6 +478,51 @@ impl Session {
                 Some(m)
             })
             .collect())
+    }
+
+    /// For a device I link (spec § 8, Historique des MP): my markers, then my
+    /// kept rumors newest first, up to a file's size; uploaded encrypted.
+    /// `None`: nothing to hand over.
+    pub(crate) async fn upload_history(&self) -> Result<Option<Attachment>> {
+        let me = self.account().pubkey;
+        let db = self.client.database();
+        let gone = db.query(Filter::new().author(me).kind(GONE)).await?;
+        let kept = db.query(Filter::new().author(me).kind(OPENED)).await?;
+        if kept.is_empty() {
+            return Ok(None);
+        }
+        let (mut items, mut size) = (Vec::new(), 2);
+        for ev in gone.iter().chain(kept.iter()) {
+            let json = serde_json::to_string(ev)?;
+            size += json.len() + 1;
+            if size > media::MAX_SIZE {
+                break; // ponytail: older messages past 25 MB stay behind
+            }
+            items.push(json);
+        }
+        let plain = format!("[{}]", items.join(","));
+        let (cipher, mut history) = media::encrypt(plain.as_bytes(), "application/json", "")?;
+        let relay = &self.account().relay;
+        history.url = media::upload(&self.keys, relay, cipher, "application/octet-stream").await?;
+        Ok(Some(history))
+    }
+
+    /// On a device just linked: takes `history` from my instance, keeps what
+    /// is mine and of the right kinds, then deletes the file.
+    pub(crate) async fn import_history(&self, history: &Attachment) -> Result<()> {
+        let relay = media::host(&self.account().relay).unwrap_or_default();
+        let hash = media::allowed(&history.url, &[relay])
+            .filter(|h| *h == history.sha256)
+            .ok_or_else(|| Error::Invalid("history not on my instance".into()))?;
+        let plain = media::decrypt(history, &media::download(&history.url, &hash).await?)?;
+        let me = self.account().pubkey;
+        let db = self.client.database();
+        for ev in serde_json::from_slice::<Vec<Event>>(&plain)? {
+            if ev.pubkey == me && [OPENED, GONE].contains(&ev.kind) && ev.verify().is_ok() {
+                db.save_event(&ev).await?;
+            }
+        }
+        media::delete(&self.keys, &history.url, &hash).await
     }
 
     /// Rooms from the welcomes in my gift wraps (to me, or from my own devices).

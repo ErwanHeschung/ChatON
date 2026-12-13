@@ -197,13 +197,23 @@ Tous les messages sont des événements **éphémères** de kind `24135` (le rel
 | 4 | A | `refused` | — | l'utilisateur a refusé |
 | 4 | A | `failed` | — | `hello` indéchiffrable : mauvais code |
 | 5 | B | `done` | `data` | `"ok"`, chiffré avec `K` |
+| 6 | A | `history` | `data` (facultatif) | où trouver l'historique (ci-dessous), en JSON chiffré avec `K` ; absent s'il n'y a rien |
 
 - **SPAKE2** sur Ed25519 (crate RustCrypto `spake2`) : mot de passe = le secret du code (6 caractères), identités `"chaton-link-v0|A|" + handle` et `"chaton-link-v0|B|" + handle`. La sortie (32 octets) est la clé `K`.
 - **Chiffrement** : NIP-44 v2, avec `K` utilisée directement comme clé de conversation.
 - **Ordre** : un événement éphémère n'est livré qu'aux abonnés présents. A s'abonne au canal dès qu'il affiche le code ; B s'abonne **avant** de publier, puis parle en premier. A répond au premier message sans action de l'utilisateur : si B n'a pas de réponse en 10 secondes, aucun appareil n'affiche ce code (expiré ou faux). L'abonnement de B compte comme un auditeur, le relais ne signale donc pas de diffusion « dans le vide ».
 - A n'accepte que la **première** clé jetable de B qui se présente ; chaque côté ignore ses propres événements.
 - B vérifie que la clé reçue correspond à la clé publique que l'annuaire associe au handle (NIP-05) avant de l'enregistrer.
-- Rien d'autre ne passe : avec la clé, B déchiffre la partie privée de ma `10009`, qui porte mes communautés et leurs clés de métadonnées (§ 13).
+- Avec la clé, B déchiffre la partie privée de ma `10009`, qui porte mes communautés et leurs clés de métadonnées (§ 13).
+
+### Historique des MP
+
+B ne peut pas déchiffrer les messages MLS d'avant son entrée (§ 15) : A lui passe ceux qu'il a ouverts.
+
+- Après le `done`, A met ses rumeurs gardées (`4444`) et ses marqueurs de salons finis (`4445`), en un tableau JSON d'événements, dans un fichier chiffré comme une pièce jointe (§ 10 : AES-256-GCM, clé neuve), déposé sur le Blossom de son instance. Les marqueurs d'abord, puis les messages du plus récent au plus ancien, jusqu'à 25 Mo.
+- Le `history` porte `{"url", "sha256", "plain_sha256", "key", "nonce"}` (les champs d'une pièce jointe). La clé du fichier ne passe que sous `K` : ni le relais ni qui volerait plus tard le `nsec` ne la retrouve.
+- B attend le `history` 60 secondes au plus (un A d'avant ne l'envoie pas). Il ne télécharge que sur l'instance de son compte, vérifie les empreintes, garde les événements signés par sa clé et de kind `4444` ou `4445`, puis supprime le fichier (BUD-02). L'historique est un plus : s'il échoue, la liaison reste faite.
+- Les communautés ne sont pas concernées : un nouvel appareil y lit ce qui suit son entrée (`security.md`).
 
 ### Ce que ça protège
 
@@ -698,7 +708,7 @@ Mêmes suite, credential, enveloppes et vérifications qu'au § 13 (`9012`, `901
 - **KeyPackage** : chaque appareil publie sur le relais de son instance un `30443` `["d", <id de l'appareil>], ["mls_protocol_version", "1.0"], ["mls_ciphersuite", "0x0001"]`, contenu = son KeyPackage MLS en base64 (vecteur `key_package`). Sa credential a pour identité ma clé Nostr, auteur de l'événement ; il porte l'extension *last resort* (déclarée aussi dans les capacités de sa feuille, sinon il n'est pas valide), donc sert plusieurs fois. L'appareil le remplace à chaque démarrage. Lisible par tous.
 - **Créer** : le créateur publie le `9014`, crée le groupe, publie son `9013` d'epoch 0, puis un commit qui ajoute **tous les appareils connus** des autres membres (leurs `30443`, lus sur les relais de leur handle, `federation.md` § 3), avec un `add` par clé.
 - **Welcome** : le créateur envoie le Welcome MLS à chaque membre ajouté, dans un **gift wrap** (NIP-59, comme un MP) : rumeur `444` `["h", R], ["relay", <url du relais hôte>], ["nip05", <handle du créateur>]`, contenu = Welcome en base64 (vecteur `dm_welcome_rumor`, non signée). Le destinataire vérifie ce handle (§ 5) et n'accepte le salon que si le relais est sur l'instance de ce handle. Chaque appareil y trouve sa part (le Welcome est chiffré pour l'init key de son KeyPackage) et entre au groupe à cet epoch : il lit **le premier message**, même envoyé pendant qu'il était hors ligne.
-- **Plus tard** (nouvel appareil, appareil sans `30443`, groupe recréé) : external commit sur le dernier `9013`, comme au § 13. L'appareil lit ce qui suit son entrée : un appareil lié ne voit pas l'historique MLS d'avant sa liaison.
+- **Plus tard** (nouvel appareil, appareil sans `30443`, groupe recréé) : external commit sur le dernier `9013`, comme au § 13. L'appareil lit ce qui suit son entrée ; un appareil lié reçoit le reste de l'appareil qui le lie (§ 8, « Historique des MP »).
 - **Ajouter quelqu'un** : le propriétaire publie un nouveau `9014`, puis un commit avec ses appareils et un Welcome, comme à la création. **Retirer** : un nouveau `9014` sans lui ; les clients retirent ses feuilles (§ 13, « Suivre les membres »).
 - Côté client, seul un **groupe** (3 membres ou plus) change de membres, et il en garde au moins 3 : un 1:1 reste un 1:1 (§ 5). Ajouter à un 1:1 crée un nouveau groupe. Chaque nouveau membre doit avoir un `30443`.
 - **Prévenir qui est retiré** : il ne lit plus R, pas même le `9014` qui le retire. Le propriétaire lui envoie donc, dans un gift wrap, une rumeur `9016` `["h", R]` au contenu vide (vecteur `dm_removed_rumor`). Son client ne la croit que si son auteur est le propriétaire de R.

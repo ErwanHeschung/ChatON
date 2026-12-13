@@ -189,9 +189,19 @@ async fn a_second_device_links_with_a_code() {
         .await
         .unwrap();
     let handle = alice.account().handle.clone();
+    // Device A listens, and opens Bob's DM: it has something to hand over.
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let listener = alice.clone();
+    tokio::spawn(async move { listener.listen(move |u| dms(&tx, u)).await });
+    tokio::time::sleep(Duration::from_millis(1100)).await;
     bob.send_dm(&[alice.account().pubkey], "hello Alice")
         .await
         .unwrap();
+    let got = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+        .await
+        .expect("device A got nothing")
+        .unwrap();
+    assert_eq!(got.text, "hello Alice");
 
     // Device A shows a code; the new device types it, A confirms.
     let offer = LinkOffer::new(&alice).await.unwrap();
@@ -205,15 +215,12 @@ async fn a_second_device_links_with_a_code() {
         .unwrap();
     assert_eq!(a_side.await.unwrap().unwrap(), "laptop");
     assert_eq!(laptop.account().npub, alice.account().npub);
-    // In MLS, a linked device reads what follows its entry, not before (spec § 15).
+    // MLS can't give it what came before its entry: device A hands it over (spec § 8).
     let history = laptop.messages(&[bob.account().pubkey]).await.unwrap();
-    assert!(history.is_empty(), "{history:?}");
+    let texts: Vec<_> = history.iter().map(|m| m.text.as_str()).collect();
+    assert_eq!(texts, ["hello Alice"]);
 
     // What the laptop sends shows up live on device A (its self copy).
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let listener = alice.clone();
-    tokio::spawn(async move { listener.listen(move |u| dms(&tx, u)).await });
-    tokio::time::sleep(Duration::from_millis(1100)).await;
     laptop
         .send_dm(&[bob.account().pubkey], "from my laptop")
         .await

@@ -191,6 +191,19 @@ pub(crate) async fn upload(keys: &Keys, relay: &str, bytes: Vec<u8>, mime: &str)
     Ok(descriptor.url.to_string())
 }
 
+/// Deletes my blob at `url` (BUD-02).
+pub(crate) async fn delete(keys: &Keys, url: &str, sha256: &str) -> Result<()> {
+    let mut base = Url::parse(url).map_err(|e| Error::Invalid(e.to_string()))?;
+    base.set_path("/");
+    let hash = sha256
+        .parse()
+        .map_err(|_| Error::Invalid("bad sha256".into()))?;
+    BlossomClient::new(base)
+        .delete_blob(hash, None, keys)
+        .await
+        .map_err(|e| Error::Server(format!("delete: {e}")))
+}
+
 /// Downloads `url` (at most `MAX_SIZE`, plus the AES tag) and checks its sha256.
 pub(crate) async fn download(url: &str, sha256: &str) -> Result<Vec<u8>> {
     let mut resp = reqwest::Client::builder()
