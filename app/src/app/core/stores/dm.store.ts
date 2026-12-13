@@ -90,6 +90,16 @@ export const DmStore = signalStore(
     // Same path for incoming (`dm` event) and sent messages.
     const receive = (message: DmMessage) => {
       const key = roomKey(message.room);
+      if (message.edited) {
+        // An edit: the message as it now reads, in its place (spec § 5).
+        patchState(store, (s) => ({
+          conversations: s.conversations.map((c) =>
+            roomKey(c.room) === key && c.last.id === message.id ? { ...c, last: message } : c,
+          ),
+          messages: s.messages.map((m) => (m.id === message.id ? message : m)),
+        }));
+        return;
+      }
       patchState(store, (s) => {
         const old = s.conversations.find((c) => roomKey(c.room) === key);
         // Core sends what it knows; a request ends when I write (spec § 5).
@@ -210,6 +220,18 @@ export const DmStore = signalStore(
       async send(text: string) {
         if (text.trim()) {
           await deliver((room) => invoke<DmMessage>('send_dm', { room, text }));
+        }
+      },
+
+      /** Changes the text of my message `id` in the open conversation. */
+      async edit(id: string, text: string) {
+        const key = store.selected();
+        if (!key || !text.trim()) return;
+        try {
+          receive(await invoke<DmMessage>('edit_dm', { room: key.split(','), id, text }));
+          patchState(store, { sendError: null });
+        } catch (e) {
+          patchState(store, { sendError: code(e) });
         }
       },
 

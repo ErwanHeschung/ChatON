@@ -403,6 +403,15 @@ export const CommunityStore = signalStore(
           patchState(store, { replyTo: id });
         },
 
+        /** Changes the text of my message `id` of the open channel, and whom it mentions. */
+        async edit(id: string, text: string, mentions: string[]) {
+          const [community, channel] = [store.selected(), store.channel()];
+          if (!text.trim() || !channel) return;
+          const res = await run('edit_message', { community, channel, id, text, mentions });
+          patchState(store, { sendError: res.ok ? null : store.error() });
+          if (res.ok) await refresh(channel);
+        },
+
         /** Adds (`on`) or takes back my `emoji` on message `id` of the open channel. */
         async react(id: string, emoji: string, on: boolean) {
           const [community, channel] = [store.selected(), store.channel()];

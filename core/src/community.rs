@@ -327,6 +327,8 @@ pub struct ChannelMessage {
     pub mentions: Vec<String>,
     /// It mentions me (and isn't mine).
     pub mention: bool,
+    /// When its author last edited it (spec § 9, Modification).
+    pub edited: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1078,6 +1080,31 @@ impl Session {
         message(&ev).ok_or_else(|| Error::Invalid("empty message".into()))
     }
 
+    /// Replaces the text of my message `id` of `channel` with `text`, and its
+    /// mentions with `mentions` (spec § 9, Modification).
+    pub async fn edit_message(
+        &self,
+        community: &str,
+        channel: &str,
+        id: EventId,
+        text: &str,
+        mentions: &[String],
+    ) -> Result<()> {
+        if self.author_of(id).await? != self.account().pubkey {
+            return Err(Error::Invalid("not my message".into()));
+        }
+        let mut tags = vec![Tag::parse(["edit", &id.to_hex()])?];
+        for m in mentions {
+            tags.push(match PublicKey::from_hex(m) {
+                Ok(pk) => Tag::public_key(pk),
+                Err(_) => Tag::parse(["mention", m])?,
+            });
+        }
+        self.seal_event(community, channel, Kind::ChatMessage, tags, text)
+            .await
+            .map(drop)
+    }
+
     /// Reacts to message `id` of `channel` with `emoji` (NIP-25).
     pub async fn react(
         &self,
@@ -1409,7 +1436,18 @@ impl Session {
             }
         };
         let allowed = match ev.kind {
-            Kind::ChatMessage => tag_values(&ev, "mention").all(|r| mentionable(&policy, can, r)),
+            Kind::ChatMessage => {
+                let edits = match edit_of(&ev) {
+                    // An edit: of my own message, here, not of an edit.
+                    Some(id) => target(&id.to_hex()).await.is_some_and(|t| {
+                        t.kind == Kind::ChatMessage
+                            && t.pubkey == ev.pubkey
+                            && edit_of(&t).is_none()
+                    }),
+                    None => true,
+                };
+                edits && tag_values(&ev, "mention").all(|r| mentionable(&policy, can, r))
+            }
             Kind::Reaction => {
                 let to = target(tag_values(&ev, "e").next()?).await?;
                 let again = Filter::new()
@@ -1765,6 +1803,12 @@ impl Session {
 
     /// What a message, reaction, deletion or pin list changes.
     async fn message_update(&self, ev: &Event) -> Option<Update> {
+        if ev.kind == Kind::ChatMessage && edit_of(ev).is_some() {
+            // Not a new message: its channel just reads again.
+            return Some(Update::ChannelChanged {
+                channel: tag_values(ev, "h").next()?.to_string(),
+            });
+        }
         if ev.kind == Kind::ChatMessage {
             if self.blocks().await.ok()?.keys.contains(&ev.pubkey) {
                 return None;
@@ -1936,9 +1980,11 @@ impl Session {
         let deletions = db.query(in_channel.kind(Kind::GroupDeleteEvent)).await?;
         let gone: HashSet<&str> = deletions.iter().flat_map(|d| tag_values(d, "e")).collect();
         let blocked = self.blocks().await?.keys;
-        let shown = new
-            .iter()
-            .filter(|ev| !blocked.contains(&ev.pubkey) && !gone.contains(ev.id.to_hex().as_str()));
+        let shown = new.iter().filter(|ev| {
+            !blocked.contains(&ev.pubkey)
+                && !gone.contains(ev.id.to_hex().as_str())
+                && edit_of(ev).is_none()
+        });
         Ok(count_unread(shown, self.account().pubkey, roles))
     }
 
@@ -2426,16 +2472,26 @@ fn message(ev: &Event) -> Option<ChannelMessage> {
         }),
         reactions: Vec::new(),
         pinned: false,
-        mentions: ev
-            .tags
-            .iter()
-            .filter_map(|t| match t.as_slice() {
-                [k, v, ..] if k == "p" || k == "mention" => Some(v.clone()),
-                _ => None,
-            })
-            .collect(),
+        mentions: mentions_of(ev),
         mention: false,
+        edited: None,
     })
+}
+
+/// The message `ev` edits (spec § 9, Modification), if it's an edit.
+pub(crate) fn edit_of(ev: &Event) -> Option<EventId> {
+    EventId::from_hex(tag_values(ev, "edit").next()?).ok()
+}
+
+/// Who `ev` mentions: keys (hex), role ids, `everyone`.
+fn mentions_of(ev: &Event) -> Vec<String> {
+    ev.tags
+        .iter()
+        .filter_map(|t| match t.as_slice() {
+            [k, v, ..] if k == "p" || k == "mention" => Some(v.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The event in a 9011 opened in `group`, if the envelope vouches for it
@@ -2516,10 +2572,22 @@ fn visible<'a>(
     let deleted: HashSet<String> = deletions
         .flat_map(|d| tag_values(d, "e").map(str::to_string).collect::<Vec<_>>())
         .collect();
-    let mut all: Vec<ChannelMessage> = messages
+    let (edits, originals): (Vec<&Event>, Vec<&Event>) = messages
         .filter(|m| !deleted.contains(&m.id.to_hex()))
-        .filter_map(message)
-        .collect();
+        .partition(|m| edit_of(m).is_some());
+    let mut all: Vec<ChannelMessage> = originals.into_iter().filter_map(message).collect();
+    for m in &mut all {
+        // By its author only: the newest wins (spec § 9, Modification).
+        let newest = edits
+            .iter()
+            .filter(|e| e.pubkey == m.author && edit_of(e) == Some(m.id))
+            .max_by_key(|e| (e.created_at, e.id));
+        if let Some(e) = newest {
+            m.text.clone_from(&e.content);
+            m.mentions = mentions_of(e);
+            m.edited = Some(e.created_at);
+        }
+    }
     all.sort_by_key(|m| (m.created_at, m.id));
     all
 }
@@ -2561,6 +2629,44 @@ mod tests {
             .custom_created_at(Timestamp::from_secs(at))
             .finalize(keys)
             .unwrap()
+    }
+
+    #[test]
+    fn the_newest_edit_by_its_author_wins() {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
+        let text = |keys: &Keys, tags: &[&[&str]], at: u64, content: &str| {
+            EventBuilder::new(Kind::ChatMessage, content)
+                .tags(tags.iter().map(|t| Tag::parse(t.iter().copied()).unwrap()))
+                .custom_created_at(Timestamp::from_secs(at))
+                .finalize(keys)
+                .unwrap()
+        };
+        let first = text(&alice, &[&["h", "c"]], 1, "helo");
+        let id = first.id.to_hex();
+        let edit = |keys: &Keys, at: u64, content: &str| {
+            text(keys, &[&["h", "c"], &["edit", &id]], at, content)
+        };
+        let (old, new, forged) = (
+            edit(&alice, 2, "hello"),
+            edit(&alice, 3, "hello!"),
+            edit(&bob, 4, "hacked"),
+        );
+        let shown = visible(
+            [&first, &new, &old, &forged].into_iter(),
+            std::iter::empty(),
+        );
+        assert_eq!(shown.len(), 1);
+        assert_eq!(
+            (shown[0].text.as_str(), shown[0].edited),
+            ("hello!", Some(Timestamp::from_secs(3)))
+        );
+        let deletion = ev(
+            &alice,
+            Kind::GroupDeleteEvent,
+            &[&["h", "c"], &["e", &id]],
+            5,
+        );
+        assert!(visible([&first, &new].into_iter(), [&deletion].into_iter()).is_empty());
     }
 
     #[test]

@@ -14,6 +14,8 @@ export interface DmMessage {
   attachment: Attachment | null;
   /** A call invite or its end (empty text then). */
   call: { id: string; ended: boolean } | null;
+  /** When its author last edited it (unix seconds). */
+  edited: number | null;
 }
 
 export interface Peer {

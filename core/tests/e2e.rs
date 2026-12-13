@@ -121,6 +121,27 @@ async fn two_users_find_each_other_and_exchange_dms() {
     assert_eq!(bob_convs.len(), 1);
     assert_eq!(bob_convs[0].last.text, "salut Alice");
 
+    // Alice fixes her first message: Bob gets it as it now reads (spec § 5).
+    let fixed = alice
+        .edit_dm(&[peer.pubkey], sent.id, "salut Bob 👋 !")
+        .await
+        .unwrap();
+    assert_eq!((fixed.id, fixed.edited.is_some()), (sent.id, true));
+    let got = loop {
+        let m = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .expect("bob got no edit")
+            .unwrap();
+        if m.id == sent.id {
+            break m;
+        }
+    };
+    assert_eq!(
+        (got.text.as_str(), got.edited.is_some()),
+        ("salut Bob 👋 !", true)
+    );
+    assert!(bob.edit_dm(&[got.sender], sent.id, "piraté").await.is_err());
+
     // In MLS (spec § 15): Bob's gift wraps hold a welcome and wakes, no message.
     let kinds = rumor_kinds(&host, &bob.export_key()).await;
     assert!(
@@ -148,7 +169,7 @@ async fn two_users_find_each_other_and_exchange_dms() {
         .into_iter()
         .map(|m| m.text)
         .collect();
-    assert_eq!(texts, ["salut Bob 👋", "salut Alice"]);
+    assert_eq!(texts, ["salut Bob 👋 !", "salut Alice"]);
 
     // The handle is taken, and a key that isn't Bob's can't log in as Bob.
     let taken = Session::register(&temp_dir("mallory"), &server, &alice_name).await;
@@ -1885,6 +1906,23 @@ async fn replies_reactions_and_pins() {
     let got = eventually("alice has the reply", || seen(alice.clone(), reply.id)).await;
     let parent = got.reply_to.unwrap();
     assert_eq!((parent.id, parent.author), (hi.id, alice.account().pubkey));
+
+    // An edit: the new text, marked edited, for everyone; only by its author.
+    alice
+        .edit_message(&community.id, &general, hi.id, "Qui a faim ? 🍕", &[])
+        .await
+        .unwrap();
+    let got = eventually("bob sees the edit", || {
+        let seen = seen(bob.clone(), hi.id);
+        async move { seen.await.filter(|m| m.edited.is_some()) }
+    })
+    .await;
+    assert_eq!(got.text, "Qui a faim ? 🍕");
+    assert!(
+        bob.edit_message(&community.id, &general, hi.id, "piraté", &[])
+            .await
+            .is_err()
+    );
 
     // A reaction: counted, mine for Bob only, then taken back.
     bob.react(&community.id, &general, hi.id, "🐱")

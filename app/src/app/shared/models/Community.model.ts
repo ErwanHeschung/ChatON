@@ -225,6 +225,8 @@ export interface ChannelMessage {
   mentions: string[];
   /** It mentions me (and isn't mine). */
   mention: boolean;
+  /** When its author last edited it (unix seconds). */
+  edited: number | null;
 }
 
 export interface Reaction {

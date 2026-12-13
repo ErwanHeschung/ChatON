@@ -40,6 +40,8 @@ export class Chat {
   /** Who `@` may mention (channels). */
   public readonly candidates = input<MentionCandidate[]>([]);
   public readonly file = output<File>();
+  /** My message `id` now reads `text`. */
+  public readonly edit = output<{ id: string; text: string }>();
   /** Id of a message to delete. */
   public readonly remove = output<string>();
   /** Join the call a note announces (its message). */

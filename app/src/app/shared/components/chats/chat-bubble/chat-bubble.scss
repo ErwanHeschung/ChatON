@@ -274,3 +274,15 @@ img.attachment {
     background-color: rgb(var(--accent-rgb) / 0.2);
   }
 }
+
+// Changing my message: the field takes the text's place.
+textarea.edit {
+  display: block;
+  max-width: 75ch;
+}
+
+.edited {
+  margin-left: var(--space-1);
+  color: var(--content-tertiary);
+  font-size: var(--text-xs);
+}

@@ -48,6 +48,22 @@ pub struct Message {
     /// The author's presence key and relay (`presence` tag, spec § 12).
     #[serde(skip)]
     pub(crate) presence: Option<(PublicKey, String)>,
+    /// The message this one edits (spec § 5, Modifier un message): applied
+    /// by `Session::messages_all`, never shown on its own.
+    #[serde(skip)]
+    pub(crate) edit: Option<EventId>,
+    /// When its author last edited it.
+    pub edited: Option<Timestamp>,
+}
+
+impl Message {
+    /// Text that an edit by its author may replace.
+    pub(crate) fn editable(&self) -> bool {
+        self.edit.is_none()
+            && self.call.is_none()
+            && self.attachment.is_none()
+            && !self.text.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -109,6 +125,21 @@ pub fn wrap(sender: &Keys, author: &[Tag], to: &[PublicKey], text: &str) -> Resu
         return Err(Error::Invalid("empty message".into()));
     }
     wrap_rumor(sender, author, to, Kind::PrivateDirectMessage, vec![], text)
+}
+
+/// Replaces the text of my message `id` in the conversation with `to` (spec § 5).
+pub fn wrap_edit(
+    sender: &Keys,
+    author: &[Tag],
+    to: &[PublicKey],
+    id: EventId,
+    text: &str,
+) -> Result<Wraps> {
+    if text.is_empty() {
+        return Err(Error::Invalid("empty message".into()));
+    }
+    let tags = vec![Tag::parse(["edit", &id.to_hex()])?];
+    wrap_rumor(sender, author, to, Kind::PrivateDirectMessage, tags, text)
 }
 
 /// Same, for an encrypted file already uploaded (kind 15, spec § 10).
@@ -296,6 +327,10 @@ pub(crate) fn read(
     };
     let subject = tag("subject").map(|s| s.chars().take(MAX_SUBJECT).collect::<String>());
     let nip05 = tag("nip05");
+    let edit = match tag("edit") {
+        Some(id) => Some(EventId::from_hex(&id).map_err(|_| reject())?),
+        None => None,
+    };
     let presence = rumor.tags.iter().find_map(|t| match t.as_slice() {
         [k, pk, relay, ..] if k == "presence" && relay.starts_with("ws") => {
             Some((PublicKey::from_hex(pk).ok()?, relay.clone()))
@@ -323,6 +358,12 @@ pub(crate) fn read(
     } else {
         return Err(reject());
     };
+    // An edit carries text only.
+    if edit.is_some()
+        && (call.is_some() || attachment.is_some() || subject.is_some() || rumor.content.is_empty())
+    {
+        return Err(reject());
+    }
     let members: Vec<PublicKey> = rumor.tags.public_keys().collect();
     let room = room(sender, &members);
     if room.len() < 2 || room.len() > max || !room.contains(&me) {
@@ -339,6 +380,8 @@ pub(crate) fn read(
         call,
         nip05,
         presence,
+        edit,
+        edited: None,
     })
 }
 
@@ -347,6 +390,33 @@ mod tests {
     use super::*;
     use nostr::nips::nip44::{self, Version};
     use nostr::prelude::EventBuilder;
+
+    #[test]
+    fn an_edit_carries_text_only() {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
+        let id = EventId::from_byte_array([7; 32]);
+        let wraps = wrap_edit(&alice, &[], &[bob.public_key()], id, "fixed").unwrap();
+        let m = unwrap(&bob, &wraps.members[0].1).unwrap();
+        assert_eq!(
+            (m.edit, m.text.as_str(), m.editable()),
+            (Some(id), "fixed", false)
+        );
+        assert!(wrap_edit(&alice, &[], &[bob.public_key()], id, "").is_err());
+        let with_subject = vec![
+            Tag::parse(["edit", &id.to_hex()]).unwrap(),
+            Tag::parse(["subject", "x"]).unwrap(),
+        ];
+        let wraps = wrap_rumor(
+            &alice,
+            &[],
+            &[bob.public_key()],
+            Kind::PrivateDirectMessage,
+            with_subject,
+            "x",
+        )
+        .unwrap();
+        assert!(unwrap(&bob, &wraps.members[0].1).is_err());
+    }
 
     #[test]
     fn call_round_trip_keeps_the_key_from_the_ui() {

@@ -3,16 +3,20 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
+  ElementRef,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { AsyncPipe, DatePipe } from '@angular/common';
 import {
   LucideDownload,
   LucideDynamicIcon,
   LucideFile,
+  LucidePencil,
   LucidePhone,
   LucidePhoneOff,
   LucidePin,
@@ -59,6 +63,20 @@ export class ChatBubble {
   /** Same author as the message above, shortly after: no avatar or name. */
   public readonly continued = input(false);
   public readonly remove = output<void>();
+  /** My message now reads this. */
+  public readonly edit = output<string>();
+  /** Its text is in a field, being changed. */
+  protected readonly editing = signal(false);
+  private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
+
+  constructor() {
+    // The field opens focused, the caret at the end.
+    effect(() => {
+      const field = this.field()?.nativeElement;
+      field?.focus();
+      field?.setSelectionRange(field.value.length, field.value.length);
+    });
+  }
   /** Join the call this note announces. */
   public readonly join = output<void>();
   /** Answer this message. */
@@ -90,7 +108,20 @@ export class ChatBubble {
     react: LucideSmilePlus,
     pin: LucidePin,
     unpin: LucidePinOff,
+    edit: LucidePencil,
   };
+
+  /** Enter saves (a changed, non-empty text), Escape gives up; Shift+Enter is a new line. */
+  protected editKey(event: KeyboardEvent, field: HTMLTextAreaElement): void {
+    if (event.key === 'Escape') {
+      this.editing.set(false);
+    } else if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      const text = field.value.trim();
+      if (text && text !== this.message().text) this.edit.emit(text);
+      this.editing.set(false);
+    }
+  }
 
   /** From the picker: one emoji, then it closes. Already mine: nothing to add. */
   protected pickReaction(emoji: string): void {

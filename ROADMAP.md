@@ -208,6 +208,12 @@ Les communautés passent en MLS (RFC 9420, openmls), le relais restant juge des 
   - **13i-d, CI de sécurité ✅** : `.github/workflows/security.yml`, sur main, les PR, chaque lundi, et avant toute release (`release.yml` l'attend). `govulncheck` (ce que le code atteint), `cargo audit` sur `core` et `app/src-tauri`, `npm audit --audit-level=high`. Premier passage : Go 1.26.11, brotli 1.2.7 et klauspost/compress 1.20.2 (trois vulnérabilités atteintes corrigées). Quatre avis Rust ignorés, chacun justifié dans `.cargo/audit.toml` : crypto-bigint 0.5 (courbes que ChatON n'utilise pas), libcrux-kem (compilé nulle part), libsqlite3-sys 0.36 (imposé par nostr-sqlite 0.45.2, la dernière). npm : rien.
   - **13i-e, base locale chiffrée ✅** : SQLite3 Multiple Ciphers (ChaCha20-Poly1305, sa propre crypto) à la place de SQLite, par une copie de libsqlite3-sys 0.36 (`vendor/libsqlite3-sys`, `[patch.crates-io]` dans core et l'app). SQLCipher a été écarté : son OpenSSL a les mêmes symboles que la BoringSSL de WebRTC, l'app ne se lie plus. Clé = `sha256("chaton-db-v0" ‖ clé secrète)`, comme `mls.bin`, passée par l'URI (`cipher=chacha20&hexkey=…`) : nostr-sqlite n'a pas de crochet pour `PRAGMA key`. Une base d'avant est chiffrée à sa place au démarrage (`PRAGMA rekey`, hors WAL). `sqlite3mc-src` vérifié octet par octet contre la publication officielle 2.7.1. Test unitaire `a_plain_database_is_encrypted_in_place` ; e2e sur bases chiffrées.
 
+## Étape 14 : au niveau de la concurrence
+
+Ce qui manque face à Discord, Stoat, Element et Signal (analyse du 2026-12-13), sauf iOS et macOS. Contrainte : tout reste chiffré de bout en bout, donc ce que Discord fait sur ses serveurs (recherche, aperçus de liens, bots) se fait ici chez le client.
+
+- **14a, modifier un message ✅** : `spec/protocol.md` § 9 « Modification » et § 5 « Modifier un message ». Un `9` (ou une rumeur 14) avec `["edit", id]` remplace le texte d'un message du même auteur ; la plus récente l'emporte, le message est marqué « modifié ». Vecteurs `group_edit`, `dm_edit_rumor`. Core : `edit_message`, `edit_dm` ; une modification ne compte pas dans les non-lus et ne notifie pas. App : crayon dans la barre d'outils du message, Entrée enregistre, Échap annule.
+
 ---
 
 ## Vérification

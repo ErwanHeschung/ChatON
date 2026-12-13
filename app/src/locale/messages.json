@@ -8,6 +8,7 @@
     "not-found-title": "404",
     "not-found-description": " This page was deleted or moved. Must have been the wind. ",
     "not-found-button": " Take me home ",
+    "chat.left-group": "You're no longer in this group: you can read, not write.",
     "chat.timed-out": "You're timed out until {$INTERPOLATION}: you can read, not write.",
     "link-join-title": "Sign in with another device",
     "link-join.how": " On a device where you're signed in, open your account and choose “Link a device”.\n",
@@ -56,11 +57,15 @@
     "call.join": " Join ",
     "group.named": " {$INTERPOLATION} named the group « {$INTERPOLATION_1} » ",
     "chat.reply-gone": "Deleted message",
+    "chat.edit-field": "Message text",
+    "chat.edit-hint": "Escape to cancel · Enter to save",
+    "chat.edited": "(edited)",
     "chat.show-image": " Show the image ",
     "chat.save": "Save",
     "chat.save-failed": "Couldn't save the file",
     "chat.react": "React",
     "chat.reply": "Reply",
+    "chat.edit": "Edit",
     "chat.delete-confirm": " Delete? ",
     "chat.delete": "Delete",
     "chat.pinned": "Pinned",
@@ -435,6 +440,7 @@
     "members.section": "Members — {$INTERPOLATION}",
     "group.add-people": "Add people",
     "group.remove": "Remove from the group",
+    "group.leave": "Leave the group",
     "role.unmake-moderator": "Remove moderator",
     "role.make-moderator": "Make moderator",
     "moderate.lift": "End the timeout",
@@ -487,8 +493,6 @@
     "presence.dnd": "Do not disturb",
     "presence.invisible": "Invisible",
     "presence.offline": "Offline",
-    "channel.slowmode-off": "Off",
-    "group.leave": "Leave the group",
-    "chat.left-group": "You're no longer in this group: you can read, not write."
+    "channel.slowmode-off": "Off"
   }
 }

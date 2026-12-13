@@ -189,6 +189,7 @@ func generate() []byte {
 		valid("group_revoke_invite", alice, 9005, nostr.Tags{v0, {"h", community}, {"e", strings.Repeat("cd", 32)}, {"k", "9009"}}, ""),
 		valid("group_mention", bob, 9, nostr.Tags{v0, {"h", channel1}, {"p", alice.pk}, {"mention", "moderator"}}, "@alice@chaton.example @Modérateur : regardez"),
 		valid("group_reply", bob, 9, nostr.Tags{v0, {"h", channel1}, {"q", strings.Repeat("ab", 32), "wss://chaton.example", alice.pk}, {"p", alice.pk}}, "Moi aussi !"),
+		valid("group_edit", bob, 9, nostr.Tags{v0, {"h", channel1}, {"edit", strings.Repeat("ab", 32)}, {"p", alice.pk}}, "Moi aussi, demain !"),
 		valid("group_reaction", bob, 7, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ab", 32)}, {"p", alice.pk}, {"k", "9"}}, "🐱"),
 		valid("group_unreact", bob, 9005, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ef", 32)}, {"k", "7"}}, ""),
 		valid("group_pins", alice, 9010, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ab", 32)}, {"e", strings.Repeat("cd", 32)}}, ""),
@@ -247,6 +248,7 @@ func generate() []byte {
 			{"deny", "everyone", "view_channel"}, {"allow", "moderator", "view_channel"}, {"allow", bob.pk, "view_channel", "send_messages"}}, ""),
 		valid("community_layout", relay, 39000, nostr.Tags{v0, {"d", community}, {"name", "Les chatons"}, {"private"}, {"restricted"}, {"closed"},
 			{"child", channel1, "texte"}, {"child", voice, "vocal"}, {"owner", alice.pk}, {"category", "texte", "Salons textuels"}, {"category", "vocal", "Salons vocaux"}}, ""),
+		valid("dm_edit_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"edit", strings.Repeat("ab", 32)}}, "Salut Bob 👋 (corrigé)"),
 		valid("call_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"call", callID, "https://chaton.example", callKey}}, "📞 Appel vocal"),
 		valid("call_end_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"call-end", callID}}, "Appel terminé"),
 		// federation (spec § 5): the author's handle in a rumor, my private blocks

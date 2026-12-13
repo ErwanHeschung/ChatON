@@ -96,6 +96,8 @@ export class RootChat {
       const current = this.voice.call()?.id;
       return [...messages].reverse().map((m) => ({
         ...this.message(m.id, m.sender, m.text, m.created_at, m.attachment),
+        edited: !!m.edited,
+        editable: m.sender === this.user.user()?.pubkey && !!m.text && !m.call,
         subject: m.subject,
         call: m.call && {
           ...m.call,
@@ -130,6 +132,8 @@ export class RootChat {
       return {
         ...this.message(m.id, m.author, m.text, m.created_at, m.attachment),
         deletable: moderator || m.author === me,
+        edited: !!m.edited,
+        editable: m.author === me && !!m.text && !this.timedOut(),
         reply: m.reply_to && {
           name: this.dm.label(m.reply_to.author),
           text: parent ? parent.text || parent.attachment?.name || '' : null,
@@ -203,6 +207,18 @@ export class RootChat {
   public joinCall(message: Message): void {
     const room = this.dm.room();
     if (message.call && room.length) void this.voice.joinCall(room, message.call.id);
+  }
+
+  /** A channel message keeps the mentions whose text is still in it. */
+  public edit({ id, text }: { id: string; text: string }): void {
+    if (!this.inChannel()) {
+      void this.dm.edit(id, text);
+      return;
+    }
+    const before = this.community.messages().find((m) => m.id === id);
+    const shown = this.messages().find((m) => m.id === id)?.mentions ?? [];
+    const kept = (before?.mentions ?? []).filter((_, i) => text.includes(shown[i]));
+    void this.community.edit(id, text, kept);
   }
 
   public remove(id: string): void {

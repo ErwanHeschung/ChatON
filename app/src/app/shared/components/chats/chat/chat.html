@@ -4,6 +4,7 @@
       [message]="row.message"
       [continued]="row.continued"
       (remove)="remove.emit(row.message.id)"
+      (edit)="edit.emit({ id: row.message.id, text: $event })"
       (join)="join.emit(row.message)"
       (reply)="reply.emit(row.message.id)"
       (react)="react.emit({ id: row.message.id, emoji: $event.emoji, on: $event.on })"

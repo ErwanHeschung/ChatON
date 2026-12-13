@@ -913,6 +913,33 @@ async fn send_dm_file(state: State<'_, App>, request: tauri::ipc::Request<'_>) -
         .await?)
 }
 
+/// Replaces the text and mentions of my message `id` of `channel` (spec § 9).
+#[tauri::command]
+async fn edit_message(
+    state: State<'_, App>,
+    community: String,
+    channel: String,
+    id: EventId,
+    text: String,
+    mentions: Vec<String>,
+) -> Res<()> {
+    Ok(session(&state)
+        .await?
+        .edit_message(&community, &channel, id, &text, &mentions)
+        .await?)
+}
+
+/// Replaces the text of my message `id` in the conversation `room` (spec § 5).
+#[tauri::command]
+async fn edit_dm(
+    state: State<'_, App>,
+    room: Vec<PublicKey>,
+    id: EventId,
+    text: String,
+) -> Res<Message> {
+    Ok(session(&state).await?.edit_dm(&room, id, &text).await?)
+}
+
 /// Adds (`on`) or takes back my `emoji` on message `id`.
 #[tauri::command]
 async fn react(
@@ -1141,6 +1168,8 @@ pub fn run() {
             remove_member,
             invites,
             react,
+            edit_message,
+            edit_dm,
             mark_read,
             set_notify_level,
             my_status,

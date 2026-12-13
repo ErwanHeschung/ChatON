@@ -587,6 +587,36 @@ impl Session {
             .await
     }
 
+    /// Replaces the text of my message `id` in the conversation with `to`
+    /// (spec § 5), and returns it as it now reads.
+    pub async fn edit_dm(
+        &self,
+        to: &[PublicKey],
+        id: nostr::prelude::EventId,
+        text: &str,
+    ) -> Result<Message> {
+        let room = dm::room(self.keys.public_key(), to);
+        let mine = self.messages_all().await?.into_iter().any(|m| {
+            m.id == id && m.sender == self.account.pubkey && m.room == room && m.editable()
+        });
+        if !mine {
+            return Err(Error::Invalid("not my message".into()));
+        }
+        self.deliver(dm::wrap_edit(
+            &self.keys,
+            &self.author_tags()?,
+            to,
+            id,
+            text,
+        )?)
+        .await?;
+        self.messages_all()
+            .await?
+            .into_iter()
+            .find(|m| m.id == id)
+            .ok_or(Error::NotDelivered("edit".into()))
+    }
+
     /// Names a group, or renames it (spec § 5). Creating a group is naming it.
     pub async fn name_group(&self, to: &[PublicKey], subject: &str) -> Result<Message> {
         self.deliver(dm::wrap_subject(
@@ -825,7 +855,7 @@ impl Session {
             .kind(Kind::GiftWrap)
             .pubkey(self.keys.public_key());
         let events = self.client.database().query(filter).await?;
-        let by_id: BTreeMap<_, _> = events
+        let mut by_id: BTreeMap<_, _> = events
             .iter()
             .filter_map(|ev| dm::unwrap(&self.keys, ev).ok())
             .chain(self.kept_messages().await?)
@@ -833,6 +863,24 @@ impl Session {
             .collect();
         let blocks = self.blocks().await?;
         let mut all = Vec::with_capacity(by_id.len());
+        let edits: Vec<Message> = by_id
+            .values()
+            .filter(|m| m.edit.is_some())
+            .cloned()
+            .collect();
+        by_id.retain(|_, m| m.edit.is_none());
+        // The newest edit by the author wins (spec § 5, Modifier un message).
+        for e in edits {
+            if let Some(m) = e.edit.and_then(|id| by_id.get_mut(&id))
+                && m.sender == e.sender
+                && m.room == e.room
+                && m.editable()
+                && m.edited.is_none_or(|at| at <= e.created_at)
+            {
+                m.text = e.text;
+                m.edited = Some(e.created_at);
+            }
+        }
         for m in by_id.into_values() {
             self.hint(&m);
             if !self.hidden(m.sender, &blocks).await {
@@ -916,7 +964,19 @@ impl Session {
     }
 
     /// A DM that came in: notified, unless hidden; a request doesn't ring.
+    /// An edit sends the message it edits, as it now reads.
     async fn on_dm(&self, message: Message, on_update: &impl Fn(Update)) {
+        if let Some(id) = message.edit {
+            if let Ok(all) = self.messages_all().await
+                && let Some(message) = all.into_iter().find(|m| m.id == id)
+            {
+                on_update(Update::Dm {
+                    message,
+                    request: false,
+                });
+            }
+            return;
+        }
         self.hint(&message);
         let blocks = self.blocks().await.unwrap_or_default();
         if self.hidden(message.sender, &blocks).await {

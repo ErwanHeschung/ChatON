@@ -17,6 +17,10 @@ export interface Message {
   call?: { id: string; ended: boolean; joinable: boolean } | null;
   /** Sent by me: my name shows in green. */
   mine?: boolean;
+  /** Its author changed its text. */
+  edited?: boolean;
+  /** Mine, with text: I may change it. */
+  editable?: boolean;
   /** Shows a delete button: my own message, or I moderate the community. */
   deletable?: boolean;
   /** Answers a message: its author and text (null: it's gone). */
