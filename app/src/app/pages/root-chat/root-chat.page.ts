@@ -103,6 +103,16 @@ export class RootChat {
   protected readonly threadIcon = LucideMessagesSquare;
 
   constructor() {
+    // A message asked for in a thread opens it; one in the channel leaves the thread.
+    effect(() => {
+      const id = this.shell.focus();
+      const message = id && this.community.messages().find((m) => m.id === id);
+      if (!message) return;
+      const thread = untracked(this.community.thread);
+      if (thread !== (message.thread ?? null) && thread !== message.id) {
+        untracked(() => this.community.openThread(message.thread ?? null));
+      }
+    });
     // Show them on arrival, once per community and session; then the banner reopens them.
     effect(() => {
       const id = this.community.current()?.id;
@@ -201,6 +211,7 @@ export class RootChat {
         poll: m.poll,
         schedule: m.schedule,
         reply: m.reply_to && {
+          id: m.reply_to.id,
           name: this.dm.label(m.reply_to.author),
           author: m.reply_to.author,
           text: parent ? parent.text || parent.attachment?.name || '' : null,

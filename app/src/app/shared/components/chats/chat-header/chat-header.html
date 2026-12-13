@@ -114,7 +114,9 @@
                 </button>
               }
             </p>
-            <p class="text">{{ m.text || m.attachment?.name }}</p>
+            <button type="button" class="text jump" (click)="locate(m.id)">
+              {{ m.text || m.attachment?.name }}
+            </button>
           </article>
         } @empty {
           <p class="hint" i18n="@@header.pins-none">

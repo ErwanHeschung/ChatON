@@ -79,4 +79,10 @@ export class ChatHeader {
   }
   protected readonly callTitle = $localize`:@@header.call:Start a voice call`;
   protected readonly inCallTitle = $localize`:@@header.in-call:You're in this call`;
+
+  /** Shows a pinned message in the channel. */
+  protected locate(id: string): void {
+    this.showPins.set(false);
+    this.shell.focus.set(id);
+  }
 }

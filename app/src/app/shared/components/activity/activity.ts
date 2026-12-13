@@ -67,6 +67,13 @@ export class ActivityList implements OnInit {
     await this.router.navigate([ROUTES.CHAT, ROUTES.SERVERS]);
     await this.community.select(community.id);
     await this.community.selectChannel(channel.id);
+    if (channel.mentions) {
+      const mention = this.community
+        .messages()
+        .filter((m) => m.mention)
+        .at(-1);
+      if (mention) this.shell.focus.set(mention.id);
+    }
     this.shell.openChat();
   }
 }

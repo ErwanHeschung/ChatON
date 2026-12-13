@@ -35,7 +35,12 @@
   </p>
 } @else {
   @if (message().reply; as reply) {
-    <p class="reply" [style.--hue]="reply.author ? hueOf(reply.author) : null">
+    <button
+      type="button"
+      class="reply jump"
+      [style.--hue]="reply.author ? hueOf(reply.author) : null"
+      (click)="shell.focus.set(reply.id)"
+    >
       <svg [lucideIcon]="icons.reply" size="14"></svg>
       <span class="who">{{ reply.name }}</span>
       @if (reply.text !== null) {
@@ -43,7 +48,7 @@
       } @else {
         <span class="excerpt gone" i18n="@@chat.reply-gone">Deleted message</span>
       }
-    </p>
+    </button>
   }
   <div class="gutter">
     @if (continued()) {

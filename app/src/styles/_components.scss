@@ -125,6 +125,31 @@
   }
 }
 
+/* --- JUMP: a quoted or listed message that leads to the message itself --- */
+.jump {
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--content-primary);
+  }
+}
+
+// The message reached (pin, search, reply, mention): a brief glow says "here".
+app-chat-bubble.located {
+  animation: located 2s var(--ease-in);
+}
+
+@keyframes located {
+  0%,
+  40% {
+    background-color: rgb(var(--accent-rgb) / 0.18);
+  }
+}
+
 /* --- TEXT BUTTON: inline action inside text or meta lines --- */
 .link {
   display: inline;

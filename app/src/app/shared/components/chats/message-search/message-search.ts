@@ -75,6 +75,7 @@ export class MessageSearch {
       await this.community.select(hit.community);
       await this.community.selectChannel(hit.channel);
     }
+    this.shell.focus.set(hit.id);
     this.shell.openChat();
   }
 }

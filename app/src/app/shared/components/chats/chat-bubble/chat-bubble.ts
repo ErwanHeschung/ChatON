@@ -1,5 +1,6 @@
 import { Poll } from '@models/Community.model';
 import { CommunityStore } from '@stores/community.store';
+import { ShellService } from '@services/shell.service';
 import { ModalService } from '@services/modal.service';
 import { ReportDialog } from '@components/chats/report-dialog/report-dialog';
 import { DmStore, timerLabel } from '@stores/dm.store';
@@ -63,6 +64,7 @@ import { AudioPlayer } from '@components/chats/audio-player/audio-player';
   styleUrl: './chat-bubble.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
+    '[attr.data-message]': 'message().id',
     '[class.continued]': 'continued()',
     '[class.mentioned]': 'message().mentionsMe',
     '[class.mine]': 'message().mine',
@@ -81,6 +83,7 @@ export class ChatBubble {
   protected readonly media = inject(MediaService);
   private readonly dm = inject(DmStore);
   private readonly modal = inject(ModalService);
+  protected readonly shell = inject(ShellService);
 
   /** Someone else's channel message: to the moderators (spec § 9, Modération). */
   protected report(): void {

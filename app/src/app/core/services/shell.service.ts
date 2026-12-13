@@ -32,6 +32,8 @@ export class ShellService {
   public readonly editing = signal<{ channel: string } | { category: string } | null>(null);
   /** The member a moderator is about to remove, ban or time out (`ModerateDialog`). */
   public readonly moderating = signal<{ action: Moderation; pubkey: string } | null>(null);
+  /** A message to bring into view (pins, search, replies, mentions); the chat clears it. */
+  public readonly focus = signal<string | null>(null);
   /** The network map in the sheet, until a conversation or channel is opened. */
   public readonly network = signal(false);
   private readonly wide = globalThis.matchMedia?.('(min-width: 1024px)');

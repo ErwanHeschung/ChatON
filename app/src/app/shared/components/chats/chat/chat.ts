@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import {
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  untracked,
+} from '@angular/core';
 import { DatePipe, NgOptimizedImage } from '@angular/common';
 import { LucideDynamicIcon, LucideHash, LucideUsers, LucideX } from '@lucide/angular';
 import { Avatar } from '@components/avatar/avatar';
@@ -32,6 +42,7 @@ function dayLabel(date: Date): 'today' | 'yesterday' | Date {
 export class Chat {
   protected readonly shell = inject(ShellService);
   protected readonly typingStore = inject(TypingStore);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly icons = { group: LucideUsers, close: LucideX, hash: LucideHash };
   /** Newest first: the list is rendered bottom-up (`column-reverse`). */
   public readonly messages = input<Message[]>([]);
@@ -78,4 +89,20 @@ export class Chat {
       return { message, continued, day: newDay ? dayLabel(message.timestamp) : null };
     });
   });
+
+  constructor() {
+    // Bring the asked message into view once it's rendered, and flash it.
+    afterRenderEffect(() => {
+      const id = this.shell.focus();
+      this.rows();
+      const bubble =
+        id && this.host.nativeElement.querySelector(`[data-message="${CSS.escape(id)}"]`);
+      if (!bubble) return;
+      bubble.scrollIntoView({ block: 'center' });
+      bubble.classList.remove('located');
+      void (bubble as HTMLElement).offsetWidth; // restarts the glow on a second jump
+      bubble.classList.add('located');
+      untracked(() => this.shell.focus.set(null));
+    });
+  }
 }
