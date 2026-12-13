@@ -34,6 +34,7 @@ import {
   LucidePlus,
   LucideSettings,
   LucideVolume2,
+  LucideCalendarDays,
 } from '@lucide/angular';
 import { ChannelDialog } from '@components/servers/channel-dialog/channel-dialog';
 import { PawTrail } from '@components/paw-trail/paw-trail';
@@ -44,6 +45,7 @@ import { Category, Channel } from '@models/Community.model';
 import { UserShort } from '@models/User.model';
 import { VoiceAction } from '@models/Voice.model';
 import { ModalService } from '@services/modal.service';
+import { EventsDialog } from '@components/servers/events-dialog/events-dialog';
 import { ShellService } from '@services/shell.service';
 import { CommunityStore } from '@stores/community.store';
 import { ConnectedUserStore } from '@stores/connected-user.store';
@@ -83,6 +85,7 @@ export class ServerChannels implements OnInit, OnDestroy {
   private readonly modal = inject(ModalService);
 
   public readonly icons = {
+    calendar: LucideCalendarDays,
     hash: LucideHash,
     plus: LucidePlus,
     voice: LucideVolume2,
@@ -154,6 +157,11 @@ export class ServerChannels implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     // Back to DMs: the chat shows the DM again.
     void this.store.selectChannel(null);
+  }
+
+  /** The community's upcoming events (spec § 9, Événement). */
+  protected events(): void {
+    this.modal.open(EventsDialog);
   }
 
   public open(channel: Channel): void {

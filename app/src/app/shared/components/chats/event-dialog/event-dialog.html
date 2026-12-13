@@ -1,0 +1,55 @@
+<section>
+  <h2 i18n="@@event.title">Plan an event</h2>
+  <form
+    class="column"
+    (submit)="
+      $event.preventDefault();
+      confirm(title.value, text.value, start.value, end.value, location.value)
+    "
+  >
+    <div class="field">
+      <label for="event-title" i18n="@@event.name">Name</label>
+      <input #title id="event-title" type="text" maxlength="100" required />
+    </div>
+    <div class="field">
+      <label for="event-start" i18n="@@event.start">Starts</label>
+      <input #start id="event-start" type="datetime-local" required />
+    </div>
+    <div class="field">
+      <label for="event-end" i18n="@@event.end">Ends (optional)</label>
+      <input #end id="event-end" type="datetime-local" />
+    </div>
+    <div class="field">
+      <label for="event-location" i18n="@@event.location">Where (optional)</label>
+      <input #location id="event-location" type="text" maxlength="256" />
+    </div>
+    <div class="field">
+      <label for="event-text" i18n="@@event.description">Description (optional)</label>
+      <textarea #text id="event-text" rows="3" maxlength="2000"></textarea>
+    </div>
+    <div class="actions">
+      <button
+        type="submit"
+        class="btn btn-primary"
+        [disabled]="state() === 'saving'"
+        [attr.aria-busy]="state() === 'saving'"
+        i18n="@@event.post"
+      >
+        Announce it
+      </button>
+      <button type="button" class="btn btn-ghost" (click)="modal.close()" i18n="@@leave.cancel">
+        Cancel
+      </button>
+    </div>
+  </form>
+  @switch (state()) {
+    @case ('order') {
+      <p class="error" i18n="@@event.order">It has to end after it starts.</p>
+    }
+    @case ('error') {
+      <p class="error" i18n="@@form.unknown-error">
+        Something went wrong. Try again, it works on my machine.
+      </p>
+    }
+  }
+</section>

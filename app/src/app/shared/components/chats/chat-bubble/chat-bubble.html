@@ -145,6 +145,56 @@
         }
       }
     }
+    @if (message().schedule; as s) {
+      <div class="event-card">
+        <p class="event-when">
+          <svg [lucideIcon]="icons.calendar" size="16"></svg>
+          {{ s.start * 1000 | date: 'EEEE d MMMM, HH:mm' }}
+          @if (s.end) {
+            – {{ s.end * 1000 | date: 'HH:mm' }}
+          }
+        </p>
+        <p class="event-title">{{ s.title }}</p>
+        @if (s.location) {
+          <p class="event-where">{{ s.location }}</p>
+        }
+        <div class="event-actions">
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class.btn-primary]="s.mine === 'accepted'"
+            [attr.aria-pressed]="s.mine === 'accepted'"
+            [disabled]="!message().can?.react"
+            (click)="community.rsvp(message().id, s.mine === 'accepted' ? 'declined' : 'accepted')"
+            i18n="@@event.going"
+          >
+            Going
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class.btn-primary]="s.mine === 'tentative'"
+            [attr.aria-pressed]="s.mine === 'tentative'"
+            [disabled]="!message().can?.react"
+            (click)="
+              community.rsvp(message().id, s.mine === 'tentative' ? 'declined' : 'tentative')
+            "
+            i18n="@@event.maybe"
+          >
+            Maybe
+          </button>
+          <span class="event-count" i18n="@@event.count">{s.going.length, plural,
+            =0 {Nobody yet}
+            other {{{ s.going.length }} going}
+          }</span>
+          @if (s.maybe.length) {
+            <span class="event-count" i18n="@@event.maybe-count">{s.maybe.length, plural,
+              other {{{ s.maybe.length }} maybe}
+            }</span>
+          }
+        </div>
+      </div>
+    }
     @if (message().poll; as poll) {
       <div class="poll" role="group" [attr.aria-label]="message().text">
         @for (o of poll.options; track o.id) {

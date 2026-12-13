@@ -7,6 +7,7 @@
 //! `keyring_core::set_default_store` with its platform store at startup.
 
 pub mod block;
+pub mod calendar;
 pub mod community;
 pub mod dm;
 pub mod event;

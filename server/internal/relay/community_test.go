@@ -776,6 +776,7 @@ func TestMessages(t *testing.T) {
 	mustPublish(t, b, sealed(bob, "7", 1))
 	mustPublish(t, b, sealed(bob, "9005", 1))
 	mustPublish(t, b, sealed(bob, "1018", 1))
+	mustPublish(t, b, sealed(bob, "31925", 1))
 	mustReject(t, b, sealed(bob, "9010", 1), "a member pinning")
 	mustPublish(t, a, sealed(alice, "9010", 1))
 	mustReject(t, b, sealed(bob, "1", 1), "an unknown k")

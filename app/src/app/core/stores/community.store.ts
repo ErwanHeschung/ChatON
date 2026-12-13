@@ -25,6 +25,7 @@ import {
   Moderation,
   NotifyLevel,
   Permission,
+  RsvpStatus,
 } from '@models/Community.model';
 import { ConnectedUserStore } from '@stores/connected-user.store';
 import { DmStore } from '@stores/dm.store';
@@ -484,6 +485,35 @@ export const CommunityStore = signalStore(
           });
           if (res.ok) receive(res.result);
           return res.ok;
+        },
+
+        /** Announces an event in the open channel (spec § 9, Événement). */
+        async postEvent(event: {
+          title: string;
+          text: string;
+          start: number;
+          end: number | null;
+          location: string | null;
+        }) {
+          const [community, channel] = [store.selected(), store.channel()];
+          const res = await run<ChannelMessage>('post_event', { community, channel, ...event });
+          if (res.ok) receive(res.result);
+          return res.ok;
+        },
+
+        /** Answers event `id` of `channel` (the open one by default). */
+        async rsvp(id: string, status: RsvpStatus, channel = store.channel()) {
+          const community = store.selected();
+          if ((await run('rsvp', { community, channel, id, status })).ok && channel) {
+            await refresh(channel);
+          }
+        },
+
+        /** The selected community's events not over yet, soonest first. */
+        async upcoming(): Promise<ChannelMessage[]> {
+          const community = store.selected();
+          const res = await run<ChannelMessage[]>('upcoming_events', { community });
+          return res.ok ? res.result : [];
         },
 
         /** Votes for `choices` on poll `id`; none takes my vote back. */

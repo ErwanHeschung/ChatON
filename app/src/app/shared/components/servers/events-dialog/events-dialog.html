@@ -1,0 +1,37 @@
+<section>
+  <h2 i18n="@@events.title">Upcoming events</h2>
+  @if (events(); as list) {
+    <ul class="events">
+      @for (e of list; track e.id) {
+        @if (e.schedule; as s) {
+          <li>
+            <button type="button" class="list-row" (click)="open(e)">
+              <span class="text">
+                <span class="label">{{ s.title }}</span>
+                <span class="hint">
+                  {{ s.start * 1000 | date: 'EEEE d MMMM, HH:mm' }} · #{{
+                    channelName()(e.channel)
+                  }}
+                  @if (s.location) {
+                    · {{ s.location }}
+                  }
+                </span>
+              </span>
+              <span class="hint" i18n="@@events.going">{s.going.length, plural,
+                =0 {}
+                other {{{ s.going.length }} going}
+              }</span>
+            </button>
+          </li>
+        }
+      } @empty {
+        <li class="hint" i18n="@@events.none">Nothing planned. Announce one from a channel.</li>
+      }
+    </ul>
+  }
+  <div class="actions">
+    <button type="button" class="btn btn-ghost" (click)="modal.close()" i18n="@@modal.close">
+      Close
+    </button>
+  </div>
+</section>

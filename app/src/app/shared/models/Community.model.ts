@@ -238,6 +238,21 @@ export interface ChannelMessage {
   last_reply: number | null;
   /** A poll, with its votes (spec § 9, Sondage). */
   poll: Poll | null;
+  /** A scheduled event, with its answers (spec § 9, Événement). */
+  schedule: Schedule | null;
+}
+
+export type RsvpStatus = 'accepted' | 'tentative' | 'declined';
+
+export interface Schedule {
+  title: string;
+  /** Unix seconds. */
+  start: number;
+  end: number | null;
+  location: string | null;
+  going: string[];
+  maybe: string[];
+  mine: RsvpStatus | null;
 }
 
 export interface Poll {

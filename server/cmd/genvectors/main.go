@@ -194,6 +194,8 @@ func generate() []byte {
 		valid("group_thread", bob, 9, nostr.Tags{v0, {"h", channel1}, {"thread", strings.Repeat("ab", 32)}}, "Je réponds dans le fil"),
 		valid("group_poll", alice, 9, nostr.Tags{v0, {"h", channel1}, {"option", "a", "Croquettes"}, {"option", "b", "Pâtée"}, {"polltype", "singlechoice"}, {"endsAt", "1767225600"}}, "Le dîner ?"),
 		valid("poll_vote", bob, 1018, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ab", 32)}, {"response", "b"}}, ""),
+		valid("group_calendar_event", alice, 9, nostr.Tags{v0, {"h", channel1}, {"title", "Soirée jeux"}, {"start", "1767225600"}, {"end", "1767236400"}, {"location", "Salon vocal"}}, "On joue ensemble !"),
+		valid("calendar_rsvp", bob, 31925, nostr.Tags{v0, {"h", channel1}, {"d", strings.Repeat("ab", 32)}, {"e", strings.Repeat("ab", 32)}, {"status", "accepted"}}, ""),
 		valid("group_link_preview", bob, 9, nostr.Tags{v0, {"h", channel1}, {"preview", "https://chaton.example/blog", "Le blog de ChatON", "Une messagerie fédérée"}}, "Lisez ça : https://chaton.example/blog"),
 		valid("typing", bob, 24137, nostr.Tags{v0, {"h", channel1}}, ""),
 		valid("group_reaction", bob, 7, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ab", 32)}, {"p", alice.pk}, {"k", "9"}}, "🐱"),

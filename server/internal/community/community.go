@@ -560,12 +560,12 @@ func (g *Groups) Check(ctx context.Context, ev nostr.Event) (bool, string) {
 		return reject("invalid: messages, reactions and pins are encrypted (9011)")
 	case KindMLSMessage:
 		// What it carries, by k (spec § 13, Messages): the text, mentions and targets are hidden.
-		need := map[string]string{"9": "send_messages", "7": "add_reactions", "1018": "add_reactions", "9005": "view_channel", "9010": "manage_messages"}[tagValue(ev, "k")]
+		need := map[string]string{"9": "send_messages", "7": "add_reactions", "1018": "add_reactions", "31925": "add_reactions", "9005": "view_channel", "9010": "manage_messages"}[tagValue(ev, "k")]
 		switch {
 		case group == c || group.LiveKit:
 			return reject("invalid: write in a text channel")
 		case need == "":
-			return reject("invalid: k is 9, 7, 1018, 9005 or 9010")
+			return reject("invalid: k is 9, 7, 1018, 31925, 9005 or 9010")
 		case !can.Has(need):
 			return reject("restricted: this needs %s here", need)
 		}

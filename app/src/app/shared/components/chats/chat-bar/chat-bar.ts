@@ -9,12 +9,14 @@ import {
 } from '@angular/core';
 import {
   LucideAtSign,
+  LucideCalendarPlus,
   LucideChartBar,
   LucideDynamicIcon,
   LucidePaperclip,
   LucideSmile,
 } from '@lucide/angular';
 import { PollDialog } from '@components/chats/poll-dialog/poll-dialog';
+import { EventDialog } from '@components/chats/event-dialog/event-dialog';
 import { ModalService } from '@services/modal.service';
 import { Avatar } from '@components/avatar/avatar';
 import { MentionCandidate } from '@models/Message.model';
@@ -34,11 +36,17 @@ export class ChatBar {
   public isPickerOpen = false;
   public readonly attachIcon = LucidePaperclip;
   protected readonly pollIcon = LucideChartBar;
+  protected readonly eventIcon = LucideCalendarPlus;
   private readonly modal = inject(ModalService);
 
   /** A poll, in a channel (spec § 9, Sondage). */
   protected poll(): void {
     this.modal.open(PollDialog);
+  }
+
+  /** An event, in a channel (spec § 9, Événement). */
+  protected event(): void {
+    this.modal.open(EventDialog);
   }
   /** A key changed the text: I'm typing. */
   public readonly typing = output<void>();

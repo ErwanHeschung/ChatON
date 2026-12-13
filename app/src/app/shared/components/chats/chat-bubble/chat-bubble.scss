@@ -462,3 +462,47 @@ audio.audio {
   color: var(--content-tertiary);
   font-size: var(--text-sm);
 }
+
+// A scheduled event: when, what, where, and who comes.
+.event-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 420px;
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+
+  p {
+    margin: 0;
+  }
+}
+
+.event-when {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.event-title {
+  font-weight: var(--weight-semibold);
+}
+
+.event-where,
+.event-count {
+  color: var(--content-secondary);
+  font-size: var(--text-sm);
+}
+
+.event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}

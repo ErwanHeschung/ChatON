@@ -2,6 +2,10 @@
 
 @if (store.current(); as community) {
   <nav class="channels" cdkDropListGroup>
+    <button type="button" class="list-row" (click)="events()">
+      <svg [lucideIcon]="icons.calendar" size="18"></svg>
+      <span i18n="@@events.title">Upcoming events</span>
+    </button>
     <h3 class="section-label">
       <span i18n="@@channels.section">Channels</span>
       @if (manage()) {

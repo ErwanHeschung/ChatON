@@ -23,6 +23,7 @@ import {
   LucidePhoneOff,
   LucidePin,
   LucidePinOff,
+  LucideCalendarDays,
   LucideMessagesSquare,
   LucideReply,
   LucideSmilePlus,
@@ -136,6 +137,7 @@ export class ChatBubble {
     unpin: LucidePinOff,
     edit: LucidePencil,
     thread: LucideMessagesSquare,
+    calendar: LucideCalendarDays,
   };
 
   /** Enter saves (a changed, non-empty text), Escape gives up; Shift+Enter is a new line. */

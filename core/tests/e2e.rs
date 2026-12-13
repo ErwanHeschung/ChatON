@@ -2006,6 +2006,32 @@ async fn replies_reactions_and_pins() {
     })
     .await;
     assert!(tallied.options[0].voters.is_empty());
+
+    // An event tomorrow: Bob answers, both see it among the upcoming ones.
+    let tomorrow = nostr::prelude::Timestamp::now() + 86400;
+    let party = alice
+        .post_event(
+            &community.id,
+            &general,
+            "Soirée jeux",
+            "",
+            tomorrow,
+            None,
+            Some("Vocal"),
+        )
+        .await
+        .unwrap();
+    eventually("bob sees the event", || seen(bob.clone(), party.id)).await;
+    bob.rsvp(&community.id, &general, party.id, "accepted")
+        .await
+        .unwrap();
+    let upcoming = eventually("alice sees bob coming", || async {
+        let all = alice.upcoming_events(&community.id).await.ok()?;
+        let s = all.into_iter().find(|m| m.id == party.id)?.schedule?;
+        (s.going == [bob.account().pubkey]).then_some(s)
+    })
+    .await;
+    assert_eq!(upcoming.location.as_deref(), Some("Vocal"));
     assert!(
         bob.edit_message(&community.id, &general, hi.id, "piraté", &[])
             .await

@@ -1,5 +1,5 @@
 import { Attachment } from '@models/Media.model';
-import { LinkPreview, Reaction, Poll } from '@models/Community.model';
+import { LinkPreview, Reaction, Poll, Schedule } from '@models/Community.model';
 
 export interface Message {
   id: string;
@@ -21,6 +21,8 @@ export interface Message {
   preview?: LinkPreview | null;
   /** A poll in a channel, with its votes (spec § 9, Sondage). */
   poll?: Poll | null;
+  /** A scheduled event in a channel (spec § 9, Événement). */
+  schedule?: Schedule | null;
   /** Its author changed its text. */
   edited?: boolean;
   /** Mine, with text: I may change it. */

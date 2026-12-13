@@ -18,6 +18,15 @@
   >
     <svg [lucideIcon]="pollIcon" size="20"></svg>
   </button>
+  <button
+    type="button"
+    class="btn btn-ghost btn-icon btn-sm"
+    (click)="event()"
+    title="Plan an event"
+    i18n-title="@@event.title"
+  >
+    <svg [lucideIcon]="eventIcon" size="20"></svg>
+  </button>
 }
 
 <input

@@ -74,6 +74,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | 39004 | Participants d'un salon vocal (`participant`, § 11). **Signé par le relais** | 29 | oui (relais) | 9 |
 | **9010** | **Épingles d'un salon** : la liste entière (propre à ChatON, § 9, « Messages ») | — | oui | 12 |
 | 1018 | Vote à un sondage, dans un `9011` (§ 9, « Messages ») | 88 | oui | 14 |
+| 31925 | Réponse à un événement, dans un `9011` (§ 9, « Messages ») | 52 | oui | 14 |
 | **39005** | **Messages épinglés d'un salon** (propre à ChatON). **Signé par le relais**. Plus publié depuis l'étape 13c (§ 13) | — | oui (relais) | 12 |
 | 10009 | Mes communautés (`group`) | 51 | oui | 6 |
 | **9011**, **9012**, **9013** | **Communauté chiffrée** : message, changement et état d'un groupe MLS (§ 13) ; aussi pour les salons de MP (§ 15) | — | oui | 13 |
@@ -452,6 +453,8 @@ Un rôle supprimé est retiré de ses membres (`39001`). Changer `owner` est ré
 - **Fil** : un `9` qui porte `["thread", <id de la racine>]` répond dans le fil de cette racine : un `9` du même salon, qui n'est lui-même ni dans un fil ni une modification (vecteur `group_thread`). Mêmes permissions qu'un message, rien de nouveau pour le relais. Le client ne l'affiche pas dans le salon : la racine montre le nombre de messages de son fil et l'heure du dernier, et le fil s'ouvre à part. Un message de fil ne compte dans les non-lus et ne notifie que s'il me mentionne. Réponses, réactions, modifications, suppressions et épingles s'y appliquent comme ailleurs. Une racine supprimée emporte l'affichage de son fil.
 - **Sondage** (tags de NIP-88) : un `9` dont le contenu est la question, avec 2 à 10 `["option", <id>, <libellé>]` (id `[a-z0-9]{1,8}`, uniques ; libellé de 1 à 100 octets), `["polltype", "singlechoice" | "multiplechoice"]` (absent : un seul choix) et, en option, `["endsAt", <unix>]` (vecteur `group_poll`). Le client ignore les `option` d'un message qui ne respecte pas ces règles : le message reste, sans sondage. Il s'affiche, se répond, se modifie (la question seulement), s'épingle et se supprime comme un message.
 - **Vote** : `1018` `["h", S]`, `["e", <id du sondage>]`, puis un `["response", <id d'option>]` par choix (vecteur `poll_vote`). Il faut `add_reactions`, comme pour réagir. Le dernier vote d'une clé (`created_at`, puis le plus grand id) remplace les précédents ; un vote sans `response` retire le sien. Le client ignore un vote dont une réponse n'est pas une option du sondage, qui en a plusieurs pour un sondage à choix unique, ou daté après `endsAt`. Chacun voit le décompte et qui a voté quoi : les membres du salon lisent les votes comme les réactions.
+- **Événement** (tags de NIP-52) : un `9` dont le contenu est la description (vide permis), avec `["title", <titre>]` (1 à 100 octets), `["start", <unix>]` et, en option, `["end", <unix>]` (après `start`) et `["location", <lieu>]` (1 à 256 octets) (vecteur `group_calendar_event`). Le client ignore ces tags s'ils ne respectent pas ces règles : le message reste, sans événement. Il s'affiche, se répond, s'épingle et se supprime comme un message ; le client liste aussi les événements à venir des salons qu'il lit.
+- **Réponse à un événement** : `31925` `["h", S]`, `["d", <id de l'événement>]`, `["e", <id de l'événement>]`, `["status", "accepted" | "tentative" | "declined"]` (vecteur `calendar_rsvp`). Il faut `add_reactions`. Adressable : la plus récente d'une clé pour cet événement remplace les autres. Le client ignore une réponse dont `d` n'est pas `e`, ou qui ne vise pas un événement connu du salon.
 - **Aperçu de lien** : un `9` peut porter `["preview", <url>, <titre>, <description>]` (vecteur `group_link_preview`). C'est **l'expéditeur** qui a lu la page en envoyant (balises `og:title` et `og:description`, sinon `<title>`) : le lecteur ne contacte jamais le site, qui ne voit donc ni son adresse IP ni qu'il a lu le message. Un seul aperçu, celui du premier lien. Le client l'ignore si `url` n'est pas en http(s) ou n'apparaît pas telle quelle dans le texte (une carte ne peut pas annoncer un autre lien que celui du message) ; il coupe le titre à 200 caractères et la description à 400. Une modification garde l'aperçu tant que le lien reste dans le texte. Pas d'image pour l'instant.
 - **En train d'écrire** : `24137` `["h", S]`, contenu vide, signé par l'auteur, **éphémère** (vecteur `typing`). Le relais l'accepte de qui a `send_messages` dans le salon textuel S, ne le stocke pas, et le transmet en direct à qui a `view_channel` dans S. Il n'apprend rien que les `9011` ne lui disent déjà (qui écrit, où, quand). Le client en envoie au plus un toutes les 5 s pendant qu'on écrit, et affiche « X écrit… » 7 s après le dernier, ou jusqu'au prochain message de X.
 - **Réaction** : `7` `["h", S], ["e", <id du message>], ["p", <clé de son auteur>], ["k", "9"]`, l'emoji dans `content` (NIP-25), 64 octets au plus (vecteur `group_reaction`). Le message visé est un `9` de ce salon ; une même clé ne met pas deux fois le même emoji sur un message. Il faut `add_reactions` (une exclusion temporaire le retire). La retirer : `9005` `["h", S], ["e", <id de la réaction>], ["k", "7"]` (vecteur `group_unreact`). Un client compte, pour chaque message, les réactions par emoji, moins celles visées par un `9005`.
@@ -650,7 +653,7 @@ Partir (`9022`) ne demande rien de plus : les autres retirent la feuille (4).
 
 `9011` `["h", S], ["k", <kind intérieur>]`, contenu = message applicatif MLS, chiffré dans le groupe de S (C si S est public, S s'il est privé).
 
-Le message applicatif contient un **événement Nostr complet, signé par l'auteur** (JSON NIP-01) : un `9`, `7`, `9005`, `9010` ou `1018` du § 9, avec `["h", S]`. Ce sont ses formes « intérieures » ; leurs vecteurs du § 9 restent valables.
+Le message applicatif contient un **événement Nostr complet, signé par l'auteur** (JSON NIP-01) : un `9`, `7`, `9005`, `9010`, `1018` ou `31925` du § 9, avec `["h", S]`. Ce sont ses formes « intérieures » ; leurs vecteurs du § 9 restent valables.
 
 **Le relais** applique les permissions selon `k`, sans voir ni le texte, ni la cible d'une réaction, ni les mentions :
 
@@ -660,7 +663,7 @@ Le message applicatif contient un **événement Nostr complet, signé par l'aute
 | `7` | `add_reactions` dans un salon texte |
 | `9005` | `view_channel` |
 | `9010` | `manage_messages` |
-| `1018` | `add_reactions` dans un salon texte |
+| `1018`, `31925` | `add_reactions` dans un salon texte |
 
 **Le client**, après déchiffrement, ignore le message sauf si l'événement intérieur est valide (id, signature), que son auteur est à la fois l'auteur de l'enveloppe et l'identité MLS de l'expéditeur, que son kind est `k`, son `h` est S, et son `created_at` à 10 minutes près de celui de l'enveloppe. Il applique ensuite les règles que le relais appliquait au clair (§ 9, « Messages ») :
 
@@ -668,7 +671,8 @@ Le message applicatif contient un **événement Nostr complet, signé par l'aute
 - réaction : un emoji de 1 à 64 octets, sur un `9` connu du même salon, une seule fois par emoji et par clé ;
 - suppression (`9005` intérieur) : chaque cible est un `9` ou un `7` connu du même salon, de l'auteur de la suppression ou avec `manage_messages`. Acceptée, elle efface ses cibles de la base ;
 - épingles : `manage_messages`, 50 au plus ; le `9010` le plus récent fait foi (§ 9, « Messages ») ;
-- vote : sur un sondage connu du même salon, selon les règles de § 9, « Vote ».
+- vote : sur un sondage connu du même salon, selon les règles de § 9, « Vote » ;
+- réponse à un événement : sur un événement connu du même salon (§ 9, « Réponse à un événement »).
 
 Les permissions sont celles que le client connaît au moment où il ouvre le message. Une cible inconnue (pas encore reçue, ou déjà supprimée) fait ignorer la réaction ou la suppression. Le client s'applique les mêmes règles avant d'envoyer : il refuse ce que les autres ignoreraient.
 

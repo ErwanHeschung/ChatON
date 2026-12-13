@@ -46,12 +46,13 @@ const CHAT_KINDS: [Kind; 4] = [
     Kind::Reaction,
 ];
 /// What a 9011 may carry (spec § 13, Messages).
-const SEALED_KINDS: [Kind; 5] = [
+const SEALED_KINDS: [Kind; 6] = [
     Kind::ChatMessage,
     Kind::Reaction,
     Kind::GroupDeleteEvent,
     SET_PINS,
     crate::poll::VOTE,
+    crate::calendar::RSVP,
 ];
 /// Between a 9011 and the event inside, at most.
 const SEAL_SKEW_SECS: u64 = 600;
@@ -358,6 +359,8 @@ pub struct ChannelMessage {
     pub last_reply: Option<Timestamp>,
     /// A poll, with its votes (spec § 9, Sondage).
     pub poll: Option<crate::poll::Poll>,
+    /// A scheduled event, with its answers (spec § 9, Événement).
+    pub schedule: Option<crate::calendar::Schedule>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1024,6 +1027,9 @@ impl Session {
             .await?;
         let reactions = db.query(in_channel.clone().kind(Kind::Reaction)).await?;
         let votes = db.query(in_channel.clone().kind(crate::poll::VOTE)).await?;
+        let rsvps = db
+            .query(in_channel.clone().kind(crate::calendar::RSVP))
+            .await?;
         let pins = db.query(in_channel.kind(SET_PINS)).await?;
         let blocked = self.blocks().await?.keys;
         let shown = messages.iter().filter(|m| !blocked.contains(&m.pubkey));
@@ -1063,6 +1069,10 @@ impl Session {
                 let mine = |v: &&Event| tag_values(v, "e").next() == Some(id.as_str());
                 let unblocked = |v: &&Event| !blocked.contains(&v.pubkey);
                 poll.tally(votes.iter().filter(mine).filter(unblocked), me);
+            }
+            if let Some(s) = &mut m.schedule {
+                let unblocked = rsvps.iter().filter(|r| !blocked.contains(&r.pubkey));
+                s.tally(&m.id, unblocked, me);
             }
         }
         Ok(all)
@@ -1148,6 +1158,62 @@ impl Session {
             .seal_event(community, channel, Kind::ChatMessage, tags, question.trim())
             .await?;
         message(&ev).ok_or_else(|| Error::Invalid("empty message".into()))
+    }
+
+    /// Announces an event in `channel` (spec § 9, Événement); `text` describes it.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn post_event(
+        &self,
+        community: &str,
+        channel: &str,
+        title: &str,
+        text: &str,
+        start: Timestamp,
+        end: Option<Timestamp>,
+        location: Option<&str>,
+    ) -> Result<ChannelMessage> {
+        let tags = crate::calendar::tags(title, start, end, location)?;
+        let ev = self
+            .seal_event(community, channel, Kind::ChatMessage, tags, text.trim())
+            .await?;
+        message(&ev).ok_or_else(|| Error::Invalid("empty message".into()))
+    }
+
+    /// Answers event `id` of `channel`: `accepted`, `tentative` or `declined`.
+    pub async fn rsvp(
+        &self,
+        community: &str,
+        channel: &str,
+        id: EventId,
+        status: &str,
+    ) -> Result<()> {
+        if !crate::calendar::STATUSES.contains(&status) {
+            return Err(Error::Invalid("unknown answer".into()));
+        }
+        let hex = id.to_hex();
+        let tags = [
+            Tag::identifier(&hex),
+            Tag::event(id),
+            Tag::parse(["status", status])?,
+        ];
+        self.seal_event(community, channel, crate::calendar::RSVP, tags, "")
+            .await
+            .map(drop)
+    }
+
+    /// The events of `community` not over yet, in the channels I read, soonest first.
+    pub async fn upcoming_events(&self, community: &str) -> Result<Vec<ChannelMessage>> {
+        let Some(c) = self.community(community).await? else {
+            return Ok(Vec::new());
+        };
+        let now = Timestamp::now();
+        let mut all = Vec::new();
+        for ch in c.channels.iter().filter(|ch| !ch.voice) {
+            let shown = self.channel_messages(&ch.id).await?.into_iter();
+            all.extend(shown.filter(|m| m.schedule.as_ref().is_some_and(|s| s.upcoming(now))));
+        }
+        all.sort_by_key(|m| m.schedule.as_ref().map(|s| s.start));
+        Ok(all)
     }
 
     /// Votes for `choices` (option ids) on poll `poll` of `channel`; none takes my vote back.
@@ -1610,6 +1676,13 @@ impl Session {
                 }
                 ok
             }
+            k if k == crate::calendar::RSVP => {
+                // On an event here (spec § 9, Réponse à un événement).
+                let to = target(tag_values(&ev, "e").next()?).await?;
+                to.kind == Kind::ChatMessage
+                    && crate::calendar::Schedule::of(&to).is_some()
+                    && crate::calendar::Schedule::answers(&ev, &to.id)
+            }
             k if k == crate::poll::VOTE => {
                 // On a poll here, by its rules (spec § 9, Vote).
                 let to = target(tag_values(&ev, "e").next()?).await?;
@@ -1964,6 +2037,7 @@ impl Session {
         let channel = || Some(tag_values(ev, "h").next()?.to_string());
         if ev.kind == Kind::Reaction
             || ev.kind == crate::poll::VOTE
+            || ev.kind == crate::calendar::RSVP
             || ev.kind == SET_PINS
             || (ev.kind == Kind::GroupDeleteEvent && tag_values(ev, "k").any(|k| k == "7"))
         {
@@ -2651,6 +2725,7 @@ fn message(ev: &Event) -> Option<ChannelMessage> {
         replies: 0,
         last_reply: None,
         poll: crate::poll::Poll::of(ev),
+        schedule: crate::calendar::Schedule::of(ev),
     })
 }
 

@@ -996,6 +996,55 @@ async fn post_poll(
         .await?)
 }
 
+/// Announces an event in `channel` (spec § 9, Événement).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn post_event(
+    state: State<'_, App>,
+    community: String,
+    channel: String,
+    title: String,
+    text: String,
+    start: u64,
+    end: Option<u64>,
+    location: Option<String>,
+) -> Res<ChannelMessage> {
+    let (start, end) = (Timestamp::from(start), end.map(Timestamp::from));
+    Ok(session(&state)
+        .await?
+        .post_event(
+            &community,
+            &channel,
+            &title,
+            &text,
+            start,
+            end,
+            location.as_deref(),
+        )
+        .await?)
+}
+
+/// Answers event `id`: `accepted`, `tentative` or `declined`.
+#[tauri::command]
+async fn rsvp(
+    state: State<'_, App>,
+    community: String,
+    channel: String,
+    id: EventId,
+    status: String,
+) -> Res<()> {
+    Ok(session(&state)
+        .await?
+        .rsvp(&community, &channel, id, &status)
+        .await?)
+}
+
+/// The events of `community` not over yet, soonest first.
+#[tauri::command]
+async fn upcoming_events(state: State<'_, App>, community: String) -> Res<Vec<ChannelMessage>> {
+    Ok(session(&state).await?.upcoming_events(&community).await?)
+}
+
 /// Votes for `choices` on poll `id`; none takes my vote back.
 #[tauri::command]
 async fn vote(
@@ -1293,6 +1342,9 @@ pub fn run() {
             set_community_picture,
             post_poll,
             vote,
+            post_event,
+            rsvp,
+            upcoming_events,
             add_community_emoji,
             remove_community_emoji,
             open_attachment,
