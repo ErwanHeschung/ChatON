@@ -145,6 +145,9 @@
         }
       }
     }
+    @if (message().automod) {
+      <small class="edited" i18n="@@chat.automod">Hidden from members by automod</small>
+    }
     @if (message().schedule; as s) {
       <div class="event-card">
         <p class="event-when">

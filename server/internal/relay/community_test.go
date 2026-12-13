@@ -363,6 +363,12 @@ func TestCommunitySettings(t *testing.T) {
 	if r := state(t, url, nostr.KindSimpleGroupMetadata, communityID).Tags.Find("rules"); r == nil || r[1] != "sealed-rules" {
 		t.Fatalf("rules in 39000: %v", r)
 	}
+	automod := nostr.Tag{"automod", "sealed-words"}
+	mustReject(t, b, event(bob, nostr.KindSimpleGroupEditMetadata, edit(alice, withGardien, ronron, rules, automod), at(4)), "a gardien writes the automod list")
+	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, edit(alice, withGardien, ronron, rules, automod), at(4)))
+	if r := state(t, url, nostr.KindSimpleGroupMetadata, communityID).Tags.Find("automod"); r == nil || r[1] != "sealed-words" {
+		t.Fatalf("automod in 39000: %v", r)
+	}
 
 	// Removing the role takes it from Bob.
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, edit(alice, defaults), at(3)))

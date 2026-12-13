@@ -118,7 +118,10 @@
 
             <form
               class="group"
-              (submit)="$event.preventDefault(); saveOverview(name.value, about.value, rules.value)"
+              (submit)="
+                $event.preventDefault();
+                saveOverview(name.value, about.value, rules.value, automod.value)
+              "
             >
               <div class="row stack">
                 <div class="field wide">
@@ -153,6 +156,20 @@
                   ></textarea>
                   <span class="hint" i18n="@@server-settings.rules-hint"
                     >Shown to everyone before they write, again whenever they change.</span
+                  >
+                </div>
+                <div class="field wide">
+                  <label for="server-automod" i18n="@@server-settings.automod">Automod</label>
+                  <textarea
+                    #automod
+                    id="server-automod"
+                    rows="4"
+                    maxlength="2000"
+                    [value]="c.automod ?? ''"
+                  ></textarea>
+                  <span class="hint" i18n="@@server-settings.automod-hint"
+                    >One word or phrase per line. Messages with one are not sent, and members don't
+                    see them; moderators do. Every member can read this list.</span
                   >
                 </div>
                 <div class="actions">

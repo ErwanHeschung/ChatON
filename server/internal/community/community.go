@@ -726,12 +726,13 @@ func (g *Groups) checkEdit(ev nostr.Event, group *nip29.Group) (bool, string) {
 		if err := checkEmoji(next.Emoji); err != nil {
 			return reject("%s", err)
 		}
-		if len(next.Rules) > maxRules {
-			return reject("invalid: rules are %d bytes at most, sealed", maxRules)
+		if len(next.Rules) > maxRules || len(next.Automod) > maxRules {
+			return reject("invalid: rules and automod are %d bytes at most, sealed", maxRules)
 		}
 		if tagValue(ev, "name") != group.Name || tagValue(ev, "picture") != group.Picture ||
 			tagValue(ev, "about") != group.About || tagValue(ev, "banner") != group.Banner ||
-			!slices.Equal(next.Emoji, cur.Emoji) || next.Rules != cur.Rules {
+			!slices.Equal(next.Emoji, cur.Emoji) || next.Rules != cur.Rules ||
+			next.Automod != cur.Automod {
 			if !can.Has("manage_community") {
 				return reject("restricted: editing the community needs manage_community")
 			}
@@ -1036,7 +1037,7 @@ func (g *Groups) saved(ctx context.Context, ev nostr.Event) {
 	case ev.Kind == nostr.KindSimpleGroupEditMetadata:
 		group.Children = arrange(before, group.Children)
 		l := parseLayout(ev.Tags)
-		g.layouts[id] = &layout{Categories: l.Categories, In: l.placed(group.Children), Emoji: l.Emoji, Rules: l.Rules}
+		g.layouts[id] = &layout{Categories: l.Categories, In: l.placed(group.Children), Emoji: l.Emoji, Rules: l.Rules, Automod: l.Automod}
 		g.applySettings(group, ev)
 	case ev.Kind == nostr.KindSimpleGroupDeleteGroup && group.Parent != "":
 		// Its community lists it no more (spec § 9).

@@ -40,6 +40,7 @@ export interface CmdError {
     | 'slow_mode'
     | 'banned'
     | 'not_allowed'
+    | 'automod'
     | 'voice_disabled'
     | 'full'
     | 'voice'

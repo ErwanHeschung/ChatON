@@ -71,6 +71,8 @@ export interface Community {
   /** Shown before writing, until accepted on this device (spec § 9, Règles de la communauté). */
   rules: string | null;
   rules_accepted: boolean;
+  /** A word or phrase per line, kept from members by their clients (spec § 9, Automodération). */
+  automod: string | null;
   banner: string | null;
   /** Every role, highest first, `everyone` last. */
   all_roles: Role[];
@@ -130,6 +132,7 @@ export interface CommunityEdit {
   about?: string;
   /** Empty removes them. */
   rules?: string;
+  automod?: string;
   roles?: Role[];
   owner?: string;
   categories?: Category[];
@@ -272,6 +275,8 @@ export interface ChannelMessage {
   poll: Poll | null;
   /** A scheduled event, with its answers (spec § 9, Événement). */
   schedule: Schedule | null;
+  /** Hidden from members by automod: only moderators see it. */
+  automod: boolean;
 }
 
 export type RsvpStatus = 'accepted' | 'tentative' | 'declined';

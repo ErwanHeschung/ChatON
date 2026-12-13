@@ -166,6 +166,7 @@ export class RootChat {
         ...this.message(m.id, m.author, m.text, m.created_at, m.attachment),
         deletable: moderator || m.author === me,
         edited: !!m.edited,
+        automod: m.automod,
         editable: m.author === me && !!m.text && !this.timedOut(),
         preview: m.preview,
         poll: m.poll,

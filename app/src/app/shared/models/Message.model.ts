@@ -25,6 +25,8 @@ export interface Message {
   schedule?: Schedule | null;
   /** Its author changed its text. */
   edited?: boolean;
+  /** Hidden from members by automod (I moderate). */
+  automod?: boolean;
   /** Mine, with text: I may change it. */
   editable?: boolean;
   /** Shows a delete button: my own message, or I moderate the community. */

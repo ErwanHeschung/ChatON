@@ -413,6 +413,15 @@ Un rôle supprimé est retiré de ses membres (`39001`). Changer `owner` est ré
 
 Le `9002` d'une communauté peut porter `["rules", <texte>]`, chiffré avec la clé de métadonnées (§ 13) : 2000 octets au plus en clair, 2768 une fois chiffré (vecteur `group_settings_rules`). Le relais le reprend dans le `39000` ; le changer demande `manage_community`. Le client montre les règles à l'arrivée dans la communauté, puis chaque fois qu'elles changent, et n'écrit pas tant qu'elles ne sont pas acceptées sur cet appareil. Le relais ne peut pas le vérifier : c'est un rappel, pas un verrou.
 
+### Automodération
+
+Le `9002` d'une communauté peut porter `["automod", <liste>]`, chiffré comme les règles : un mot ou une expression par ligne, 2000 octets au plus en clair, 2768 une fois chiffré (vecteur `group_settings_automod`). Le relais le reprend dans le `39000` ; le changer demande `manage_community`. Le relais ne lit pas les salons : ce sont les clients qui appliquent la liste.
+
+- **Correspondance** : sans tenir compte de la casse, par mots entiers. Lettres et chiffres forment les mots, tout le reste les sépare ; une ligne correspond si ses mots se suivent ainsi dans le `content` du message. Une ligne sans lettre ni chiffre ne correspond à rien.
+- **Envoi** : le client n'envoie pas un `9` (message, modification, sondage, événement) dont le `content` correspond, sauf si son auteur a `manage_messages` dans le salon.
+- **Réception** : le client ignore un tel `9` d'un auteur sans `manage_messages`, sauf s'il a lui-même `manage_messages` : il le garde alors, marqué, pour pouvoir agir.
+- Changer la liste ne revient pas sur les messages déjà reçus. Tout membre peut lire la liste, puisque son client l'applique.
+
 ### Emojis de la communauté
 
 - Le `9002` d'une communauté porte aussi tous ses emojis : `["emoji", <nom>, <url de l'image>]` (NIP-30), 50 au plus (vecteur `group_settings_emoji`). Nom et URL sont chiffrés avec la clé de métadonnées comme les autres réglages (§ 13) : en clair, nom `[A-Za-z0-9_]{2,32}`, image sur l'instance de la communauté (§ 10), 256 Kio au plus. Le relais reprend la liste dans le `39000`. La changer demande `manage_community` ; le relais ne vérifie que le nombre et la taille chiffrée (260 et 1456 octets).

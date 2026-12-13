@@ -58,6 +58,7 @@ impl From<Error> for CmdError {
             Error::InvalidInvite => "invalid_invite",
             Error::TooLarge => "too_large",
             Error::NotAllowed => "not_allowed",
+            Error::Automod => "automod",
             Error::VoiceDisabled => "voice_disabled",
             Error::Full => "full",
             Error::Voice(_) => "voice",

@@ -6,6 +6,7 @@
 //! Secrets go through `keyring-core`'s default store: the app must call
 //! `keyring_core::set_default_store` with its platform store at startup.
 
+pub mod automod;
 pub mod block;
 pub mod calendar;
 pub mod community;
@@ -81,6 +82,8 @@ pub enum Error {
     TooLarge,
     #[error("this file is on a server you haven't allowed")]
     NotAllowed,
+    #[error("the community's automod blocks this message")]
+    Automod,
     #[error("voice is off on this instance")]
     VoiceDisabled,
     #[error("this voice channel is full")]

@@ -97,6 +97,8 @@ pub struct Community {
     pub rules: Option<String>,
     /// Whether its current rules (if any) were accepted on this device.
     pub rules_accepted: bool,
+    /// Its automod list, a word or phrase per line (spec § 9, Automodération).
+    pub automod: Option<String>,
 }
 
 /// A community's emoji (NIP-30): `:name:` in a message shows its image.
@@ -129,6 +131,8 @@ pub struct CommunityEdit {
     pub owner: Option<PublicKey>,
     /// Its rules, empty to remove them (`manage_community`, 2000 bytes at most).
     pub rules: Option<String>,
+    /// Its automod list, empty to remove it (same limits).
+    pub automod: Option<String>,
     /// Every category, in order (`manage_channels`).
     pub categories: Option<Vec<Category>>,
     /// Every channel, in order, each in its category (`manage_channels`).
@@ -369,6 +373,8 @@ pub struct ChannelMessage {
     pub poll: Option<crate::poll::Poll>,
     /// A scheduled event, with its answers (spec § 9, Événement).
     pub schedule: Option<crate::calendar::Schedule>,
+    /// Hidden from members by automod: only those who may manage messages see it.
+    pub automod: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1106,6 +1112,17 @@ impl Session {
                 s.tally(&m.id, unblocked, me);
             }
         }
+        // What members don't get, shown to moderators (spec § 9, Automodération).
+        if let Some((community, _, meta)) = self.home(channel).await
+            && let Some(list) = meta.automod
+        {
+            let mods = self.moderators(&community).await.unwrap_or_default();
+            if mods.contains(&me) {
+                for m in &mut all {
+                    m.automod = !mods.contains(&m.author) && crate::automod::hits(&list, &m.text);
+                }
+            }
+        }
         Ok(all)
     }
 
@@ -1472,12 +1489,11 @@ impl Session {
 
     /// Name, description, roles, owner: each needs its permission (spec § 9, Réglages).
     pub async fn update_community(&self, community: &str, edit: CommunityEdit) -> Result<()> {
-        if edit
-            .rules
-            .as_ref()
-            .is_some_and(|r| r.trim().len() > MAX_RULES)
-        {
-            return Err(Error::Invalid("rules are 2000 bytes at most".into()));
+        let long = |v: &Option<String>| v.as_ref().is_some_and(|v| v.trim().len() > MAX_RULES);
+        if long(&edit.rules) || long(&edit.automod) {
+            return Err(Error::Invalid(
+                "rules and automod are 2000 bytes at most".into(),
+            ));
         }
         self.edit_community(community, |meta, policy| {
             if let Some(name) = edit.name {
@@ -1494,6 +1510,9 @@ impl Session {
             }
             if let Some(rules) = edit.rules {
                 meta.rules = Some(rules.trim().to_string()).filter(|r| !r.is_empty());
+            }
+            if let Some(list) = edit.automod {
+                meta.automod = Some(list.trim().to_string()).filter(|l| !l.is_empty());
             }
             if let Some(categories) = edit.categories {
                 meta.categories = categories;
@@ -1710,7 +1729,10 @@ impl Session {
                     }),
                     None => true,
                 };
-                edits && threads && tag_values(&ev, "mention").all(|r| mentionable(&policy, can, r))
+                edits
+                    && threads
+                    && tag_values(&ev, "mention").all(|r| mentionable(&policy, can, r))
+                    && !self.automod_hides(key, community, channel, &ev, &can).await
             }
             Kind::Reaction => {
                 let to = target(tag_values(&ev, "e").next()?).await?;
@@ -1822,6 +1844,34 @@ impl Session {
             .await
     }
 
+    /// A message automod keeps from me (spec § 9, Automodération): it matches
+    /// the list, and neither its author (`author` are their permissions) nor
+    /// I may manage messages here.
+    async fn automod_hides(
+        &self,
+        key: PublicKey,
+        community: &str,
+        channel: &str,
+        ev: &Event,
+        author: &perms::Perms,
+    ) -> bool {
+        let list = match self.metadata(key, community).await {
+            Ok(Some(meta)) => meta.automod.unwrap_or_default(),
+            _ => return false,
+        };
+        if ev.kind != Kind::ChatMessage
+            || author.has("manage_messages")
+            || !crate::automod::hits(&list, &ev.content)
+        {
+            return false;
+        }
+        let me = self.account().pubkey;
+        !self
+            .perms_in(key, community, channel, me)
+            .await
+            .is_ok_and(|(_, mine)| mine.has("manage_messages"))
+    }
+
     /// `seal_event` for an event built (with its `h`) by the caller.
     async fn send_sealed(
         &self,
@@ -1831,6 +1881,14 @@ impl Session {
     ) -> Result<Event> {
         let relay = self.relay_of(community).await?;
         let inner = inner.finalize(&self.keys)?;
+        let key = self.relay_key(&relay).await?;
+        let (_, can) = self.perms_in(key, community, channel, inner.pubkey).await?;
+        if self
+            .automod_hides(key, community, channel, &inner, &can)
+            .await
+        {
+            return Err(Error::Automod);
+        }
         let kind = inner.kind;
         let plain = inner.as_json().into_bytes();
         let group = self.group_of(community, &relay, channel).await?;
@@ -2254,6 +2312,7 @@ impl Session {
             emoji,
             rules_accepted: self.rules_accepted(id, meta.rules.as_deref()),
             rules: meta.rules,
+            automod: meta.automod,
         }))
     }
 
@@ -2378,6 +2437,7 @@ impl Session {
             ("about", &meta.about),
             ("banner", &meta.banner),
             ("rules", &meta.rules),
+            ("automod", &meta.automod),
         ] {
             if let Some(v) = v {
                 tags.push(Tag::parse([k, &seal(v)?])?);
@@ -2492,10 +2552,16 @@ impl Session {
         let keys = self.meta_keys();
         let open = |v: &mut String| *v = meta::reveal(&keys, v);
         open(&mut m.name);
-        [&mut m.picture, &mut m.about, &mut m.banner, &mut m.rules]
-            .into_iter()
-            .flatten()
-            .for_each(open);
+        [
+            &mut m.picture,
+            &mut m.about,
+            &mut m.banner,
+            &mut m.rules,
+            &mut m.automod,
+        ]
+        .into_iter()
+        .flatten()
+        .for_each(open);
         m.categories.iter_mut().for_each(|c| open(&mut c.name));
         for e in &mut m.emoji {
             open(&mut e.name);
@@ -2693,6 +2759,7 @@ pub(crate) struct Metadata {
     overrides: Vec<Override>,
     emoji: Vec<Emoji>,
     rules: Option<String>,
+    automod: Option<String>,
 }
 
 fn metadata(ev: &Event) -> Metadata {
@@ -2707,6 +2774,7 @@ fn metadata(ev: &Event) -> Metadata {
             [k, v, ..] if k == "about" => meta.about = Some(v.clone()),
             [k, v, ..] if k == "banner" => meta.banner = Some(v.clone()),
             [k, v, ..] if k == "rules" => meta.rules = Some(v.clone()),
+            [k, v, ..] if k == "automod" => meta.automod = Some(v.clone()),
             [k, v, rest @ ..] if k == "child" => {
                 meta.children.push(v.clone());
                 if let Some(category) = rest.first().filter(|c| !c.is_empty()) {
@@ -2801,6 +2869,7 @@ fn message(ev: &Event) -> Option<ChannelMessage> {
         last_reply: None,
         poll: crate::poll::Poll::of(ev),
         schedule: crate::calendar::Schedule::of(ev),
+        automod: false,
     })
 }
 

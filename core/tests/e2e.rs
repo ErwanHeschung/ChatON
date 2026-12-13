@@ -803,6 +803,38 @@ async fn files_in_channels_dms_and_pictures() {
         .unwrap();
     let c = bob.communities().await.unwrap().into_iter().next().unwrap();
     assert!(c.rules_accepted);
+
+    // Automod: bob's client won't send a listed word; the owner may (spec § 9).
+    let automod = chaton_core::community::CommunityEdit {
+        automod: Some("Pâtée au thon\nspam".into()),
+        ..Default::default()
+    };
+    alice
+        .update_community(&community.id, automod)
+        .await
+        .unwrap();
+    eventually("bob gets the automod list", || async {
+        let c = bob.communities().await.ok()?.into_iter().next()?;
+        c.automod.is_some().then_some(())
+    })
+    .await;
+    assert!(matches!(
+        bob.send(&community.id, &general, "Encore du SPAM").await,
+        Err(Error::Automod)
+    ));
+    bob.send(&community.id, &general, "Un spammeur ?")
+        .await
+        .unwrap();
+    let said = alice
+        .send(&community.id, &general, "Pas de pâtée-au-thon ici")
+        .await
+        .unwrap();
+    let seen = eventually("bob sees the owner's message", || async {
+        let msgs = bob.channel_messages(&general).await.ok()?;
+        msgs.into_iter().find(|m| m.id == said.id)
+    })
+    .await;
+    assert!(!seen.automod);
     let alice_seen = bob.peer(alice.account().pubkey).await;
     let url = alice_seen.picture.expect("alice's picture");
     assert_eq!(bob.picture(&url).await.unwrap(), png);
