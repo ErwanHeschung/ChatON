@@ -1573,11 +1573,14 @@ impl Session {
             };
             policy.effective(&m, overrides, now)
         };
-        let me = self.account().pubkey;
         let mut all = vec![Audience {
             group: community.into(),
             members: members.iter().copied().collect(),
-            manage: perms_of(&me, None).has("manage_community"),
+            starters: members
+                .iter()
+                .filter(|pk| perms_of(pk, None).has("manage_community"))
+                .copied()
+                .collect(),
             welcome: None,
         }];
         let nobody = perms::Member::default();
@@ -1592,7 +1595,6 @@ impl Session {
             {
                 continue; // public: the community's group
             }
-            let mine = perms_of(&me, Some(&m.overrides));
             all.push(Audience {
                 group: child,
                 members: members
@@ -1600,7 +1602,14 @@ impl Session {
                     .filter(|pk| perms_of(pk, Some(&m.overrides)).has("view_channel"))
                     .copied()
                     .collect(),
-                manage: mine.has("manage_channels") || mine.has("manage_roles"),
+                starters: members
+                    .iter()
+                    .filter(|pk| {
+                        let can = perms_of(pk, Some(&m.overrides));
+                        can.has("manage_channels") || can.has("manage_roles")
+                    })
+                    .copied()
+                    .collect(),
                 welcome: None,
             });
         }

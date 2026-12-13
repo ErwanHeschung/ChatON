@@ -297,7 +297,7 @@ impl Session {
         let audience = Audience {
             group: room.id.clone(),
             members: room.members.iter().copied().collect(),
-            manage: room.owner == me,
+            starters: HashSet::from([room.owner]),
             welcome,
         };
         if !audience.members.contains(&me) {

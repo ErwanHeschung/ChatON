@@ -54,8 +54,9 @@ pub(crate) struct Audience {
     /// The community, or a private channel.
     pub group: String,
     pub members: HashSet<PublicKey>,
-    /// I may create (or recreate) this group.
-    pub manage: bool,
+    /// Who may create (or recreate) this group: an epoch-0 9013 counts only
+    /// by one of them (spec § 13, État du groupe).
+    pub starters: HashSet<PublicKey>,
     /// A welcome into it sent to me, and when (DM rooms, spec § 15): of no
     /// use for a group recreated since.
     pub welcome: Option<(Vec<u8>, Timestamp)>,
@@ -586,6 +587,16 @@ fn load(key: &[u8; 32], raw: &[u8], storage: &MemoryStorage) -> Result<Header> {
     Ok(serde_json::from_slice(header)?)
 }
 
+/// A 9013 by who may publish it (spec § 13, État du groupe). The relay
+/// doesn't vouch for one: else it could have me join a group it holds keys in.
+fn vouched(ev: &Event, a: &Audience) -> bool {
+    ev.kind == GROUP_INFO
+        && match epoch(ev) {
+            0 => a.starters.contains(&ev.pubkey),
+            _ => a.members.contains(&ev.pubkey),
+        }
+}
+
 pub(crate) fn epoch(ev: &Event) -> u64 {
     tag_values(ev, "epoch")
         .next()
@@ -737,14 +748,16 @@ impl Session {
             .fetch_events(ReqTarget::single(relay, [filter]))
             .timeout(TIMEOUT)
             .await?;
-        let mut infos: Vec<&Event> = events.iter().filter(|e| e.kind == GROUP_INFO).collect();
+        let mut infos: Vec<&Event> = events.iter().filter(|e| vouched(e, a)).collect();
         infos.sort_by_key(|e| epoch(e));
+        let manage = a.starters.contains(&self.account().pubkey);
         let mut commits: Vec<&Event> = events.iter().filter(|e| e.kind == COMMIT).collect();
         commits.sort_by_key(|e| epoch(e));
 
         // 1. No group yet: create it, if I may.
-        let (Some(first), Some(last)) = (infos.first(), infos.last()) else {
-            if a.manage {
+        let first = infos.first().filter(|e| epoch(e) == 0);
+        let (Some(first), Some(last)) = (first, infos.last()) else {
+            if manage {
                 self.new_group(relay, g).await?;
             }
             return Ok(true);
@@ -765,7 +778,7 @@ impl Session {
                     .join(g, &generation, &B64.decode(&last.content).map_err(mls_err)?);
             let commit = match commit {
                 Ok(commit) => commit,
-                Err(_) if a.manage => {
+                Err(_) if manage => {
                     self.new_group(relay, g).await?;
                     return Ok(true);
                 }
@@ -800,7 +813,7 @@ impl Session {
             });
             if applied.is_err() {
                 // Blocked: no honest client goes past it (spec § 13, Changements).
-                if a.manage {
+                if manage {
                     self.new_group(relay, g).await?;
                 }
                 return Ok(true);
@@ -902,6 +915,29 @@ mod tests {
         ));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn group_info_only_by_who_may_publish_it() {
+        let (boss, member, relay) = (Keys::generate(), Keys::generate(), Keys::generate());
+        let a = Audience {
+            group: "g".into(),
+            members: HashSet::from([boss.public_key(), member.public_key()]),
+            starters: HashSet::from([boss.public_key()]),
+            welcome: None,
+        };
+        let info = |keys: &Keys, n: &str| {
+            let tags = [
+                Tag::parse(["h", "g"]).unwrap(),
+                Tag::parse(["epoch", n]).unwrap(),
+            ];
+            crate::event::build(keys, GROUP_INFO, tags, "").unwrap()
+        };
+        assert!(vouched(&info(&boss, "0"), &a));
+        assert!(!vouched(&info(&member, "0"), &a));
+        assert!(!vouched(&info(&relay, "0"), &a));
+        assert!(vouched(&info(&member, "3"), &a));
+        assert!(!vouched(&info(&relay, "3"), &a));
     }
 
     #[test]
