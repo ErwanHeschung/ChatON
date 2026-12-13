@@ -1,0 +1,35 @@
+@if (clock(); as clock) {
+  <span class="recording" role="status">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="sr-only" i18n="@@voice-message.recording">Recording</span>
+    {{ clock }}
+  </span>
+  <button
+    type="button"
+    class="btn btn-ghost btn-icon btn-sm"
+    (click)="cancel()"
+    i18n-title="@@voice-message.cancel"
+    title="Cancel the voice message"
+  >
+    <svg [lucideIcon]="icons.cancel" size="20"></svg>
+  </button>
+  <button
+    type="button"
+    class="btn btn-ghost btn-icon btn-sm"
+    (click)="stop()"
+    i18n-title="@@voice-message.send"
+    title="Send the voice message"
+  >
+    <svg [lucideIcon]="icons.send" size="20"></svg>
+  </button>
+} @else {
+  <button
+    type="button"
+    class="btn btn-ghost btn-icon btn-sm"
+    [class.failed]="failed()"
+    (click)="start()"
+    [attr.title]="failed() ? failedTitle : recordTitle"
+  >
+    <svg [lucideIcon]="icons.mic" size="20"></svg>
+  </button>
+}

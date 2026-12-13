@@ -473,6 +473,8 @@ Les fichiers ne passent pas par le relais. Chaque instance expose un serveur **B
 
 **Dans un salon** : un `9` (`["h", S]`) avec un tag NIP-92 `imeta` ; le contenu est une légende facultative.
 
+**Message vocal** : une pièce jointe comme une autre, de type `audio/*` (Opus en WebM ou Ogg, sinon AAC en MP4, selon ce que l'appareil enregistre), nommée `voice-message.<ext>`, 5 minutes au plus. Le client lit tout fichier `audio/*` dans la conversation, aux mêmes règles d'hôte qu'une image (téléchargé d'office seulement depuis une instance de confiance).
+
 ```
 ["imeta", "url https://a.fr/<x>", "m image/png", "x <x>", "ox <ox>", "size 1234",
           "name chat.png", "encryption-algorithm aes-gcm",

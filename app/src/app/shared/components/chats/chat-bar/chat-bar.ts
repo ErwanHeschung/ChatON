@@ -4,10 +4,11 @@ import { Avatar } from '@components/avatar/avatar';
 import { MentionCandidate } from '@models/Message.model';
 import { EmojiSelect } from '@components/chats/emoji-select/emoji-select';
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
+import { VoiceRecorder } from '@components/chats/voice-recorder/voice-recorder';
 
 @Component({
   selector: 'app-chat-bar',
-  imports: [Avatar, LucideDynamicIcon, EmojiSelect, OverlayModule],
+  imports: [Avatar, LucideDynamicIcon, EmojiSelect, OverlayModule, VoiceRecorder],
   templateUrl: './chat-bar.html',
   styleUrl: './chat-bar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

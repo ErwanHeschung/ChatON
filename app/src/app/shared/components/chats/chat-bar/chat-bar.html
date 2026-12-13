@@ -77,6 +77,8 @@
   <svg [lucideIcon]="emojiIcon" size="20"></svg>
 </button>
 
+<app-voice-recorder (recorded)="file.emit($event)" />
+
 <ng-template
   cdkConnectedOverlay
   [cdkConnectedOverlayOrigin]="trigger"

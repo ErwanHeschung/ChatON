@@ -156,16 +156,25 @@
       </a>
     }
     @if (message().attachment; as file) {
-      @let src = isImage(file) ? (media.image(file) | async) : null;
-      @if (src) {
+      @let src = isImage(file) || isAudio(file) ? (media.image(file) | async) : null;
+      @if (src && isAudio(file)) {
+        <!-- A voice message, or any sound: played here, decrypted on this device. -->
+        <audio class="audio" controls preload="metadata" [src]="src"></audio>
+      } @else if (src) {
         <!-- An image shows alone; Save is in the hover toolbar. -->
         <img class="attachment" [src]="src" [alt]="file.name" />
       } @else {
         @if (src === '') {
           <!-- On another instance: fetched only on a click (no IP leak to the sender's pick). -->
-          <button class="link" (click)="media.download(file)" i18n="@@chat.show-image">
-            Show the image
-          </button>
+          @if (isAudio(file)) {
+            <button class="link" (click)="media.download(file)" i18n="@@chat.load-audio">
+              Load the audio
+            </button>
+          } @else {
+            <button class="link" (click)="media.download(file)" i18n="@@chat.show-image">
+              Show the image
+            </button>
+          }
         }
         <div class="file">
           <svg [lucideIcon]="icons.file" size="16"></svg>

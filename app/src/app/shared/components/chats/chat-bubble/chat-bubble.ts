@@ -178,6 +178,10 @@ export class ChatBubble {
     return file.mime.startsWith('image/');
   }
 
+  public isAudio(file: Attachment): boolean {
+    return file.mime.startsWith('audio/');
+  }
+
   public size(bytes: number): string {
     return bytes < 1024 * 1024
       ? `${Math.max(1, Math.round(bytes / 1024))} KB`

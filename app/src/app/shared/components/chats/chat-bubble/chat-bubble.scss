@@ -384,3 +384,9 @@ pre.code {
     font-size: var(--text-sm);
   }
 }
+
+audio.audio {
+  display: block;
+  width: min(20rem, 100%);
+  margin-top: var(--space-1);
+}
