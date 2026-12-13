@@ -44,13 +44,11 @@
       </label>
       <div class="field">
         <label for="override-target" i18n="@@channel.override-target">Permissions of</label>
-        <select #who id="override-target" (change)="target.set(who.value)">
+        <app-select id="override-target" [value]="target()" (valueChange)="target.set($event)">
           @for (t of targets(); track t.id) {
-            <option [value]="t.id" [selected]="t.id === target()">
-              {{ t.set ? '• ' : '' }}{{ t.label }}
-            </option>
+            <app-option [value]="t.id"> {{ t.set ? '• ' : '' }}{{ t.label }} </app-option>
           }
-        </select>
+        </app-select>
         <small class="hint" i18n="@@channel.override-hint"
           >• set in this channel. What isn't set comes from the roles.</small
         >
@@ -99,7 +97,8 @@
       <form
         class="column"
         (submit)="
-          $event.preventDefault(); saveChannel(name.value, topic.value, slowmode.value, limit.value)
+          $event.preventDefault();
+          saveChannel(name.value, topic.value, slowmode.value(), limit.value)
         "
       >
         <div class="field">
@@ -120,11 +119,11 @@
         </div>
         <div class="field" [hidden]="ch.voice">
           <label for="channel-slowmode" i18n="@@channel.slowmode">Slow mode</label>
-          <select #slowmode id="channel-slowmode" [value]="'' + ch.slowmode">
+          <app-select #slowmode id="channel-slowmode" [value]="'' + ch.slowmode">
             @for (s of slowmodes; track s) {
-              <option [value]="'' + s" [selected]="s === ch.slowmode">{{ s | duration }}</option>
+              <app-option [value]="'' + s">{{ s | duration }}</app-option>
             }
-          </select>
+          </app-select>
           <small class="hint" i18n="@@channel.slowmode-hint"
             >Time between two messages of a member. Moderators aren't slowed down.</small
           >

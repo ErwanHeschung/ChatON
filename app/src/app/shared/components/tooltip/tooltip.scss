@@ -1,34 +1,14 @@
 .tooltip-bubble {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
+  max-width: 20rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   background: var(--surface-raised);
   color: var(--content-primary);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   box-shadow: var(--shadow-popover);
   animation: tooltip-in var(--duration-fast) var(--ease-out);
-}
-
-.tooltip-bubble::before,
-.tooltip-bubble::after {
-  content: '';
-  position: absolute;
-  top: -7px;
-  width: 0;
-  height: 0;
-  border-left: 8px solid transparent;
-  border-right: 8px solid transparent;
-  border-bottom: 10px solid var(--surface-raised);
-}
-
-.tooltip-bubble::before {
-  left: 5px;
-  transform: rotate(-15deg);
-}
-
-.tooltip-bubble::after {
-  left: 20px;
-  transform: rotate(15deg);
 }
 
 @keyframes tooltip-in {

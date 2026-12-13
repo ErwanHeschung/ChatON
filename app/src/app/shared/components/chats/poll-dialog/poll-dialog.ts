@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Select, SelectOption } from '@components/select/select';
 import { DurationPipe } from '@pipes/duration.pipe';
 import { ModalService } from '@services/modal.service';
 import { CommunityStore } from '@stores/community.store';
@@ -9,7 +10,7 @@ const LENGTHS = [0, 3600, 86400, 259200, 604800];
 /** Asks a question in the open channel, with 2 to 10 options (spec § 9, Sondage). */
 @Component({
   selector: 'app-poll-dialog',
-  imports: [DurationPipe],
+  imports: [DurationPipe, Select, SelectOption],
   templateUrl: './poll-dialog.html',
   styleUrls: ['../../servers/community-dialog/community-dialog.scss', './poll-dialog.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

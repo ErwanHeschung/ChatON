@@ -32,14 +32,14 @@
         }
       }
     </p>
-    <form class="column" (submit)="$event.preventDefault(); confirm(reason.value, length.value)">
+    <form class="column" (submit)="$event.preventDefault(); confirm(reason.value, length.value())">
       <div class="field" [hidden]="t.action !== 'timeout'">
         <label for="moderate-length" i18n="@@moderate.length">For</label>
-        <select #length id="moderate-length">
+        <app-select #length id="moderate-length" value="3600">
           @for (s of timeouts; track s) {
-            <option [value]="'' + s" [selected]="s === 3600">{{ s | duration }}</option>
+            <app-option [value]="'' + s">{{ s | duration }}</app-option>
           }
-        </select>
+        </app-select>
       </div>
       <div class="field">
         <label for="moderate-reason" i18n="@@moderate.reason">Reason</label>

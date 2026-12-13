@@ -790,17 +790,17 @@
                   </div>
                 } @else {
                   <div class="actions">
-                    <select
+                    <app-select
                       aria-label="New owner"
                       i18n-aria-label="@@owner.heir"
                       [value]="heir()"
-                      (change)="heir.set($any($event.target).value)"
+                      (valueChange)="heir.set($event)"
                     >
-                      <option value="" i18n="@@owner.pick">Pick a member</option>
+                      <app-option value="" i18n="@@owner.pick">Pick a member</app-option>
                       @for (m of heirs(); track m.pubkey) {
-                        <option [value]="m.pubkey">{{ dm.label(m.pubkey) }}</option>
+                        <app-option [value]="m.pubkey">{{ dm.label(m.pubkey) }}</app-option>
                       }
-                    </select>
+                    </app-select>
                     <button
                       type="button"
                       class="btn"

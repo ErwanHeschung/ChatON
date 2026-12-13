@@ -1,0 +1,100 @@
+<button
+  #trigger
+  type="button"
+  class="select"
+  cdkOverlayOrigin
+  #origin="cdkOverlayOrigin"
+  aria-haspopup="dialog"
+  [id]="id()"
+  [attr.aria-expanded]="open()"
+  (click)="toggle()"
+  (keydown)="onKey($event)"
+>
+  <svg [lucideIcon]="icons.calendar" size="16" aria-hidden="true"></svg>
+  @if (label()) {
+    <span class="value">{{ label() }}</span>
+  } @else {
+    <span class="value placeholder" i18n="@@date.pick">Pick a date</span>
+  }
+</button>
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOrigin]="origin"
+  [cdkConnectedOverlayOpen]="open()"
+  [cdkConnectedOverlayPositions]="positions"
+  [cdkConnectedOverlayMinWidth]="width"
+  (overlayOutsideClick)="close(false)"
+  (detach)="close(false)"
+>
+  <div class="calendar" role="dialog" [attr.aria-label]="title()" (keydown)="onKey($event)">
+    <div class="month">
+      <button
+        type="button"
+        class="btn btn-ghost btn-icon btn-sm"
+        (click)="shift(-1)"
+        i18n-aria-label="@@date.prev"
+        aria-label="Previous month"
+      >
+        <svg [lucideIcon]="icons.prev" size="16"></svg>
+      </button>
+      <span aria-live="polite">{{ title() }}</span>
+      <button
+        type="button"
+        class="btn btn-ghost btn-icon btn-sm"
+        (click)="shift(1)"
+        i18n-aria-label="@@date.next"
+        aria-label="Next month"
+      >
+        <svg [lucideIcon]="icons.next" size="16"></svg>
+      </button>
+    </div>
+    <div class="grid">
+      @for (w of weekdays; track $index) {
+        <span class="weekday" aria-hidden="true">{{ w }}</span>
+      }
+      @for (day of days(); track day.getTime()) {
+        <button
+          type="button"
+          class="day"
+          [class.outside]="day.getMonth() !== month().getMonth()"
+          [class.today]="sameDay(day, today)"
+          [attr.aria-pressed]="date() !== null && sameDay(day, date()!)"
+          (click)="pickDay(day)"
+        >
+          {{ day.getDate() }}
+        </button>
+      }
+    </div>
+    <div class="time">
+      <app-select
+        [value]="date() ? '' + date()!.getHours() : ''"
+        (valueChange)="setTime(+$event, null)"
+        i18n-aria-label="@@date.hour"
+        aria-label="Hour"
+      >
+        @for (h of hours; track h.value) {
+          <app-option [value]="h.value">{{ h.label }}</app-option>
+        }
+      </app-select>
+      <span aria-hidden="true">:</span>
+      <app-select
+        [value]="date() ? '' + date()!.getMinutes() : ''"
+        (valueChange)="setTime(null, +$event)"
+        i18n-aria-label="@@date.minute"
+        aria-label="Minute"
+      >
+        @for (m of minutes; track m) {
+          <app-option [value]="m">{{ pad(+m) }}</app-option>
+        }
+      </app-select>
+    </div>
+    <div class="footer">
+      @if (clearable()) {
+        <button type="button" class="btn btn-ghost btn-sm" (click)="clear()" i18n="@@date.clear">
+          Clear
+        </button>
+      }
+      <button type="button" class="btn btn-sm" (click)="close()" i18n="@@date.done">Done</button>
+    </div>
+  </div>
+</ng-template>

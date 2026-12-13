@@ -1,0 +1,33 @@
+<button
+  #trigger
+  type="button"
+  class="select"
+  cdkOverlayOrigin
+  #origin="cdkOverlayOrigin"
+  role="combobox"
+  aria-haspopup="listbox"
+  [id]="id()"
+  [disabled]="disabled()"
+  [attr.aria-label]="ariaLabel()"
+  [attr.aria-expanded]="open()"
+  [attr.aria-controls]="id() + '-list'"
+  [attr.aria-activedescendant]="open() ? activeId() : null"
+  (click)="toggle()"
+  (keydown)="onKey($event)"
+>
+  <span class="value">{{ current()?.label() }}</span>
+  <svg [lucideIcon]="chevron" size="16" aria-hidden="true"></svg>
+</button>
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOrigin]="origin"
+  [cdkConnectedOverlayOpen]="open()"
+  [cdkConnectedOverlayPositions]="positions"
+  [cdkConnectedOverlayMinWidth]="width"
+  (overlayOutsideClick)="close(false)"
+  (detach)="close(false)"
+>
+  <div class="select-panel" role="listbox" [id]="id() + '-list'">
+    <ng-content />
+  </div>
+</ng-template>

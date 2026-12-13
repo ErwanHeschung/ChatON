@@ -6,6 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { Select, SelectOption } from '@components/select/select';
 import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -52,7 +53,7 @@ type Section =
  */
 @Component({
   selector: 'app-settings',
-  imports: [LucideDynamicIcon, ProfileCard, LanguageToggle],
+  imports: [LucideDynamicIcon, ProfileCard, LanguageToggle, Select, SelectOption],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

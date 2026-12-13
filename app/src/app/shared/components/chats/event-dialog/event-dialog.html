@@ -4,7 +4,7 @@
     class="column"
     (submit)="
       $event.preventDefault();
-      confirm(title.value, text.value, start.value, end.value, location.value)
+      confirm(title.value, text.value, start.value(), end.value(), location.value)
     "
   >
     <div class="field">
@@ -13,11 +13,11 @@
     </div>
     <div class="field">
       <label for="event-start" i18n="@@event.start">Starts</label>
-      <input #start id="event-start" type="datetime-local" required />
+      <app-date-time #start id="event-start" [value]="startAt" />
     </div>
     <div class="field">
       <label for="event-end" i18n="@@event.end">Ends (optional)</label>
-      <input #end id="event-end" type="datetime-local" />
+      <app-date-time #end id="event-end" [clearable]="true" />
     </div>
     <div class="field">
       <label for="event-location" i18n="@@event.location">Where (optional)</label>

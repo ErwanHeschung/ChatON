@@ -587,18 +587,19 @@
                 }
               </div>
               <div class="field">
-                <select
-                  #mode
+                <app-select
                   aria-label="Federation"
                   i18n-aria-label="@@admin.mode"
                   [value]="admin.mode"
-                  (change)="saveRules({ mode: $any(mode.value) })"
+                  (valueChange)="saveRules({ mode: $any($event) })"
                 >
-                  <option value="blacklist" i18n="@@admin.blacklist">
+                  <app-option value="blacklist" i18n="@@admin.blacklist">
                     Every instance but the blocked ones
-                  </option>
-                  <option value="whitelist" i18n="@@admin.whitelist">Only the allowed ones</option>
-                </select>
+                  </app-option>
+                  <app-option value="whitelist" i18n="@@admin.whitelist"
+                    >Only the allowed ones</app-option
+                  >
+                </app-select>
               </div>
             </div>
           </div>

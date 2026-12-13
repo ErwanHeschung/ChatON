@@ -271,7 +271,19 @@ Boutons : léger enfoncement au clic (`scale(0.97)`). Survols : transitions de c
 Action discrète dans une ligne de méta (Supprimer, Enregistrer, Nommer modérateur). `.link.danger` pour le destructif.
 
 ### Inputs
-Les `input`, `textarea` et `select` sont stylés sans classe : puits, bordure forte, rayon md, halo vert au focus, `.input-error` ou `aria-invalid="true"` en corail. `.field` empile label, champ et `.hint` / `.error`. La barre de saisie du chat dessine elle-même le cadre et dépouille son champ.
+Les `input` et `textarea` sont stylés sans classe : puits, bordure forte, rayon md, halo vert au focus, `.input-error` ou `aria-invalid="true"` en corail. `.field` empile label, champ et `.hint` / `.error`. La barre de saisie du chat dessine elle-même le cadre et dépouille son champ.
+
+### Contrôles maison
+Aucun contrôle natif : pas de `<select>`, pas de `type="date"` ni `type="time"`, pas d'infobulle ni de menu contextuel du système. Leur rendu change d'un webview à l'autre (WebKitGTK, WKWebView, WebView2) et jure avec le reste.
+
+- **Liste (`app-select`, `app-option`)** : `<app-select [(value)]>` avec des `<app-option value="…">Libellé</app-option>`. Le déclencheur `.select` a l'allure d'un champ, avec un chevron ; le panneau `.select-panel` est un menu (CDK overlay) qui s'ouvre dessous, ou dessus faute de place. Clavier : flèches, Entrée, Espace, Échap, Début et Fin, et la recherche en tapant les premières lettres. `id` et `aria-label` passent au bouton, donc `<label for>` marche.
+- **Date et heure (`app-date-time`)** : valeur locale `AAAA-MM-JJTHH:mm`, ou vide. Calendrier du mois (semaine qui commence le lundi, sauf en anglais américain), puis l'heure et les minutes (par pas de 5) en `app-select`. `[clearable]` ajoute « Effacer ». `nextHour()` donne une valeur par défaut.
+- **Case à cocher** : `input[type=checkbox]` dessiné par la feuille de style (1,125rem, rayon sm, coche en masque SVG, vert une fois cochée), dans un `label.check-row`. Pour un réglage qui s'applique tout de suite, c'est `.switch` ; pour un choix dans un formulaire, c'est la case.
+- **Nombres et recherche** : sans flèches ni croix du système.
+- **Infobulles** : tout attribut `title` passe à l'infobulle de l'app au survol à la souris (`Tooltips`, un seul overlay). Le `title` devient `data-tip`, et sert d'`aria-label` quand l'élément n'a pas de texte. `appTooltip` / `appTooltipSide` quand le texte ou le côté doit être choisi. Rien au toucher.
+- **Menu contextuel** : celui du système est coupé dans l'app compilée, sauf dans un champ ou sur du texte sélectionné (copier, coller).
+
+En dev, `/design` montre tous ces composants sur une page : c'est là qu'on regarde un changement de style avant de le répandre.
 
 ### Navigation (`.list-row`)
 Salons, conversations, membres, Activité. En `<button>` elle devient interactive : survol `--state-hover`, `aria-current="true"` en aplat `--state-active`, texte `--content-primary` en 500, icône en `--accent-text`. En `<div>` ou `<li>`, c'est une simple ligne.

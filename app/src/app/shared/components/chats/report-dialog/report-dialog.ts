@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Select, SelectOption } from '@components/select/select';
 import { REPORT_REASONS, ReportReason } from '@models/Community.model';
 import { ModalService } from '@services/modal.service';
 import { CommunityStore } from '@stores/community.store';
@@ -17,6 +18,7 @@ export const REPORT_LABELS: Record<ReportReason, string> = {
 /** Reports a channel message to the community's moderators (spec § 9, Modération). */
 @Component({
   selector: 'app-report-dialog',
+  imports: [Select, SelectOption],
   templateUrl: './report-dialog.html',
   styleUrls: [
     '../../servers/community-dialog/community-dialog.scss',

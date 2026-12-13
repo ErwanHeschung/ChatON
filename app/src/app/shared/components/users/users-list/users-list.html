@@ -52,14 +52,14 @@
   @if (!dm.left() && !dm.request()) {
     <div class="field timer">
       <label for="dm-timer" i18n="@@timer.label">Disappearing messages</label>
-      <select id="dm-timer" #ttl (change)="dm.setTimer(+ttl.value)">
+      <app-select id="dm-timer" [value]="'' + dm.timer()" (valueChange)="dm.setTimer(+$event)">
         @for (t of timers; track t.ttl) {
-          <option [value]="t.ttl" [selected]="t.ttl === dm.timer()">{{ t.label }}</option>
+          <app-option [value]="'' + t.ttl">{{ t.label }}</app-option>
         }
         @if (!isTimer(dm.timer())) {
-          <option [value]="dm.timer()" selected>{{ timerLabel(dm.timer()) }}</option>
+          <app-option [value]="'' + dm.timer()">{{ timerLabel(dm.timer()) }}</app-option>
         }
-      </select>
+      </app-select>
     </div>
   }
   @if (dm.canLeave()) {

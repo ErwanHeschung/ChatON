@@ -2,7 +2,7 @@
   <h2 i18n="@@poll.title">Ask a question</h2>
   <form
     class="column"
-    (submit)="$event.preventDefault(); confirm(question.value, multiple.checked, length.value)"
+    (submit)="$event.preventDefault(); confirm(question.value, multiple.checked, length.value())"
   >
     <div class="field">
       <label for="poll-question" i18n="@@poll.question">Question</label>
@@ -34,28 +34,33 @@
         </div>
       }
       @if (options().length < 10) {
-        <button type="button" class="btn btn-ghost btn-sm" (click)="addOption()" i18n="@@poll.add">
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm add"
+          (click)="addOption()"
+          i18n="@@poll.add"
+        >
           Add an option
         </button>
       }
     </fieldset>
-    <label class="check">
+    <label class="check-row">
       <input #multiple type="checkbox" />
       <span i18n="@@poll.multiple">Several answers allowed</span>
     </label>
     <div class="field">
       <label for="poll-length" i18n="@@poll.length">Open for</label>
-      <select #length id="poll-length">
+      <app-select #length id="poll-length" value="86400">
         @for (s of lengths; track s) {
-          <option [value]="'' + s" [selected]="s === 86400">
+          <app-option [value]="'' + s">
             @if (s) {
               {{ s | duration }}
             } @else {
               <ng-container i18n="@@poll.forever">No end</ng-container>
             }
-          </option>
+          </app-option>
         }
-      </select>
+      </app-select>
     </div>
     <div class="actions">
       <button

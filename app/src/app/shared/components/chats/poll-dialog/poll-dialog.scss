@@ -19,10 +19,8 @@ fieldset {
   }
 }
 
-.check {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.add {
+  align-self: flex-start;
 }
 
 .actions {

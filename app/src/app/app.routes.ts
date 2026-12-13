@@ -1,3 +1,4 @@
+import { isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
 import { guestGuard } from '@guards/guest.guard';
 
@@ -56,6 +57,15 @@ export const routes: Routes = [
       { path: '', redirectTo: ROUTES.ACTIVITY, pathMatch: 'full' },
     ],
   },
+  // Every component on one page, in development only.
+  ...(isDevMode()
+    ? [
+        {
+          path: 'design',
+          loadComponent: () => import('@pages/design/design.page').then((m) => m.DesignPage),
+        },
+      ]
+    : []),
   {
     path: '**',
     loadComponent: () => import('@pages/not-found/not-found.page').then((m) => m.NotFound),

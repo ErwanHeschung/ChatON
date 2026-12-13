@@ -1,0 +1,126 @@
+<main>
+  <h1>Design system</h1>
+  <p class="hint">Every value comes from <code>_tokens.scss</code>; see DESIGN.md.</p>
+
+  <section>
+    <h2>Buttons</h2>
+    <div class="row">
+      <button class="btn btn-primary">Primary</button>
+      <button class="btn">Secondary</button>
+      <button class="btn btn-ghost">Ghost</button>
+      <button class="btn btn-danger">Danger</button>
+      <button class="btn btn-primary" disabled>Disabled</button>
+      <button class="btn btn-ghost btn-icon" title="Settings">
+        <svg [lucideIcon]="icons.settings" size="18"></svg>
+      </button>
+    </div>
+    <div class="row">
+      <button class="btn btn-primary btn-sm">Small</button>
+      <button class="btn btn-sm">Small</button>
+      <button class="btn btn-ghost btn-sm">
+        <svg [lucideIcon]="icons.plus" size="16"></svg>
+        With an icon
+      </button>
+      <button class="btn btn-primary btn-lg">Large</button>
+      <button class="link">Text button</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Fields</h2>
+    <div class="grid">
+      <div class="field">
+        <label for="ds-text">Text</label>
+        <input id="ds-text" type="text" placeholder="Placeholder" />
+        <small class="hint">A hint under the field.</small>
+      </div>
+      <div class="field">
+        <label for="ds-error">With an error</label>
+        <input id="ds-error" type="text" value="lea@" aria-invalid="true" />
+        <small class="error">This handle doesn't exist.</small>
+      </div>
+      <div class="field">
+        <label for="ds-select">Select</label>
+        <app-select id="ds-select" [(value)]="length">
+          <app-option value="3600">1 hour</app-option>
+          <app-option value="86400">1 day</app-option>
+          <app-option value="604800">1 week</app-option>
+          <app-option value="0">No end</app-option>
+        </app-select>
+      </div>
+      <div class="field">
+        <label for="ds-date">Date and time</label>
+        <app-date-time id="ds-date" [(value)]="when" [clearable]="true" />
+      </div>
+      <div class="field">
+        <label for="ds-empty">Date, empty</label>
+        <app-date-time id="ds-empty" />
+      </div>
+      <div class="field">
+        <label for="ds-search">Search</label>
+        <input id="ds-search" type="search" placeholder="Search" />
+      </div>
+      <div class="field wide">
+        <label for="ds-area">Text area</label>
+        <textarea id="ds-area" rows="3"></textarea>
+      </div>
+    </div>
+    <div class="row">
+      <label class="check-row"><input type="checkbox" checked /> Checked</label>
+      <label class="check-row"><input type="checkbox" /> Not checked</label>
+      <label class="check-row">
+        <input type="checkbox" class="switch" role="switch" checked /> Switch on
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="switch" role="switch" /> Switch off
+      </label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Badges and avatars</h2>
+    <div class="row">
+      <span class="badge">Mainteneurs</span>
+      <span class="badge badge-accent">Owner</span>
+      <span class="badge mentions">3</span>
+    </div>
+    <div class="row">
+      @for (n of names; track n; let i = $index) {
+        <app-avatar [name]="n" [seed]="n" [size]="i % 2 ? 'md' : 'lg'" />
+      }
+      <app-avatar name="Atelier Rust" seed="k1" shape="square" size="lg" />
+    </div>
+  </section>
+
+  <section>
+    <h2>Rows, menus, tooltips</h2>
+    <div class="grid">
+      <div class="panel">
+        <span class="section-label">Channels</span>
+        <button class="list-row"># général</button>
+        <button class="list-row" aria-current="page"># annonces</button>
+        <button class="list-row">
+          # aide
+          <span class="badge mentions">2</span>
+        </button>
+      </div>
+      <div class="column">
+        <button class="btn" [cdkMenuTriggerFor]="menu">Open a menu</button>
+        <ng-template #menu>
+          <div class="menu" cdkMenu>
+            <button class="menu-item" cdkMenuItem>
+              <svg [lucideIcon]="icons.settings" size="16"></svg>
+              Settings
+            </button>
+            <button class="menu-item danger" cdkMenuItem>
+              <svg [lucideIcon]="icons.trash" size="16"></svg>
+              Leave
+            </button>
+          </div>
+        </ng-template>
+        <span class="hint" title="Shown by the app, never the system">Hover me: tooltip</span>
+        <code class="key-text">npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq</code>
+      </div>
+    </div>
+  </section>
+</main>

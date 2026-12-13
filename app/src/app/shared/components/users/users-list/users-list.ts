@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID } from '@angular/core';
+import { Select, SelectOption } from '@components/select/select';
 import { CdkContextMenuTrigger, CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import {
   LucideBan,
@@ -32,6 +33,8 @@ import { DmStore, TIMERS, timerLabel } from '@stores/dm.store';
 @Component({
   selector: 'app-users-list',
   imports: [
+    Select,
+    SelectOption,
     CdkContextMenuTrigger,
     CdkMenu,
     CdkMenuItem,

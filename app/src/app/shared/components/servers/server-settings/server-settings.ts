@@ -8,6 +8,7 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
+import { Select, SelectOption } from '@components/select/select';
 import { AsyncPipe } from '@angular/common';
 import { CdkMenu, CdkMenuItemCheckbox, CdkMenuTrigger } from '@angular/cdk/menu';
 import {
@@ -82,6 +83,8 @@ const roleId = () =>
 @Component({
   selector: 'app-server-settings',
   imports: [
+    Select,
+    SelectOption,
     AsyncPipe,
     Avatar,
     CdkMenu,

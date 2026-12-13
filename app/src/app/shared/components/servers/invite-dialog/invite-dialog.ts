@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { PawTrail } from '@components/paw-trail/paw-trail';
+import { Select, SelectOption } from '@components/select/select';
 import { DurationPipe } from '@pipes/duration.pipe';
 import { CommunityStore } from '@stores/community.store';
 
@@ -11,7 +12,7 @@ const USES = [0, 1, 5, 10, 25, 100];
 /** Community menu → Invite: a fresh invite (7 days, no limit) to copy, or another with other limits. */
 @Component({
   selector: 'app-invite-dialog',
-  imports: [PawTrail, DurationPipe],
+  imports: [PawTrail, DurationPipe, Select, SelectOption],
   templateUrl: './invite-dialog.html',
   styleUrl: '../community-dialog/community-dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

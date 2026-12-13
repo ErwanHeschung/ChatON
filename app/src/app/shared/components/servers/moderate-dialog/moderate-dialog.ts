@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { Select, SelectOption } from '@components/select/select';
 import { CmdError } from '@models/Auth.model';
 import { DurationPipe } from '@pipes/duration.pipe';
 import { ModalService } from '@services/modal.service';
@@ -12,7 +13,7 @@ const TIMEOUTS = [60, 300, 600, 3600, 86400, 604800];
 /** Removes, bans or times out `shell.moderating`, with a reason for the log. */
 @Component({
   selector: 'app-moderate-dialog',
-  imports: [DurationPipe],
+  imports: [DurationPipe, Select, SelectOption],
   templateUrl: './moderate-dialog.html',
   styleUrls: ['../community-dialog/community-dialog.scss', './moderate-dialog.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

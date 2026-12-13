@@ -3,14 +3,14 @@
   <p class="hint" i18n="@@report.hint">
     Only the community's moderators get it, with the message as its author signed it.
   </p>
-  <form class="column" (submit)="$event.preventDefault(); send(reason.value, note.value)">
+  <form class="column" (submit)="$event.preventDefault(); send(reason.value(), note.value)">
     <div class="field">
       <label for="report-reason" i18n="@@report.reason">Reason</label>
-      <select #reason id="report-reason">
+      <app-select #reason id="report-reason" [value]="reasons[0]">
         @for (r of reasons; track r) {
-          <option [value]="r">{{ labels[r] }}</option>
+          <app-option [value]="r">{{ labels[r] }}</app-option>
         }
-      </select>
+      </app-select>
     </div>
     <div class="field">
       <label for="report-note" i18n="@@report.note">Note (optional)</label>

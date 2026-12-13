@@ -6,6 +6,7 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
+import { Select, SelectOption } from '@components/select/select';
 import { LucideCheck, LucideDynamicIcon, LucideSlash, LucideX } from '@lucide/angular';
 import { PERMISSION_GROUPS } from '@components/servers/permissions';
 import { DurationPipe } from '@pipes/duration.pipe';
@@ -54,7 +55,7 @@ const categoryId = () =>
  */
 @Component({
   selector: 'app-channel-dialog',
-  imports: [DurationPipe, LucideDynamicIcon],
+  imports: [DurationPipe, LucideDynamicIcon, Select, SelectOption],
   templateUrl: './channel-dialog.html',
   styleUrls: ['../community-dialog/community-dialog.scss', './channel-dialog.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

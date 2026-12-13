@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { DateTime, nextHour } from '@components/date-time/date-time';
 import { ModalService } from '@services/modal.service';
 import { CommunityStore } from '@stores/community.store';
 
@@ -8,6 +9,7 @@ const seconds = (local: string) => (local ? Math.floor(new Date(local).getTime()
 /** Announces an event in the open channel (spec § 9, Événement). */
 @Component({
   selector: 'app-event-dialog',
+  imports: [DateTime],
   templateUrl: './event-dialog.html',
   styleUrls: [
     '../../servers/community-dialog/community-dialog.scss',
@@ -18,6 +20,8 @@ const seconds = (local: string) => (local ? Math.floor(new Date(local).getTime()
 export class EventDialog {
   private readonly store = inject(CommunityStore);
   protected readonly modal = inject(ModalService);
+  /** Starts at the next whole hour until changed. */
+  protected readonly startAt = nextHour();
   protected readonly state = signal<'idle' | 'saving' | 'order' | 'error'>('idle');
 
   protected async confirm(

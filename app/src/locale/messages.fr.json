@@ -636,6 +636,13 @@
     "shell.nav": "Navigation",
     "shell.me": "Moi",
     "community.empty-none": "Vous n’êtes dans aucune communauté. Créez-en une, ou rejoignez-en une avec une invitation : « + » à côté de Communautés.",
-    "shell.tab-dms": "Messages"
+    "shell.tab-dms": "Messages",
+    "date.pick": "Choisir une date",
+    "date.prev": "Mois précédent",
+    "date.next": "Mois suivant",
+    "date.hour": "Heure",
+    "date.minute": "Minute",
+    "date.clear": "Effacer",
+    "date.done": "OK"
   }
 }
