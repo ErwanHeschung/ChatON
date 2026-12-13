@@ -582,6 +582,7 @@ Le contenu de chacun est le message MLS (encodage TLS de RFC 9420) en base64. Co
 - **`epoch` = 0 : nouveau groupe**, à la création ou pour repartir de zéro. Il faut `manage_community` pour une communauté, `manage_channels` ou `manage_roles` dans le salon pour un salon privé. Le relais efface alors tous les `9012` et `9013` précédents de G.
 - **`epoch` > 0** : publié par un membre de G après un changement. n doit être l'epoch courant du relais pour G. Le relais efface les `9013` de G plus anciens, sauf celui d'epoch 0 : son id marque la **génération** du groupe, et un client qui en voit un autre que le sien sait que le groupe a été recréé.
 - 1 Mio au plus (l'arbre pèse environ 300 octets par appareil, soit 90 ko pour 300 appareils).
+- **Le client vérifie l'auteur**, sans se fier au relais : il ignore un `9013` d'epoch 0 dont l'auteur n'a pas la permission ci-dessus (pour un salon de MP, § 15 : son propriétaire), et un `9013` d'epoch > 0 dont l'auteur n'est pas membre de G. Sans cela, le relais pourrait publier un GroupInfo de sa façon, dont il tient les clés des feuilles, et lire tout ce qui suit.
 
 ### Changements (`9012`)
 
