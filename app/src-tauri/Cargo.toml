@@ -46,3 +46,7 @@ opt-level = 3
 # Screen share images are JPEG-encoded per frame: too slow unoptimized.
 [profile.dev.package.jpeg-encoder]
 opt-level = 3
+
+# The local database is encrypted (vendor/libsqlite3-sys/README-CHATON.md).
+[patch.crates-io]
+libsqlite3-sys = { path = "../../vendor/libsqlite3-sys" }

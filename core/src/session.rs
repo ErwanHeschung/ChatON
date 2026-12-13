@@ -262,10 +262,7 @@ impl Session {
     }
 
     async fn connect(dir: &Path, keys: Keys, account: Account) -> Result<Self> {
-        let db = NostrSqlite::builder()
-            .in_file(dir.join(EVENTS_DB))
-            .build()
-            .await?;
+        let db = open_db(dir, &keys).await?;
         let client = Client::builder()
             .authenticator(SignerAuthenticator::new(keys.clone()))
             .database(db)
@@ -1064,6 +1061,50 @@ pub async fn resolve(handle: &str) -> Result<Peer> {
     })
 }
 
+/// The local database, encrypted (SQLite3 Multiple Ciphers, ChaCha20-Poly1305)
+/// with a key derived from my secret key, like `mls.bin`. One from before is
+/// encrypted in place first.
+async fn open_db(dir: &Path, keys: &Keys) -> Result<NostrSqlite> {
+    let key = hex::encode(
+        Sha256::new()
+            .chain_update(b"chaton-db-v0")
+            .chain_update(keys.secret_key().as_secret_bytes())
+            .finalize(),
+    );
+    let path = dir.join(EVENTS_DB);
+    encrypt_in_place(&path, &key)?;
+    // The key goes in the URI: nostr-sqlite has no hook to run `PRAGMA key`
+    // on its connection.
+    let mut uri = nostr::prelude::Url::from_file_path(&path)
+        .map_err(|()| Error::Invalid("local database path".into()))?;
+    uri.set_query(Some(&key_param(&key)));
+    Ok(NostrSqlite::builder().in_file(uri.as_str()).build().await?)
+}
+
+/// The URI parameters that open the database with `key` (hex).
+fn key_param(key: &str) -> String {
+    format!("cipher=chacha20&hexkey={key}")
+}
+
+/// Encrypts the plain SQLite database at `path` with `key` (hex), if it is
+/// one; else does nothing. `rekey` rewrites it in one transaction, out of WAL.
+fn encrypt_in_place(path: &Path, key: &str) -> Result<()> {
+    use std::io::Read;
+    let mut header = [0u8; 16];
+    let plain = std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut header))
+        .is_ok_and(|()| &header == b"SQLite format 3\0");
+    if !plain {
+        return Ok(()); // none yet, or already encrypted
+    }
+    let conn = rusqlite::Connection::open(path)?;
+    conn.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(()))?;
+    conn.pragma_update(None, "cipher", "chacha20")?;
+    conn.pragma_update(None, "hexrekey", key)?;
+    conn.close().map_err(|(_, e)| e)?;
+    Ok(())
+}
+
 /// Where to look `handle` up, and its address to read the answer. NIP-05 is
 /// HTTPS on a bare domain (checked by `Nip05Address`); a local dev instance
 /// is plain HTTP with a port, so its host is checked here.
@@ -1299,6 +1340,38 @@ mod tests {
             display_name(&"x".repeat(50)).unwrap().chars().count(),
             MAX_DISPLAY_NAME
         );
+    }
+
+    #[test]
+    fn a_plain_database_is_encrypted_in_place() {
+        let dir = std::env::temp_dir().join(format!(
+            "chaton-db-{}",
+            Keys::generate().public_key().to_hex()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(EVENTS_DB);
+        let key = "2dd29ca851e7b56e4697b0e1f08507293d761a05ce4d1b628663f411a8086d99";
+        let plain = rusqlite::Connection::open(&path).unwrap();
+        plain
+            .execute_batch("CREATE TABLE t(x); INSERT INTO t VALUES ('secret-marker');")
+            .unwrap();
+        drop(plain);
+
+        encrypt_in_place(&path, key).unwrap();
+        let raw = std::fs::read(&path).unwrap();
+        assert!(!raw.starts_with(b"SQLite format 3"));
+        assert!(!raw.windows(13).any(|w| w == b"secret-marker"));
+        let read = |uri: &str| {
+            rusqlite::Connection::open(uri)
+                .and_then(|c| c.query_row("SELECT x FROM t", [], |r| r.get::<_, String>(0)))
+        };
+        let uri = format!("file:{}?{}", path.display(), key_param(key));
+        assert_eq!(read(&uri).unwrap(), "secret-marker");
+        assert!(read(path.to_str().unwrap()).is_err());
+
+        // Already encrypted: left alone.
+        encrypt_in_place(&path, key).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), raw);
     }
 
     #[test]
