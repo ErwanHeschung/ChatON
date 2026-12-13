@@ -60,33 +60,42 @@
 
       @if (adding() === section.id) {
         <form class="add-channel" (submit)="$event.preventDefault(); addChannel(channelName)">
-          @if (voice.available()[community.id]) {
-            <div
-              class="kind"
-              role="group"
-              aria-label="Channel type"
-              i18n-aria-label="@@channels.kind"
+          <div
+            class="kind"
+            role="group"
+            aria-label="Channel type"
+            i18n-aria-label="@@channels.kind"
+          >
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              [attr.aria-pressed]="addingKind() === 'text'"
+              (click)="addingKind.set('text')"
             >
+              <svg [lucideIcon]="icons.hash" size="16"></svg>
+              <ng-container i18n="@@channels.text">Text</ng-container>
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              [attr.aria-pressed]="addingKind() === 'forum'"
+              (click)="addingKind.set('forum')"
+            >
+              <svg [lucideIcon]="icons.forum" size="16"></svg>
+              <ng-container i18n="@@channels.forum">Forum</ng-container>
+            </button>
+            @if (voice.available()[community.id]) {
               <button
                 type="button"
                 class="btn btn-ghost btn-sm"
-                [attr.aria-pressed]="!addingVoice()"
-                (click)="addingVoice.set(false)"
-              >
-                <svg [lucideIcon]="icons.hash" size="16"></svg>
-                <ng-container i18n="@@channels.text">Text</ng-container>
-              </button>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                [attr.aria-pressed]="addingVoice()"
-                (click)="addingVoice.set(true)"
+                [attr.aria-pressed]="addingKind() === 'voice'"
+                (click)="addingKind.set('voice')"
               >
                 <svg [lucideIcon]="icons.voice" size="16"></svg>
                 <ng-container i18n="@@channels.voice">Voice</ng-container>
               </button>
-            </div>
-          }
+            }
+          </div>
           <input
             #channelName
             maxlength="100"
@@ -149,7 +158,7 @@
                   [attr.aria-current]="channel.id === store.channel() ? 'true' : null"
                   (click)="open(channel)"
                 >
-                  <svg [lucideIcon]="icons.hash" size="18"></svg>
+                  <svg [lucideIcon]="channel.forum ? icons.forum : icons.hash" size="18"></svg>
                   <span>{{ channel.name }}</span>
                   @if (channel.unread && !channel.mentions) {
                     <span class="sr-only" i18n="@@channels.unread">unread</span>

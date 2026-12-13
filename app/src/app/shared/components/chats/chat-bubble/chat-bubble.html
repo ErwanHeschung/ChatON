@@ -82,6 +82,9 @@
         }
       </p>
     }
+    @if (message().topic; as topic) {
+      <h3 class="topic">{{ topic }}</h3>
+    }
     @if (editing()) {
       <textarea
         #field

@@ -54,6 +54,7 @@ type layout struct {
 	Rules      string
 	Automod    string
 	Listing    Listing
+	Forum      bool // a forum channel: posts with a subject, replies in their thread
 }
 
 // Listing is a community's entry in the instance's directory (spec § 9, Annuaire), in clear.
@@ -62,7 +63,7 @@ type Listing struct{ Name, About, Invite string }
 // channelLayout: what a channel keeps from its 9007 or 9002.
 func channelLayout(tags nostr.Tags) *layout {
 	l := parseLayout(tags)
-	return &layout{In: map[string]string{}, Slowmode: l.Slowmode, UserLimit: l.UserLimit, Overrides: l.Overrides}
+	return &layout{In: map[string]string{}, Slowmode: l.Slowmode, UserLimit: l.UserLimit, Overrides: l.Overrides, Forum: l.Forum}
 }
 
 func parseLayout(tags nostr.Tags) *layout {
@@ -83,6 +84,8 @@ func parseLayout(tags nostr.Tags) *layout {
 			l.Automod = t[1]
 		case len(t) >= 4 && t[0] == "directory":
 			l.Listing = Listing{t[1], t[2], t[3]}
+		case len(t) >= 1 && t[0] == "forum":
+			l.Forum = true
 		case len(t) >= 3 && t[0] == "emoji":
 			l.Emoji = append(l.Emoji, Emoji{t[1], t[2]})
 		}
@@ -126,6 +129,9 @@ func (l *layout) apply(meta *nostr.Event) {
 	}
 	if l.Listing != (Listing{}) {
 		meta.Tags = append(meta.Tags, nostr.Tag{"directory", l.Listing.Name, l.Listing.About, l.Listing.Invite})
+	}
+	if l.Forum {
+		meta.Tags = append(meta.Tags, nostr.Tag{"forum"})
 	}
 	if l.Slowmode > 0 {
 		meta.Tags = append(meta.Tags, nostr.Tag{"slowmode", strconv.Itoa(l.Slowmode)})
@@ -237,16 +243,19 @@ func checkCategories(tags nostr.Tags) error {
 	return nil
 }
 
-// checkChannel: a channel's 9007 (group nil) or 9002.
-func checkChannel(ev nostr.Event, group *nip29.Group) error {
+// checkChannel: a channel's 9007 (group nil) or 9002; forum: the channel is one.
+func checkChannel(ev nostr.Event, group *nip29.Group, forum bool) error {
 	if name := tagValue(ev, "name"); name == "" || len(name) > maxName {
 		return errors.New("invalid: a channel's name is 1 to 260 bytes")
 	}
 	if len(tagValue(ev, "about")) > maxTopic {
 		return errors.New("invalid: a topic is 1456 bytes at most")
 	}
-	if group != nil && ev.Tags.Has("livekit") != group.LiveKit {
+	if group != nil && (ev.Tags.Has("livekit") != group.LiveKit || ev.Tags.Has("forum") != forum) {
 		return errors.New("invalid: a channel's type is set when it's created")
+	}
+	if ev.Tags.Has("livekit") && ev.Tags.Has("forum") {
+		return errors.New("invalid: a voice channel is not a forum")
 	}
 	if t := ev.Tags.Find("slowmode"); t != nil {
 		if n, err := strconv.Atoi(t[1]); err != nil || n < 0 || n > maxSlowmode {

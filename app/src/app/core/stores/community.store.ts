@@ -245,12 +245,19 @@ export const CommunityStore = signalStore(
         },
 
         /** manage_channels: at the end of the community, or of `category`. */
-        async createChannel(name: string, voice = false, category: string | null = null) {
+        async createChannel(
+          name: string,
+          kind: 'text' | 'voice' | 'forum' = 'text',
+          category: string | null = null,
+        ) {
+          const voice = kind === 'voice';
+          const forum = kind === 'forum';
           const community = store.selected();
           const ok =
             !!community &&
             !!name.trim() &&
-            (await run('create_channel', { community, name: name.trim(), voice, category })).ok;
+            (await run('create_channel', { community, name: name.trim(), voice, forum, category }))
+              .ok;
           if (ok) await load();
           return ok;
         },
@@ -536,6 +543,20 @@ export const CommunityStore = signalStore(
             multiple,
             endsAt,
           });
+          if (res.ok) receive(res.result);
+          return res.ok;
+        },
+
+        /** Opens a topic in the open forum channel (spec § 9, Forum). */
+        async postTopic(subject: string, text: string) {
+          const [community, channel] = [store.selected(), store.channel()];
+          const res = await run<ChannelMessage>('post_topic', {
+            community,
+            channel,
+            subject,
+            text,
+          });
+          patchState(store, { sendError: res.ok ? null : store.error() });
           if (res.ok) receive(res.result);
           return res.ok;
         },

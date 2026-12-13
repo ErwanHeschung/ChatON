@@ -7,6 +7,8 @@ export interface Channel {
   name: string;
   /** A voice channel (spec § 11). */
   voice: boolean;
+  /** A forum: each message outside a thread opens a topic (spec § 9, Forum). */
+  forum: boolean;
   /** Who is in it (voice channels), by the relay. */
   participants: string[];
   /** Who of them moderators muted, or deafened (spec § 11). */
@@ -281,6 +283,8 @@ export interface ChannelMessage {
   preview: LinkPreview | null;
   /** The root of the thread it's in: not shown in the channel (spec § 9, Fil). */
   thread: string | null;
+  /** A forum topic's title (spec § 9, Forum). */
+  subject: string | null;
   /** A root: how many messages its thread has, and when the last came. */
   replies: number;
   last_reply: number | null;

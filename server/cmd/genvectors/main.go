@@ -201,6 +201,7 @@ func generate() []byte {
 		valid("group_settings_directory", alice, 9002, nostr.Tags{v0, {"h", community}, {"name", "Les chats"}, {"owner", alice.pk}, {"role", "everyone", "everyone", "", "view_channel", "send_messages"}, {"directory", "Les chats", "On parle croquettes", "chaton.example'" + community + "/AB12CD34#GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"}}, ""),
 		valid("group_settings_emoji", alice, 9002, nostr.Tags{v0, {"h", community}, {"name", "Les chats"}, {"owner", alice.pk}, {"role", "everyone", "everyone", "", "view_channel", "send_messages"}, {"emoji", "ronron", "https://chaton.example/" + fileX}}, ""),
 		valid("group_thread", bob, 9, nostr.Tags{v0, {"h", channel1}, {"thread", strings.Repeat("ab", 32)}}, "Je réponds dans le fil"),
+		valid("group_forum_post", bob, 9, nostr.Tags{v0, {"h", channel1}, {"subject", "Quelles croquettes pour un chaton ?"}}, "Le mien n'aime que le poisson."),
 		valid("group_poll", alice, 9, nostr.Tags{v0, {"h", channel1}, {"option", "a", "Croquettes"}, {"option", "b", "Pâtée"}, {"polltype", "singlechoice"}, {"endsAt", "1767225600"}}, "Le dîner ?"),
 		valid("poll_vote", bob, 1018, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ab", 32)}, {"response", "b"}}, ""),
 		valid("group_calendar_event", alice, 9, nostr.Tags{v0, {"h", channel1}, {"title", "Soirée jeux"}, {"start", "1767225600"}, {"end", "1767236400"}, {"location", "Salon vocal"}}, "On joue ensemble !"),
@@ -258,6 +259,7 @@ func generate() []byte {
 		valid("group_voice_participants_moderated", relay, 39004, nostr.Tags{v0, {"d", voice}, {"participant", alice.pk}, {"participant", bob.pk}, {"muted", bob.pk}, {"deafened", bob.pk}}, ""),
 		// channels and categories (spec § 9): one 9007 per channel, layout in the community's 9002
 		valid("channel_create", bob, 9007, nostr.Tags{v0, {"h", channel1}, {"parent", community}, {"name", "général"}, {"category", "texte"}}, ""),
+		valid("channel_create_forum", bob, 9007, nostr.Tags{v0, {"h", channel1}, {"parent", community}, {"name", "questions"}, {"forum"}}, ""),
 		valid("channel_create_voice", bob, 9007, nostr.Tags{v0, {"h", voice}, {"parent", community}, {"name", "Vocal"}, {"livekit"}}, ""),
 		valid("channel_edit_settings", alice, 9002, nostr.Tags{v0, {"h", channel1}, {"name", "général"}, {"about", "On parle de chats"},
 			{"parent", community}, {"slowmode", "10"}}, ""),

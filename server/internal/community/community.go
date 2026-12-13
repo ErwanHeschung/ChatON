@@ -534,7 +534,7 @@ func (g *Groups) Check(ctx context.Context, ev nostr.Event) (bool, string) {
 		case cat != "" && !g.layout(parent).has(cat):
 			return reject("invalid: unknown category %q", cat)
 		}
-		if err := checkChannel(ev, nil); err != nil {
+		if err := checkChannel(ev, nil, false); err != nil {
 			return reject("%s", err)
 		}
 		if err := g.checkOverrides(c, ev.PubKey, g.perms(c, ev.PubKey, nil), nil, ParseOverrides(ev.Tags)); err != nil {
@@ -693,7 +693,7 @@ func (g *Groups) checkEdit(ev nostr.Event, group *nip29.Group) (bool, string) {
 	case group.Parent == "" && parent != "":
 		return reject("invalid: a community can't become a channel")
 	case group.Parent != "":
-		if err := checkChannel(ev, group); err != nil {
+		if err := checkChannel(ev, group, g.layout(group.Address.ID).Forum); err != nil {
 			return reject("%s", err)
 		}
 		c := g.groups[group.Parent]

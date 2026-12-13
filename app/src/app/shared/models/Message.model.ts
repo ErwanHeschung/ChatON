@@ -41,6 +41,8 @@ export interface Message {
   mentionsMe?: boolean;
   /** What I may do with it (channels): reply, react, pin, start a thread on it. */
   can?: { reply: boolean; react: boolean; pin: boolean; thread: boolean };
+  /** A forum topic: its title (its text's start when it has none). */
+  topic?: string | null;
   /** A thread's root: how many messages its thread has, and when the last came. */
   replies?: number;
   lastReply?: Date | null;

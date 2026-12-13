@@ -15,7 +15,9 @@
     <app-chat
       chat
       [messages]="messages()"
-      [disabled]="inChannel() ? !!timedOut() || rulesPending() : !dm.selected() || dm.left()"
+      [disabled]="
+        inChannel() ? !!timedOut() || rulesPending() || forum() : !dm.selected() || dm.left()
+      "
       [error]="inChannel() ? community.sendError() : dm.sendError()"
       [candidates]="candidates()"
       (send)="send($event)"
@@ -42,6 +44,36 @@
             Back to the channel
           </button>
         </p>
+      }
+      @if (forum() && !timedOut() && !rulesPending()) {
+        <form
+          #topicForm
+          banner
+          class="new-topic"
+          (submit)="$event.preventDefault(); postTopic(topicForm, subject.value, body.value)"
+        >
+          <input
+            #subject
+            maxlength="100"
+            required
+            placeholder="Topic title"
+            i18n-placeholder="@@forum.title"
+            aria-label="Topic title"
+            i18n-aria-label="@@forum.title"
+          />
+          <textarea
+            #body
+            rows="2"
+            required
+            placeholder="What do you want to talk about?"
+            i18n-placeholder="@@forum.text"
+            aria-label="Topic text"
+            i18n-aria-label="@@forum.text-label"
+          ></textarea>
+          <button type="submit" class="btn btn-primary btn-sm" i18n="@@forum.post">
+            Post the topic
+          </button>
+        </form>
       }
       @if (!inChannel() && dm.request()) {
         <app-request-banner banner />

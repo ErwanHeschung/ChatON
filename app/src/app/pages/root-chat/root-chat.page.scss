@@ -39,3 +39,23 @@
     margin-left: auto;
   }
 }
+
+// A forum: a title and a text open a topic; answers go in its thread.
+.new-topic {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 var(--space-4) var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+
+  input {
+    font-weight: var(--weight-semibold);
+  }
+
+  button {
+    align-self: flex-end;
+  }
+}

@@ -446,6 +446,15 @@ func TestChannels(t *testing.T) {
 		t.Fatalf("arranged: %v", got)
 	}
 	mustPublish(t, a, channel(alice, voiceID, "Vocal", at(2), nostr.Tag{"livekit"}, nostr.Tag{"category", "texte"}))
+	const forumID = "f0000000000f"
+	mustReject(t, a, channel(alice, "x0000000000x", "Les deux", at(2), nostr.Tag{"livekit"}, nostr.Tag{"forum"}), "a voice forum")
+	mustPublish(t, a, channel(alice, forumID, "Questions", at(2), nostr.Tag{"forum"}))
+	if !state(t, url, nostr.KindSimpleGroupMetadata, forumID).Tags.Has("forum") {
+		t.Fatal("the forum's 39000 lost its type")
+	}
+	mustReject(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, nostr.Tags{h(forumID), {"name", "Questions"}, {"parent", communityID}}, at(3)), "forum becomes text")
+	mustReject(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, nostr.Tags{h(mine), {"name", "alice"}, {"parent", communityID}, {"forum"}}, at(3)), "text becomes forum")
+	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, nostr.Tags{h(forumID), {"name", "Questions"}, {"about", "Posez-les ici"}, {"parent", communityID}, {"forum"}}, at(3)))
 
 	// Channel settings: topic and slow mode; its community and type stay.
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, nostr.Tags{h(mine), {"name", "alice"}, {"about", "Sujet"},
@@ -472,7 +481,7 @@ func TestChannels(t *testing.T) {
 	// Deleting a channel takes it off the community.
 	mustPublish(t, c, event(carol, nostr.KindSimpleGroupDeleteGroup, nostr.Tags{h(theirs)}, at(5)))
 	mustReject(t, c, event(carol, nostr.KindSimpleGroupEditMetadata, nostr.Tags{h(theirs), {"name", "back"}, {"parent", communityID}}, at(5)), "editing a deleted channel")
-	want := []string{mine + "/texte", voiceID + "/texte"}
+	want := []string{mine + "/texte", voiceID + "/texte", forumID}
 	if got := children(); !slices.Equal(got, want) {
 		t.Fatalf("after delete: %v", got)
 	}
@@ -489,6 +498,9 @@ func TestChannels(t *testing.T) {
 	}
 	if tagOf(state(t, url, nostr.KindSimpleGroupMetadata, mine), "slowmode") != "60" {
 		t.Fatal("slow mode lost on restart")
+	}
+	if !state(t, url, nostr.KindSimpleGroupMetadata, forumID).Tags.Has("forum") {
+		t.Fatal("forum lost on restart")
 	}
 }
 

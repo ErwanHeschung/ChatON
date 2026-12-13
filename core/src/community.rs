@@ -123,6 +123,8 @@ pub struct Emoji {
 
 /// At most this many per community.
 pub const MAX_EMOJI: usize = 50;
+/// A forum topic's title, at most, in bytes.
+pub const MAX_SUBJECT: usize = 100;
 /// A community's rules, at most, in bytes.
 pub const MAX_RULES: usize = 2000;
 /// An emoji's image, at most.
@@ -217,6 +219,8 @@ pub struct Channel {
     pub name: String,
     /// A voice channel (NIP-29 `livekit`, spec § 11).
     pub voice: bool,
+    /// A forum: each message outside a thread opens a topic (spec § 9, Forum).
+    pub forum: bool,
     /// Who is in it, by the relay's 39004 (voice channels only).
     pub participants: Vec<PublicKey>,
     /// Who of them moderators muted, or deafened (spec § 11, Modération vocale).
@@ -381,6 +385,8 @@ pub struct ChannelMessage {
     pub preview: Option<crate::preview::Preview>,
     /// The root of the thread it's in (spec § 9, Fil): not shown in the channel.
     pub thread: Option<EventId>,
+    /// A forum topic's title (spec § 9, Forum), 100 bytes at most.
+    pub subject: Option<String>,
     /// A root: how many messages its thread has, and when the last came.
     pub replies: u32,
     pub last_reply: Option<Timestamp>,
@@ -537,21 +543,27 @@ impl Session {
             .await?;
         self.edit_community(&id, |meta, _| meta.name = name.into())
             .await?;
-        self.create_channel(&id, "general", false, None).await?;
+        self.create_channel(&id, "general", false, false, None)
+            .await?;
         self.community(&id)
             .await?
             .ok_or_else(|| Error::Server("community not published".into()))
     }
 
     /// `manage_channels`: one 9007, the relay adds it at the end of the
-    /// community (spec § 9, Salons et catégories). A voice channel stays one.
+    /// community (spec § 9, Salons et catégories). A voice channel or a
+    /// forum stays one; not both.
     pub async fn create_channel(
         &self,
         community: &str,
         name: &str,
         voice: bool,
+        forum: bool,
         category: Option<&str>,
     ) -> Result<Channel> {
+        if voice && forum {
+            return Err(Error::Invalid("a voice channel is not a forum".into()));
+        }
         let relay = self.relay_of(community).await?;
         let id = random_id()?;
         let name = meta::seal_with(self.meta_key(community).await?.as_ref(), name)?;
@@ -561,6 +573,9 @@ impl Session {
         ];
         if voice {
             tags.push(Tag::parse(["livekit"])?);
+        }
+        if forum {
+            tags.push(Tag::parse(["forum"])?);
         }
         if let Some(category) = category {
             tags.push(Tag::parse(["category", category])?);
@@ -612,6 +627,9 @@ impl Session {
         }
         if meta.voice {
             tags.push(Tag::parse(["livekit"])?);
+        }
+        if meta.forum {
+            tags.push(Tag::parse(["forum"])?);
         }
         if slowmode > 0 {
             tags.push(Tag::parse(["slowmode", &slowmode.to_string()])?);
@@ -1230,6 +1248,26 @@ impl Session {
         }
         let ev = self
             .seal_event(community, channel, Kind::ChatMessage, tags, text)
+            .await?;
+        message(&ev).ok_or_else(|| Error::Invalid("empty message".into()))
+    }
+
+    /// Opens topic `subject` in forum `channel`, `text` its first message
+    /// (spec § 9, Forum). Replies go in its thread.
+    pub async fn post_topic(
+        &self,
+        community: &str,
+        channel: &str,
+        subject: &str,
+        text: &str,
+    ) -> Result<ChannelMessage> {
+        let subject = subject.trim();
+        if subject.is_empty() || subject.len() > MAX_SUBJECT {
+            return Err(Error::Invalid("a topic's title is 1 to 100 bytes".into()));
+        }
+        let tags = vec![Tag::parse(["subject", subject])?];
+        let ev = self
+            .seal_event(community, channel, Kind::ChatMessage, tags, text.trim())
             .await?;
         message(&ev).ok_or_else(|| Error::Invalid("empty message".into()))
     }
@@ -2314,6 +2352,7 @@ impl Session {
                     id: child,
                     name: m.name,
                     voice: m.voice,
+                    forum: m.forum,
                     participants: list("participant"),
                     muted: list("muted"),
                     deafened: list("deafened"),
@@ -2816,6 +2855,7 @@ pub(crate) struct Metadata {
     placement: HashMap<String, String>,
     categories: Vec<Category>,
     voice: bool,
+    forum: bool,
     owner: Option<String>,
     slowmode: u32,
     user_limit: u32,
@@ -2864,6 +2904,7 @@ fn metadata(ev: &Event) -> Metadata {
             [k, v, ..] if k == "slowmode" => meta.slowmode = v.parse().unwrap_or(0),
             [k, v, ..] if k == "user_limit" => meta.user_limit = v.parse().unwrap_or(0),
             [k, ..] if k == "livekit" => meta.voice = true,
+            [k, ..] if k == "forum" => meta.forum = true,
             [k, v, ..] if k == "owner" => meta.owner = Some(v.clone()),
             [k, name, url, ..] if k == "emoji" => meta.emoji.push(Emoji {
                 name: name.clone(),
@@ -2941,6 +2982,10 @@ fn message(ev: &Event) -> Option<ChannelMessage> {
         edited: None,
         preview: crate::preview::Preview::from_tags(ev.tags.iter(), &ev.content),
         thread: thread_of(ev),
+        subject: tag_values(ev, "subject")
+            .next()
+            .map(|t| clip(t.trim(), MAX_SUBJECT).to_string())
+            .filter(|t| !t.is_empty()),
         replies: 0,
         last_reply: None,
         poll: crate::poll::Poll::of(ev),

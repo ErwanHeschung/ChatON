@@ -354,7 +354,7 @@ async fn a_community_with_channels_invites_and_moderation() {
     };
     assert_eq!(names(&community), ["general"]);
     let random = alice
-        .create_channel(&community.id, "random", false, None)
+        .create_channel(&community.id, "random", false, false, None)
         .await
         .unwrap();
     let general = community.channels[0].clone();
@@ -890,6 +890,52 @@ async fn community_directory() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a running server, see the module docs"]
+async fn forum_topics() {
+    let (server, _) = setup();
+    let alice = Session::register(&temp_dir("alice"), &server, &unique("alice"))
+        .await
+        .unwrap();
+    let community = alice.create_community("Forum").await.unwrap();
+    let res = alice
+        .create_channel(&community.id, "Les deux", true, true, None)
+        .await;
+    assert!(matches!(res, Err(Error::Invalid(_))), "{res:?}");
+    let forum = alice
+        .create_channel(&community.id, "questions", false, true, None)
+        .await
+        .unwrap();
+    assert!(forum.forum && !forum.voice);
+    let res = alice
+        .post_topic(&community.id, &forum.id, " ", "Rien")
+        .await;
+    assert!(matches!(res, Err(Error::Invalid(_))), "{res:?}");
+    let topic = alice
+        .post_topic(&community.id, &forum.id, "Croquettes ?", "Lesquelles ?")
+        .await
+        .unwrap();
+    alice
+        .post(
+            &community.id,
+            &forum.id,
+            "Au poisson",
+            None,
+            &[],
+            Some(topic.id),
+        )
+        .await
+        .unwrap();
+    let topics = eventually("the topic counts its reply", || async {
+        let msgs = alice.channel_messages(&forum.id).await.ok()?;
+        let t = msgs.into_iter().find(|m| m.id == topic.id)?;
+        (t.replies == 1).then_some(t)
+    })
+    .await;
+    assert_eq!(topics.subject.as_deref(), Some("Croquettes ?"));
+    assert_eq!(topics.text, "Lesquelles ?");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server, see the module docs"]
 async fn a_named_group_of_three() {
     let (server, _) = setup();
     let register = |name: &'static str| {
@@ -1171,7 +1217,7 @@ async fn voice_channel_presence_and_an_encrypted_call() {
     let community = alice.create_community("Vocal").await.unwrap();
     assert!(alice.voice_available(&community.id).await.unwrap());
     let channel = alice
-        .create_channel(&community.id, "Salon", true, None)
+        .create_channel(&community.id, "Salon", true, false, None)
         .await
         .unwrap();
     bob.join(&alice.invite(&community.id).await.unwrap())
@@ -1509,8 +1555,8 @@ async fn channels_categories_and_a_foreign_admin() {
 
     // Bob and Alice each add a channel at the same time: the relay lists both.
     let (from_b, from_a) = tokio::join!(
-        bob.create_channel(&community.id, "de-b", false, None),
-        alice.create_channel(&community.id, "de-a", true, None),
+        bob.create_channel(&community.id, "de-b", false, false, None),
+        alice.create_channel(&community.id, "de-a", true, false, None),
     );
     let (from_b, from_a) = (from_b.unwrap(), from_a.unwrap());
     let channels = eventually("both channels listed", || async {
@@ -1617,7 +1663,7 @@ async fn a_private_channel() {
     let invite = alice.invite(&community.id).await.unwrap();
     bob.join(&invite).await.unwrap();
     let staff = alice
-        .create_channel(&community.id, "staff", false, None)
+        .create_channel(&community.id, "staff", false, false, None)
         .await
         .unwrap();
     let private = ChannelEdit {
@@ -1869,11 +1915,11 @@ async fn voice_moderation_mute_move_disconnect() {
     tokio::spawn(async move { listener.listen(move |u| drop(tx.send(u))).await });
     let community = alice.create_community("Vocal").await.unwrap();
     let hall = alice
-        .create_channel(&community.id, "Salon", true, None)
+        .create_channel(&community.id, "Salon", true, false, None)
         .await
         .unwrap();
     let corner = alice
-        .create_channel(&community.id, "Coin", true, None)
+        .create_channel(&community.id, "Coin", true, false, None)
         .await
         .unwrap();
     bob.join(&alice.invite(&community.id).await.unwrap())
@@ -2425,7 +2471,7 @@ async fn mls_groups_follow_members() {
 
     // A private channel: its own group, for who sees it.
     let staff = alice
-        .create_channel(&c, "staff", false, None)
+        .create_channel(&c, "staff", false, false, None)
         .await
         .unwrap();
     let private = ChannelEdit {

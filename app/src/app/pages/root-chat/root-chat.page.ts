@@ -77,6 +77,12 @@ export class RootChat {
   protected readonly voice = inject(VoiceStore);
 
   public readonly inChannel = computed(() => this.community.channel() !== null);
+  /** A forum channel, its threads closed: topics, and a form for a new one (spec § 9, Forum). */
+  protected readonly forum = computed(
+    () =>
+      !this.community.thread() &&
+      !!this.community.current()?.channels.find((c) => c.id === this.community.channel())?.forum,
+  );
 
   /** The end of my timeout in the open community, while it runs (spec § 9, Modération). */
   private readonly now = signal(Date.now());
@@ -144,6 +150,11 @@ export class RootChat {
     const channel = this.community
       .current()
       ?.channels.find((c) => c.id === this.community.channel());
+    // A forum lists its topics by latest activity.
+    if (this.forum()) {
+      const active = (m: (typeof all)[number]) => m.last_reply ?? m.created_at;
+      all.sort((a, b) => active(a) - active(b));
+    }
     const has = (p: Permission) =>
       !!channel && this.community.canIn(channel, p) && !this.timedOut();
     const roles = this.community.current()?.all_roles ?? [];
@@ -181,6 +192,7 @@ export class RootChat {
         mentionsMe: m.mention,
         can,
         replies: thread ? 0 : m.replies,
+        topic: channel?.forum && !m.thread ? (m.subject ?? m.text.slice(0, 100)) : null,
         lastReply: m.last_reply ? new Date(m.last_reply * 1000) : null,
       };
     });
@@ -236,6 +248,12 @@ export class RootChat {
 
   public send({ text, mentions }: { text: string; mentions: string[] }): void {
     void (this.inChannel() ? this.community.send(text, mentions) : this.dm.send(text));
+  }
+
+  /** A new topic in the open forum (the chat bar answers in threads). */
+  protected async postTopic(form: HTMLFormElement, subject: string, text: string): Promise<void> {
+    if (!subject.trim() || !text.trim()) return;
+    if (await this.community.postTopic(subject.trim(), text)) form.reset();
   }
 
   public sendFile(file: File): void {

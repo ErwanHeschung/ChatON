@@ -28,6 +28,7 @@ import {
   LucideHeadphoneOff,
   LucideHeadphones,
   LucideLock,
+  LucideMessagesSquare,
   LucideMic,
   LucideMicOff,
   LucidePhoneOff,
@@ -87,6 +88,7 @@ export class ServerChannels implements OnInit, OnDestroy {
   public readonly icons = {
     calendar: LucideCalendarDays,
     hash: LucideHash,
+    forum: LucideMessagesSquare,
     plus: LucidePlus,
     voice: LucideVolume2,
     settings: LucideSettings,
@@ -109,7 +111,7 @@ export class ServerChannels implements OnInit, OnDestroy {
   /** The section ('' above the categories, or a category id) showing the "new channel" field. */
   public readonly adding = signal<string | null>(null);
   /** The new channel is a voice channel. */
-  public readonly addingVoice = signal(false);
+  public readonly addingKind = signal<'text' | 'voice' | 'forum'>('text');
 
   protected readonly manage = computed(() => this.store.can('manage_channels'));
   /** Categories folded on this device. */
@@ -233,11 +235,12 @@ export class ServerChannels implements OnInit, OnDestroy {
   public addChannel(input: HTMLInputElement): void {
     const name = input.value.trim();
     if (name) {
-      void this.store.createChannel(name, this.addingVoice(), this.adding() || null).then((ok) => {
+      const kind = this.addingKind();
+      void this.store.createChannel(name, kind, this.adding() || null).then((ok) => {
         if (!ok) return;
         input.value = '';
         this.adding.set(null);
-        this.addingVoice.set(false);
+        this.addingKind.set('text');
       });
     }
   }

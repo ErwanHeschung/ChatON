@@ -92,6 +92,14 @@ time {
   font-size: var(--text-xs);
 }
 
+// A forum topic's title, above its text.
+.topic {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
 .text {
   max-width: 75ch;
   white-space: pre-wrap;

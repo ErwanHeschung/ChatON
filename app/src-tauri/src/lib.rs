@@ -530,11 +530,13 @@ async fn create_channel(
     community: String,
     name: String,
     voice: bool,
+    forum: Option<bool>,
     category: Option<String>,
 ) -> Res<()> {
+    let forum = forum.unwrap_or_default();
     session(&state)
         .await?
-        .create_channel(&community, &name, voice, category.as_deref())
+        .create_channel(&community, &name, voice, forum, category.as_deref())
         .await?;
     Ok(())
 }
@@ -1037,6 +1039,21 @@ async fn post_poll(
         .await?)
 }
 
+/// Opens a topic in forum `channel` (spec § 9, Forum).
+#[tauri::command]
+async fn post_topic(
+    state: State<'_, App>,
+    community: String,
+    channel: String,
+    subject: String,
+    text: String,
+) -> Res<ChannelMessage> {
+    Ok(session(&state)
+        .await?
+        .post_topic(&community, &channel, &subject, &text)
+        .await?)
+}
+
 /// Announces an event in `channel` (spec § 9, Événement).
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -1387,6 +1404,7 @@ pub fn run() {
             set_display_name,
             set_community_picture,
             post_poll,
+            post_topic,
             vote,
             post_event,
             rsvp,
