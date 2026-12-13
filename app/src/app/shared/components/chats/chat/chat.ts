@@ -54,6 +54,8 @@ export class Chat {
   public readonly reply = output<string | null>();
   public readonly react = output<{ id: string; emoji: string; on: boolean }>();
   public readonly pin = output<{ id: string; pinned: boolean }>();
+  /** Open the thread of this message (its id). */
+  public readonly thread = output<string>();
 
   /** Each message, whether it continues its author's run, and the day it opens (if any). */
   protected readonly rows = computed(() => {

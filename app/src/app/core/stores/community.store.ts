@@ -38,6 +38,8 @@ export const CommunityStore = signalStore(
     selected: null as string | null,
     channel: null as string | null,
     messages: [] as ChannelMessage[],
+    /** The root of the thread shown instead of the channel; null: the channel. */
+    thread: null as string | null,
     /** The message my next one answers (spec § 9, Messages). */
     replyTo: null as string | null,
     members: [] as Member[],
@@ -114,7 +116,7 @@ export const CommunityStore = signalStore(
       };
 
       const selectChannel = async (channel: string | null) => {
-        patchState(store, { channel, messages: [], replyTo: null });
+        patchState(store, { channel, messages: [], replyTo: null, thread: null });
         if (!channel) {
           return;
         }
@@ -137,7 +139,8 @@ export const CommunityStore = signalStore(
       const receive = (message: ChannelMessage) => {
         if (message.author !== user.user()?.pubkey) {
           if (store.channel() === message.channel) read(message.channel);
-          else
+          // A thread counts as unread only when it mentions me (spec § 9, Fil).
+          else if (!message.thread || message.mention)
             patchChannel(message.channel, (c) => ({
               unread: true,
               mentions: c.mentions + +message.mention,
@@ -150,6 +153,8 @@ export const CommunityStore = signalStore(
               : s.messages,
         }));
         void dm.resolve(message.author);
+        // Its root's count changed.
+        if (message.thread) void refresh(message.channel);
       };
 
       /** Reactions or pins changed: the open channel, read again in place. */
@@ -293,6 +298,7 @@ export const CommunityStore = signalStore(
             text,
             parent,
             mentions,
+            thread: store.thread(),
           });
           patchState(store, { sendError: res.ok ? null : store.error() });
           if (res.ok) patchState(store, { replyTo: null });
@@ -396,6 +402,11 @@ export const CommunityStore = signalStore(
               ),
             }));
           }
+        },
+
+        /** Shows the thread of message `root` instead of the channel; null: back to it. */
+        openThread(root: string | null) {
+          patchState(store, { thread: root, replyTo: null });
         },
 
         /** The message the next one answers; null: none. */

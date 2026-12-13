@@ -6,7 +6,12 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { LucideClock, LucideDynamicIcon, LucideLogOut } from '@lucide/angular';
+import {
+  LucideClock,
+  LucideDynamicIcon,
+  LucideLogOut,
+  LucideMessagesSquare,
+} from '@lucide/angular';
 import { DatePipe } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
 import { Chat } from '@components/chats/chat/chat';
@@ -76,6 +81,7 @@ export class RootChat {
   });
   protected readonly clock = LucideClock;
   protected readonly out = LucideLogOut;
+  protected readonly threadIcon = LucideMessagesSquare;
 
   constructor() {
     // Lift the banner when the timeout ends: the relay doesn't announce it.
@@ -108,8 +114,13 @@ export class RootChat {
     }
     const me = this.user.user()?.pubkey;
     const moderator = this.community.can('manage_messages');
-    const all = this.community.messages();
-    const byId = new Map(all.map((m) => [m.id, m]));
+    const everything = this.community.messages();
+    const byId = new Map(everything.map((m) => [m.id, m]));
+    // The channel without its threads, or one thread with its root (spec § 9, Fil).
+    const thread = this.community.thread();
+    const all = everything.filter((m) =>
+      thread ? m.id === thread || m.thread === thread : !m.thread,
+    );
     const channel = this.community
       .current()
       ?.channels.find((c) => c.id === this.community.channel());
@@ -127,6 +138,7 @@ export class RootChat {
       reply: has('send_messages'),
       react: has('add_reactions'),
       pin: has('manage_messages'),
+      thread: has('send_messages') && !thread,
     };
     return [...all].reverse().map((m) => {
       const parent = m.reply_to && byId.get(m.reply_to.id);
@@ -145,6 +157,8 @@ export class RootChat {
         mentions: m.mentions.map(mentionText),
         mentionsMe: m.mention,
         can,
+        replies: thread ? 0 : m.replies,
+        lastReply: m.last_reply ? new Date(m.last_reply * 1000) : null,
       };
     });
   });

@@ -21,6 +21,7 @@ import {
   LucidePhoneOff,
   LucidePin,
   LucidePinOff,
+  LucideMessagesSquare,
   LucideReply,
   LucideSmilePlus,
   LucideTrash2,
@@ -85,6 +86,8 @@ export class ChatBubble {
   public readonly reply = output<void>();
   /** Add (`on`) or take back my emoji. */
   public readonly react = output<{ emoji: string; on: boolean }>();
+  /** Open its thread (start one, if it has none). */
+  public readonly thread = output<void>();
   /** Pin (true) or unpin. */
   public readonly pin = output<boolean>();
   /** The emoji picker of the toolbar is open: the toolbar stays. */
@@ -111,6 +114,7 @@ export class ChatBubble {
     pin: LucidePin,
     unpin: LucidePinOff,
     edit: LucidePencil,
+    thread: LucideMessagesSquare,
   };
 
   /** Enter saves (a changed, non-empty text), Escape gives up; Shift+Enter is a new line. */

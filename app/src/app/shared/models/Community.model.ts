@@ -229,6 +229,11 @@ export interface ChannelMessage {
   edited: number | null;
   /** The page of its first link, read by its author (spec § 9). */
   preview: LinkPreview | null;
+  /** The root of the thread it's in: not shown in the channel (spec § 9, Fil). */
+  thread: string | null;
+  /** A root: how many messages its thread has, and when the last came. */
+  replies: number;
+  last_reply: number | null;
 }
 
 /** What a page said, read by the sender: the reader never contacts the site. */

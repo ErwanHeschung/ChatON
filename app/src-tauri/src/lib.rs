@@ -817,10 +817,11 @@ async fn send_channel(
     text: String,
     parent: Option<EventId>,
     mentions: Vec<String>,
+    thread: Option<EventId>,
 ) -> Res<ChannelMessage> {
     Ok(session(&state)
         .await?
-        .post(&community, &channel, &text, parent, &mentions)
+        .post(&community, &channel, &text, parent, &mentions, thread)
         .await?)
 }
 

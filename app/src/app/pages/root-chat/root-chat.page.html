@@ -27,7 +27,22 @@
       (reply)="community.replyingTo($event)"
       (react)="community.react($event.id, $event.emoji, $event.on)"
       (pin)="community.setPinned($event.id, $event.pinned)"
+      (thread)="community.openThread($event)"
     >
+      @if (inChannel() && community.thread()) {
+        <p banner class="thread-bar" role="status">
+          <svg [lucideIcon]="threadIcon" size="16"></svg>
+          <span i18n="@@thread.title">Thread</span>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            (click)="community.openThread(null)"
+            i18n="@@thread.back"
+          >
+            Back to the channel
+          </button>
+        </p>
+      }
       @if (!inChannel() && dm.request()) {
         <app-request-banner banner />
       }

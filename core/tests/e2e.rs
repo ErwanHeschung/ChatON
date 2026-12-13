@@ -1933,6 +1933,26 @@ async fn replies_reactions_and_pins() {
         (hits[0].community.as_deref(), hits[0].channel.as_deref()),
         (Some(community.id.as_str()), Some(general.as_str()))
     );
+
+    // A thread on Alice's message: counted on its root, for everyone.
+    let in_thread = bob
+        .post(
+            &community.id,
+            &general,
+            "Moi, des croquettes",
+            None,
+            &[],
+            Some(hi.id),
+        )
+        .await
+        .unwrap();
+    assert_eq!(in_thread.thread, Some(hi.id));
+    let root = eventually("alice sees the thread", || {
+        let seen = seen(alice.clone(), hi.id);
+        async move { seen.await.filter(|m| m.replies == 1) }
+    })
+    .await;
+    assert!(root.last_reply.is_some());
     assert!(
         bob.edit_message(&community.id, &general, hi.id, "piraté", &[])
             .await
@@ -2041,7 +2061,7 @@ async fn mentions_unreads_and_notify() {
     assert_eq!(heard(plain.id).await, (false, None));
     let me = vec![alice.account().pubkey.to_hex()];
     let ping = bob
-        .post(&community.id, &general, "@alice regarde", None, &me)
+        .post(&community.id, &general, "@alice regarde", None, &me, None)
         .await
         .unwrap();
     assert_eq!(ping.mentions, me);
@@ -2055,7 +2075,7 @@ async fn mentions_unreads_and_notify() {
     assert!(flag(ping.id) && !flag(plain.id));
     let everyone = ["everyone".to_string()];
     assert!(
-        bob.post(&community.id, &general, "@everyone", None, &everyone)
+        bob.post(&community.id, &general, "@everyone", None, &everyone, None)
             .await
             .is_err()
     );
@@ -2069,7 +2089,7 @@ async fn mentions_unreads_and_notify() {
         .unwrap();
     tokio::time::sleep(Duration::from_millis(1100)).await;
     let again = bob
-        .post(&community.id, &general, "@alice ?", None, &me)
+        .post(&community.id, &general, "@alice ?", None, &me, None)
         .await
         .unwrap();
     assert_eq!(heard(again.id).await, (true, None));

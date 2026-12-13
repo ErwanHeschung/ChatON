@@ -331,6 +331,11 @@ pub struct ChannelMessage {
     pub edited: Option<Timestamp>,
     /// The page of its first link, read by its author (spec § 9, Aperçu de lien).
     pub preview: Option<crate::preview::Preview>,
+    /// The root of the thread it's in (spec § 9, Fil): not shown in the channel.
+    pub thread: Option<EventId>,
+    /// A root: how many messages its thread has, and when the last came.
+    pub replies: u32,
+    pub last_reply: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1036,7 +1041,7 @@ impl Session {
     }
 
     pub async fn send(&self, community: &str, channel: &str, text: &str) -> Result<ChannelMessage> {
-        self.post(community, channel, text, None, &[]).await
+        self.post(community, channel, text, None, &[], None).await
     }
 
     /// `text` in answer to message `parent` of `channel` (NIP-C7, spec § 9, Messages).
@@ -1047,11 +1052,13 @@ impl Session {
         text: &str,
         parent: EventId,
     ) -> Result<ChannelMessage> {
-        self.post(community, channel, text, Some(parent), &[]).await
+        self.post(community, channel, text, Some(parent), &[], None)
+            .await
     }
 
     /// `text` in `channel`, answering `parent` if any, mentioning `mentions`:
-    /// keys (hex), role ids or `everyone` (spec § 9, Messages).
+    /// keys (hex), role ids or `everyone`, in the thread of `thread` if any
+    /// (spec § 9, Messages).
     pub async fn post(
         &self,
         community: &str,
@@ -1059,6 +1066,7 @@ impl Session {
         text: &str,
         parent: Option<EventId>,
         mentions: &[String],
+        thread: Option<EventId>,
     ) -> Result<ChannelMessage> {
         let relay = self.relay_of(community).await?;
         let mut tags = Vec::new();
@@ -1082,6 +1090,9 @@ impl Session {
             }
         }
         tags.extend(people.into_iter().map(Tag::public_key));
+        if let Some(root) = thread {
+            tags.push(Tag::parse(["thread", &root.to_hex()])?);
+        }
         if let Some(preview) = crate::preview::fetch(text).await {
             tags.push(preview.to_tag()?);
         }
@@ -1463,7 +1474,16 @@ impl Session {
                     }),
                     None => true,
                 };
-                edits && tag_values(&ev, "mention").all(|r| mentionable(&policy, can, r))
+                let threads = match thread_of(&ev) {
+                    // In the thread of a message here, itself in no thread.
+                    Some(root) => target(&root.to_hex()).await.is_some_and(|t| {
+                        t.kind == Kind::ChatMessage
+                            && edit_of(&t).is_none()
+                            && thread_of(&t).is_none()
+                    }),
+                    None => true,
+                };
+                edits && threads && tag_values(&ev, "mention").all(|r| mentionable(&policy, can, r))
             }
             Kind::Reaction => {
                 let to = target(tag_values(&ev, "e").next()?).await?;
@@ -1997,12 +2017,15 @@ impl Session {
         let deletions = db.query(in_channel.kind(Kind::GroupDeleteEvent)).await?;
         let gone: HashSet<&str> = deletions.iter().flat_map(|d| tag_values(d, "e")).collect();
         let blocked = self.blocks().await?.keys;
+        let me = self.account().pubkey;
+        // A thread counts only when it mentions me (spec § 9, Fil).
         let shown = new.iter().filter(|ev| {
             !blocked.contains(&ev.pubkey)
                 && !gone.contains(ev.id.to_hex().as_str())
                 && edit_of(ev).is_none()
+                && (thread_of(ev).is_none() || mentions_me(ev, me, roles))
         });
-        Ok(count_unread(shown, self.account().pubkey, roles))
+        Ok(count_unread(shown, me, roles))
     }
 
     /// A message just received: does it mention me, and should it notify
@@ -2018,6 +2041,7 @@ impl Session {
         let mention = mentions_me(ev, me, &self.my_roles(key, &community).await);
         let recent = ev.created_at.as_secs() + RECENT_SECS >= Timestamp::now().as_secs();
         let notify = recent
+            && (mention || thread_of(ev).is_none())
             && match self.notify_level(&community) {
                 NotifyLevel::All => true,
                 NotifyLevel::Mentions => mention,
@@ -2493,7 +2517,15 @@ fn message(ev: &Event) -> Option<ChannelMessage> {
         mention: false,
         edited: None,
         preview: crate::preview::Preview::from_tags(ev.tags.iter(), &ev.content),
+        thread: thread_of(ev),
+        replies: 0,
+        last_reply: None,
     })
+}
+
+/// The root of the thread `ev` is in (spec § 9, Fil), if any.
+pub(crate) fn thread_of(ev: &Event) -> Option<EventId> {
+    EventId::from_hex(tag_values(ev, "thread").next()?).ok()
 }
 
 /// The message `ev` edits (spec § 9, Modification), if it's an edit.
@@ -2607,6 +2639,23 @@ fn visible<'a>(
             m.preview = m.preview.take().filter(|p| p.shows(&m.text));
         }
     }
+    // A thread whose root is gone goes with it; a root counts its thread.
+    let roots: HashSet<EventId> = all
+        .iter()
+        .filter(|m| m.thread.is_none())
+        .map(|m| m.id)
+        .collect();
+    all.retain(|m| m.thread.is_none_or(|root| roots.contains(&root)));
+    let mut threads: HashMap<EventId, (u32, Timestamp)> = HashMap::new();
+    for m in all.iter().filter_map(|m| Some((m.thread?, m.created_at))) {
+        let t = threads.entry(m.0).or_insert((0, m.1));
+        *t = (t.0 + 1, t.1.max(m.1));
+    }
+    for m in &mut all {
+        if let Some((n, last)) = threads.get(&m.id) {
+            (m.replies, m.last_reply) = (*n, Some(*last));
+        }
+    }
     all.sort_by_key(|m| (m.created_at, m.id));
     all
 }
@@ -2686,6 +2735,43 @@ mod tests {
             5,
         );
         assert!(visible([&first, &new].into_iter(), [&deletion].into_iter()).is_empty());
+    }
+
+    #[test]
+    fn a_root_counts_its_thread_and_takes_it_along() {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
+        let root = ev(&alice, Kind::ChatMessage, &[&["h", "c"]], 1);
+        let id = root.id.to_hex();
+        let first = ev(&bob, Kind::ChatMessage, &[&["h", "c"], &["thread", &id]], 2);
+        let second = ev(
+            &alice,
+            Kind::ChatMessage,
+            &[&["h", "c"], &["thread", &id]],
+            5,
+        );
+        let shown = visible([&root, &first, &second].into_iter(), std::iter::empty());
+        let r = shown.iter().find(|m| m.id == root.id).unwrap();
+        assert_eq!(
+            (r.replies, r.last_reply),
+            (2, Some(Timestamp::from_secs(5)))
+        );
+        assert_eq!(
+            shown.iter().filter(|m| m.thread == Some(root.id)).count(),
+            2
+        );
+        let deletion = ev(
+            &alice,
+            Kind::GroupDeleteEvent,
+            &[&["h", "c"], &["e", &id]],
+            6,
+        );
+        assert!(
+            visible(
+                [&root, &first, &second].into_iter(),
+                [&deletion].into_iter()
+            )
+            .is_empty()
+        );
     }
 
     #[test]

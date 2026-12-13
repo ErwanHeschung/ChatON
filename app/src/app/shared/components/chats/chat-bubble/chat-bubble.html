@@ -187,6 +187,18 @@
         <span class="error" i18n="@@chat.save-failed">Couldn't save the file</span>
       }
     }
+    @if (message().replies) {
+      <button type="button" class="thread-link" (click)="thread.emit()">
+        <svg [lucideIcon]="icons.thread" size="14"></svg>
+        <span i18n="@@thread.replies">{message().replies, plural,
+          =1 {1 message}
+          other {{{ message().replies }} messages}
+        }</span>
+        @if (message().lastReply; as last) {
+          <time [attr.datetime]="last.toISOString()">{{ last | date: 'short' }}</time>
+        }
+      </button>
+    }
     @if (message().reactions?.length) {
       <div class="reactions">
         @for (r of message().reactions; track r.emoji) {
@@ -247,6 +259,16 @@
             title="Reply"
           >
             <svg [lucideIcon]="icons.reply" size="16"></svg>
+          </button>
+        }
+        @if (can.thread && !message().replies) {
+          <button
+            class="btn btn-ghost btn-icon btn-sm"
+            (click)="thread.emit()"
+            i18n-title="@@thread.start"
+            title="Start a thread"
+          >
+            <svg [lucideIcon]="icons.thread" size="16"></svg>
           </button>
         }
         @if (can.pin) {

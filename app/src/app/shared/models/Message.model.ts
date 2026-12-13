@@ -33,8 +33,11 @@ export interface Message {
   mentions?: string[];
   /** It mentions me: the row stands out. */
   mentionsMe?: boolean;
-  /** What I may do with it (channels): reply, react, pin. */
-  can?: { reply: boolean; react: boolean; pin: boolean };
+  /** What I may do with it (channels): reply, react, pin, start a thread on it. */
+  can?: { reply: boolean; react: boolean; pin: boolean; thread: boolean };
+  /** A thread's root: how many messages its thread has, and when the last came. */
+  replies?: number;
+  lastReply?: Date | null;
 }
 
 /** Someone or something `@` can mention: what goes in the tags (`id`) and in the text. */
