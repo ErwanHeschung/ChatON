@@ -18,7 +18,8 @@
   <form (submit)="$event.preventDefault(); submit('join', invite)">
     <input
       #invite
-      placeholder="instance'community/CODE"
+      placeholder="Paste an invite"
+      i18n-placeholder="@@community.invite-placeholder"
       aria-label="Invite"
       i18n-aria-label="@@community.invite-label"
       autocomplete="off"

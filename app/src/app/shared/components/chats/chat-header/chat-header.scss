@@ -45,9 +45,9 @@ h1 {
   font-size: var(--text-sm);
 }
 
-// A channel's topic: after a rule, cut before anything else gives way.
+// A channel's topic: after a rule, cut before anything else gives way (shrinks 100x faster).
 .topic {
-  flex: 0 1 auto;
+  flex: 0 100 auto;
   min-width: 0;
   margin-left: var(--space-1);
   padding-left: var(--space-3);

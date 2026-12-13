@@ -91,9 +91,12 @@ import { DmStore } from '@stores/dm.store';
         flex: 1;
       }
 
+      // Set apart from the card's actions, as pros do with what can't be taken back lightly.
       &.block {
         gap: var(--space-2);
-        margin-top: var(--space-2);
+        margin-top: var(--space-3);
+        padding-top: var(--space-2);
+        border-top: 1px solid var(--border-subtle);
       }
     }
 

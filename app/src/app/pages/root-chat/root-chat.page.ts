@@ -202,6 +202,7 @@ export class RootChat {
         schedule: m.schedule,
         reply: m.reply_to && {
           name: this.dm.label(m.reply_to.author),
+          author: m.reply_to.author,
           text: parent ? parent.text || parent.attachment?.name || '' : null,
         },
         reactions: m.reactions,

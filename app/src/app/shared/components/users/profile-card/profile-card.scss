@@ -9,7 +9,9 @@
 
 .banner {
   height: var(--banner-height);
-  background-color: var(--surface-frame); // the app's own night, until a custom banner
+  background:
+    radial-gradient(120% 160% at 0% 0%, hsl(var(--hue) var(--identity-banner)), transparent 70%),
+    var(--surface-frame);
 }
 
 .body {

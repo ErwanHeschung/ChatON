@@ -7,12 +7,19 @@
   padding: 2px var(--space-4);
   font-size: var(--text-body);
   line-height: 1.45;
-  animation: rise-in var(--duration-base) var(--ease-out);
+  animation: fade-in var(--duration-base) var(--ease-out);
 
   &:hover,
   &:focus-within {
     background-color: var(--state-hover);
   }
+}
+
+// Just sent or just received: it rises into place and lands. History only fades in.
+:host(.fresh) {
+  --rise: 0.75rem;
+
+  animation: rise-in var(--duration-slow) var(--ease-spring);
 }
 
 // The first message of a run breathes; continuations stack tight.
@@ -71,6 +78,8 @@
 }
 
 .author {
+  // Everyone in their own color, the one of their avatar; me in green.
+  color: hsl(var(--hue) var(--identity-name));
   font-weight: var(--weight-semibold);
 
   &:hover {
@@ -177,18 +186,22 @@ img.attachment {
 // What this message answers: a quiet line above it, spanning the row.
 .reply {
   display: flex;
-  grid-column: 1 / -1;
+  grid-column: 2;
+  justify-self: start;
   align-items: center;
   gap: var(--space-1);
-  min-width: 0;
-  margin: 0 0 2px calc(var(--avatar-md) / 2);
+  max-width: 100%;
+  margin-bottom: var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-md);
+  background: hsl(var(--hue) 60% 60% / 0.1);
   color: var(--content-secondary);
   font-size: var(--text-sm);
 
   .who {
     flex: none;
-    color: var(--content-primary);
-    font-weight: 600;
+    color: hsl(var(--hue) var(--identity-name));
+    font-weight: var(--weight-semibold);
   }
 
   .excerpt {
@@ -227,6 +240,13 @@ img.attachment {
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  animation: pop var(--duration-slow) var(--ease-spring);
+  transition: transform var(--duration-slow) var(--ease-spring);
+
+  &:active:not(:disabled) {
+    transform: scale(0.88);
+    transition-duration: var(--duration-fast);
+  }
 
   .emoji {
     width: 1rem;
@@ -235,6 +255,7 @@ img.attachment {
 
   &[aria-pressed='true'] {
     border-color: var(--accent);
+    background-color: var(--accent-subtle);
     color: var(--content-primary);
   }
 
@@ -343,7 +364,6 @@ textarea.edit {
 
   a {
     color: var(--accent);
-    text-decoration: underline;
     overflow-wrap: anywhere;
   }
 
@@ -375,7 +395,7 @@ pre.code {
   max-width: min(28rem, 100%);
   margin-top: var(--space-1);
   padding: var(--space-2) var(--space-3);
-  border-left: 3px solid var(--accent);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-sunken);
   color: inherit;
@@ -435,7 +455,8 @@ pre.code {
 }
 
 // A poll: each option fills with its share of the votes.
-.poll {
+.poll,
+.event-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -483,11 +504,6 @@ pre.code {
 
 // A scheduled event: when, what, where, and who comes.
 .event-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  max-width: 420px;
-  margin-top: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);

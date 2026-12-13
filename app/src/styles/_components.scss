@@ -11,6 +11,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background-color: var(--surface-raised);
+  box-shadow: var(--light-edge);
   color: var(--content-primary);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -23,16 +24,18 @@
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+    box-shadow var(--duration-base) var(--ease-out),
+    transform var(--duration-slow) var(--ease-spring);
 
   &:hover:not(:disabled) {
     background-color: var(--surface-hover);
   }
 
-  // Pressed: the button gives a little under the finger.
+  // Pressed: the button gives under the finger, and springs back.
   &:active:not(:disabled) {
     border-color: var(--content-tertiary);
-    transform: scale(0.97);
+    transform: scale(0.96);
+    transition-duration: var(--duration-fast);
   }
 
   &:disabled {
@@ -44,11 +47,14 @@
 .btn-primary {
   border-color: var(--accent);
   background-color: var(--accent);
+  background-image: var(--light-accent);
   color: var(--accent-ink);
 
+  // Hovered, the main action gives off a little of its light.
   &:hover:not(:disabled) {
     border-color: var(--accent-hover);
     background-color: var(--accent-hover);
+    box-shadow: var(--glow-accent);
   }
 
   &:active:not(:disabled) {
@@ -59,6 +65,7 @@
 .btn-ghost {
   border-color: transparent;
   background-color: transparent;
+  box-shadow: none;
   color: var(--content-secondary);
 
   &:hover:not(:disabled) {
@@ -81,6 +88,7 @@
 .btn-danger {
   border-color: var(--danger-border);
   background-color: transparent;
+  box-shadow: none;
   color: var(--danger);
 
   &:hover:not(:disabled) {
@@ -424,7 +432,7 @@ input[type='checkbox']:not(.switch) {
     background-color: var(--content-secondary);
     content: '';
     transition:
-      transform var(--duration-fast) var(--ease-out),
+      transform var(--duration-slow) var(--ease-spring),
       background-color var(--duration-fast) var(--ease-out);
   }
 
@@ -471,6 +479,7 @@ input[type='checkbox']:not(.switch) {
   background-color: var(--danger);
   color: var(--surface-frame);
   font-variant-numeric: tabular-nums;
+  animation: pop var(--duration-slow) var(--ease-spring);
 }
 
 /* --- SCREEN READERS ONLY: said, not shown --- */

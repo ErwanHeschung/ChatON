@@ -35,7 +35,7 @@
   </p>
 } @else {
   @if (message().reply; as reply) {
-    <p class="reply">
+    <p class="reply" [style.--hue]="reply.author ? hueOf(reply.author) : null">
       <svg [lucideIcon]="icons.reply" size="14"></svg>
       <span class="who">{{ reply.name }}</span>
       @if (reply.text !== null) {

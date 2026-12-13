@@ -10,11 +10,19 @@
   }
 }
 
-// Content that changes in place: a settings section, a new message.
+// Content that changes in place: a settings section, a new message (--rise, 6px by default).
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--rise, 6px));
+  }
+}
+
+// A count or a light that appears: it lands (with --ease-spring).
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
   }
 }
 

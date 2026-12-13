@@ -32,8 +32,12 @@
     display: flex;
     gap: var(--space-1);
 
+    // Three kinds side by side in the narrowest sidebar.
     .btn {
       flex: 1;
+      gap: var(--space-1);
+      min-width: 0;
+      padding-inline: var(--space-1);
     }
   }
 

@@ -36,7 +36,7 @@ export interface Message {
   /** Shows a delete button: my own message, or I moderate the community. */
   deletable?: boolean;
   /** Answers a message: its author and text (null: it's gone). */
-  reply?: { name: string; text: string | null } | null;
+  reply?: { name: string; text: string | null; author?: string } | null;
   reactions?: Reaction[];
   pinned?: boolean;
   /** Text to highlight as mentions (`@lea@miaou.fr`, `@Gardien`, `@everyone`). */

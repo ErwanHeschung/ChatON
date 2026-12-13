@@ -62,11 +62,17 @@
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-slow) var(--ease-spring);
 
   &:hover {
     background-color: var(--state-hover);
     color: var(--content-primary);
+  }
+
+  &:active {
+    transform: scale(0.92);
+    transition-duration: var(--duration-fast);
   }
 
   &[aria-current='page'] {
@@ -106,6 +112,7 @@
   height: 0.5rem;
   border-radius: var(--radius-full);
   background-color: var(--content-primary);
+  animation: pop var(--duration-slow) var(--ease-spring);
 }
 
 .tabs {
@@ -223,10 +230,37 @@
       &[aria-current='page'] {
         color: var(--accent-text);
       }
+
+      &:active .icon {
+        transform: scale(0.9);
+        transition-duration: var(--duration-fast);
+      }
     }
 
     .icon {
       position: relative;
+      isolation: isolate;
+      transition: transform var(--duration-slow) var(--ease-spring);
+
+      // The open tab: a quiet pill grows behind its icon.
+      &::before {
+        position: absolute;
+        inset: -0.25rem -1rem;
+        z-index: -1;
+        border-radius: var(--radius-full);
+        background-color: var(--state-active);
+        content: '';
+        opacity: 0;
+        transform: scaleX(0.4);
+        transition:
+          opacity var(--duration-base) var(--ease-out),
+          transform var(--duration-slow) var(--ease-spring);
+      }
+    }
+
+    [aria-current='page'] .icon::before {
+      opacity: 1;
+      transform: none;
     }
 
     .dot {

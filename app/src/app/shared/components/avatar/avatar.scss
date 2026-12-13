@@ -11,8 +11,14 @@ $head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox
   width: var(--size);
   height: var(--size);
   border-radius: var(--radius-full);
-  background-color: hsl(var(--avatar-hue) 35% 26%);
-  color: hsl(var(--avatar-hue) 70% 84%);
+  // Its own color, lit from above.
+  background: linear-gradient(
+    160deg,
+    hsl(var(--avatar-hue) 60% 46%),
+    hsl(var(--avatar-hue) 62% 26%)
+  );
+  box-shadow: var(--light-edge);
+  color: hsl(var(--avatar-hue) 100% 95%);
   font-size: calc(var(--size) * 0.42);
   font-weight: var(--weight-medium);
   line-height: 1;
@@ -48,6 +54,7 @@ $head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox
 }
 
 img {
+  display: block;
   width: 100%;
   height: 100%;
   border-radius: inherit;

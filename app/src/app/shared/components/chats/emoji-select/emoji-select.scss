@@ -29,8 +29,13 @@
   position: sticky;
   top: 0;
   margin: 0;
+  display: block; // ::first-letter needs a block, not the shared flex
   padding: var(--space-2) var(--space-1);
   background: var(--surface-raised);
+
+  &::first-letter {
+    text-transform: uppercase;
+  }
 }
 
 .grid {

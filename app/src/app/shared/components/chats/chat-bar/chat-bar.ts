@@ -18,6 +18,7 @@ import {
 import { PollDialog } from '@components/chats/poll-dialog/poll-dialog';
 import { EventDialog } from '@components/chats/event-dialog/event-dialog';
 import { ModalService } from '@services/modal.service';
+import { CommunityStore } from '@stores/community.store';
 import { Avatar } from '@components/avatar/avatar';
 import { MentionCandidate } from '@models/Message.model';
 import { EmojiSelect } from '@components/chats/emoji-select/emoji-select';
@@ -53,9 +54,12 @@ export class ChatBar {
   /** What's open, for the placeholder: "Message #général", "Message @lea@chaton.fr". */
   public readonly target = input('');
   public readonly channel = input(false);
+  private readonly community = inject(CommunityStore);
   protected readonly placeholder = computed(() =>
     this.channel()
-      ? $localize`:@@chat.message-to-channel:Message #${this.target()}:name:`
+      ? this.community.thread()
+        ? $localize`:@@chat.message-to-thread:Reply in the thread`
+        : $localize`:@@chat.message-to-channel:Message #${this.target()}:name:`
       : $localize`:@@chat.message-to:Message ${this.target()}:name:`,
   );
   /** Above the button, right-aligned with it. */

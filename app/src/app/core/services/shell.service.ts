@@ -34,8 +34,12 @@ export class ShellService {
   public readonly moderating = signal<{ action: Moderation; pubkey: string } | null>(null);
   /** The network map in the sheet, until a conversation or channel is opened. */
   public readonly network = signal(false);
-  /** Members panel: shown by default wherever it sits beside the conversation (not over it). */
-  public readonly members = signal(globalThis.matchMedia?.('(min-width: 1024px)').matches ?? true);
+  private readonly wide = globalThis.matchMedia?.('(min-width: 1024px)');
+  /**
+   * Members panel: shown wherever it sits beside the conversation (not over it). A window resized
+   * across 1024px opens or closes it, so it never lands over the conversation.
+   */
+  public readonly members = signal(this.wide?.matches ?? true);
 
   public readonly conversation = computed<OpenConversation | null>(() => {
     const id = this.community.channel();
@@ -67,6 +71,7 @@ export class ShellService {
       this.community.channel();
       untracked(() => this.network.set(false));
     });
+    this.wide?.addEventListener('change', (query) => this.members.set(query.matches));
   }
 
   public openChat(): void {

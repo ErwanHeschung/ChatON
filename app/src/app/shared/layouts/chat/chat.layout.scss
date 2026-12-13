@@ -20,6 +20,11 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+
+  // Another section (Activity, Messages, a community): its list comes in.
+  ::ng-deep > :not(router-outlet) {
+    animation: rise-in var(--duration-base) var(--ease-out);
+  }
 }
 
 // The conversation is a sheet set into the frame: navigation recedes, content leads.
@@ -38,9 +43,9 @@
   overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background-color: var(
-    --surface-frame
-  ); /* one background for the whole app; the border draws the sheet */
+  /* one background for the whole app; the border draws the sheet, a cool light holds at its top */
+  background: var(--light-sheet), var(--surface-frame);
+  box-shadow: var(--light-edge);
 }
 
 .sheet-header {

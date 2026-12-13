@@ -35,7 +35,7 @@ import {
 } from '@lucide/angular';
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import { EmojiSelect } from '@components/chats/emoji-select/emoji-select';
-import { Avatar } from '@components/avatar/avatar';
+import { Avatar, identityHue } from '@components/avatar/avatar';
 import { splitHandle } from '@models/Dm.model';
 import { Attachment } from '@models/Media.model';
 import { Message } from '@models/Message.model';
@@ -44,13 +44,13 @@ import { emojiSize, EmojiTextPipe } from '@pipes/emoji-text.pipe';
 import { markdown, Run } from '@pipes/markdown';
 import { invoke } from '@tauri-apps/api/core';
 import { ProfileDirective } from '@directives/profile';
-
 import { AudioPlayer } from '@components/chats/audio-player/audio-player';
+
 @Component({
   selector: 'app-chat-bubble',
   imports: [
-    Avatar,
     AudioPlayer,
+    Avatar,
     AsyncPipe,
     DatePipe,
     EmojiSelect,
@@ -65,10 +65,19 @@ import { AudioPlayer } from '@components/chats/audio-player/audio-player';
   host: {
     '[class.continued]': 'continued()',
     '[class.mentioned]': 'message().mentionsMe',
+    '[class.mine]': 'message().mine',
+    '[class.fresh]': 'fresh()',
+    '[style.--hue]': 'hue()',
     '(mouseleave)': 'confirming.set(false)',
   },
 })
 export class ChatBubble {
+  protected readonly hue = computed(() => identityHue(this.message().senderId));
+  protected readonly hueOf = identityHue;
+  /** Sent or received a moment ago, not history: it gets an entrance. */
+  protected readonly fresh = computed(
+    () => Date.now() - this.message().timestamp.getTime() < 10_000,
+  );
   protected readonly media = inject(MediaService);
   private readonly dm = inject(DmStore);
   private readonly modal = inject(ModalService);
