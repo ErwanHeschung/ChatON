@@ -648,7 +648,9 @@ Le contenu d'une communauté est chiffré de bout en bout avec **MLS** (RFC 9420
 - Suite MLS : `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519` (0x0001).
 - **Un groupe MLS par audience** : un pour la communauté C (tous ses salons publics, texte et vocaux), un par salon privé S. Ci-dessous, G désigne l'identifiant NIP-29 de cette audience (C ou S). L'identifiant MLS du groupe est G (ses octets ASCII) : un client refuse un GroupInfo d'un autre identifiant.
 - **Qui doit être dans G** : les membres de C (`39002`) ; pour un salon privé, ceux qui y ont `view_channel` (§ 9). La liste NIP-29, tenue par le relais, fait autorité ; le groupe MLS la suit.
-- **Un membre MLS = un appareil.** Sa credential est `basic`, d'identité la clé publique Nostr de l'utilisateur (32 octets). Sa clé de signature MLS est propre à l'appareil et ne le quitte pas. Le lien entre les deux, c'est l'enveloppe : chaque changement voyage dans un événement signé par l'identité, et les clients vérifient que l'identité MLS concernée est bien son auteur.
+- **Un membre MLS = un appareil.** Sa clé de signature MLS (Ed25519) est propre à l'appareil et ne le quitte pas. Sa credential est `basic`, d'identité **96 octets** : la clé publique Nostr de l'utilisateur (32), puis sa **liaison** (64), une signature Schnorr (BIP-340) par cette clé de `sha256("chaton-mls-leaf-v0" ‖ clé de signature MLS de la feuille)` (vecteur `mls_credential`). La liaison prouve que l'appareil est à cette personne : sans sa clé Nostr, personne ne peut mettre dans un arbre une feuille à son nom. L'identité d'une feuille, plus bas, est la clé Nostr (les 32 premiers octets).
+- **Liaison valide** : 96 octets, une clé Nostr valide, et une signature qui se vérifie pour la clé de signature de *cette* feuille. Une feuille sans liaison valide est traitée comme un commit bloquant (« Changements ») : le client ne l'accepte nulle part, ni dans un arbre où il entre, ni dans un commit, ni dans un KeyPackage.
+- **L'enveloppe** reste le lien pour les changements : chaque changement voyage dans un événement signé par l'identité, et les clients vérifient que l'identité MLS concernée est bien son auteur.
 - **On entre seul**, par *external commit* (RFC 9420 § 12.4.3.2), à partir de l'état publié du groupe (`9013`). Personne n'a besoin d'être en ligne. Pas de KeyPackage pour les communautés (les MP en MLS, plus tard, utiliseront ceux de Marmot, kind `30443`).
 - Le GroupInfo porte l'arbre (extension `ratchet_tree`). Les messages sont remplis à un multiple de 256 octets. Un client garde les clés des 5 epochs précédents, pour les messages arrivés après un changement.
 - Le client garde son état MLS chiffré sur disque, la clé dans le trousseau de l'OS.
@@ -665,16 +667,25 @@ Le contenu de chacun est le message MLS (encodage TLS de RFC 9420) en base64. Co
 
 ### État du groupe (`9013`)
 
-`9013` `["h", G], ["epoch", n]`, contenu = GroupInfo.
+`9013` `["h", G], ["epoch", n], ["leaf", "1"]`, contenu = GroupInfo.
 
 - **`epoch` = 0 : nouveau groupe**, à la création ou pour repartir de zéro. Il faut `manage_community` pour une communauté, `manage_channels` ou `manage_roles` dans le salon pour un salon privé. Le relais efface alors tous les `9012` et `9013` précédents de G.
 - **`epoch` > 0** : publié par un membre de G après un changement. n doit être l'epoch courant du relais pour G. Le relais efface les `9013` de G plus anciens, sauf celui d'epoch 0 : son id marque la **génération** du groupe, et un client qui en voit un autre que le sien sait que le groupe a été recréé.
 - 1 Mio au plus (l'arbre pèse environ 300 octets par appareil, soit 90 ko pour 300 appareils).
+- **Avant d'y entrer**, le client vérifie la liaison de chaque feuille de l'arbre (extension `ratchet_tree`). Une seule invalide : il n'entre pas, et le groupe est recréé par qui en a la permission. Un client déjà dans G qui trouve une feuille invalide dans son propre arbre fait de même.
 - **Le client vérifie l'auteur**, sans se fier au relais : il ignore un `9013` d'epoch 0 dont l'auteur n'a pas la permission ci-dessus (pour un salon de MP, § 15 : son propriétaire), et un `9013` d'epoch > 0 dont l'auteur n'est pas membre de G. Sans cela, le relais pourrait publier un GroupInfo de sa façon, dont il tient les clés des feuilles, et lire tout ce qui suit.
+
+### Passage aux feuilles liées
+
+Une credential de 32 octets (d'avant la liaison) est une liaison invalide.
+
+- Au démarrage, un appareil à jour qui a encore une credential de 32 octets garde sa clé de signature, se fait une credential liée, republie son KeyPackage (§ 15) et oublie ses groupes : il y rentre comme un nouvel appareil.
+- Les groupes qui ont encore des feuilles d'avant sont bloqués pour les clients à jour, et recréés par qui en a la permission (« Changements »). Rien de ce qui a été lu n'est perdu.
+- **Le relais** refuse un `9012` ou un `9013` sans le tag `["leaf","1"]` : un client d'avant n'entre plus dans un groupe (il doit se mettre à jour), au lieu de le bloquer à chaque fois. Le tag déclare, le relais ne le vérifie pas : un client qui ment produit une feuille invalide, que les autres refusent comme tout commit fautif.
 
 ### Changements (`9012`)
 
-`9012` `["h", G], ["epoch", n], ["add", <clé>]…, ["remove", <clé>]…`, contenu = commit. Les tags **déclarent** l'effet du commit, pour que le relais l'autorise sans le lire.
+`9012` `["h", G], ["epoch", n], ["leaf", "1"], ["add", <clé>]…, ["remove", <clé>]…`, contenu = commit. Les tags **déclarent** l'effet du commit, pour que le relais l'autorise sans le lire.
 
 - **Un commit par epoch.** n est l'epoch sur lequel le commit est construit. Le relais ne l'accepte que si n est son epoch courant pour G, puis passe à n + 1. Le second à arriver reçoit `invalid: epoch taken` : son client lit le commit gagnant, l'applique, puis recommence si c'est encore utile. L'epoch courant est le nombre de `9012` acceptés depuis le dernier `9013` d'epoch 0 ; le relais le recalcule au démarrage.
 - **L'auteur** doit être dans G.
@@ -688,7 +699,8 @@ Le contenu de chacun est le message MLS (encodage TLS de RFC 9420) en base64. Co
 - l'expéditeur MLS est l'auteur : l'identité de sa feuille pour un commit de membre, celle de la nouvelle feuille pour un external commit ;
 - les identités ajoutées sont exactement les `add`, les identités retirées, hors l'auteur, exactement les `remove` (un external commit retire de lui-même une ancienne feuille de l'auteur qui avait la même clé de signature) ;
 - `epoch` est l'epoch MLS du commit ;
-- il ne contient que des propositions Add (par external commit), Remove, Update et ExternalInit.
+- il ne contient que des propositions Add (par external commit), Remove, Update et ExternalInit ;
+- toute feuille qu'il ajoute ou remplace (Add, Update, nouvelle feuille d'un external commit, chemin de l'auteur) porte une liaison valide.
 
 Un commit qui échoue à ces vérifications, ou que MLS refuse, **bloque** le groupe : aucun client honnête ne peut aller au-delà. Un client qui a la permission de le faire recrée alors le groupe (`9013` d'epoch 0), et les autres y entrent. Rien de ce qui a été lu n'est perdu : chacun garde les messages déchiffrés (« Messages »). L'auteur du commit fautif est identifié par sa signature : on peut le bannir.
 
@@ -797,7 +809,7 @@ Mêmes suite, credential, enveloppes et vérifications qu'au § 13 (`9012`, `901
 
 ### Entrer
 
-- **KeyPackage** : chaque appareil publie sur le relais de son instance un `30443` `["d", <id de l'appareil>], ["mls_protocol_version", "1.0"], ["mls_ciphersuite", "0x0001"]`, contenu = son KeyPackage MLS en base64 (vecteur `key_package`). Sa credential a pour identité ma clé Nostr, auteur de l'événement ; il porte l'extension *last resort* (déclarée aussi dans les capacités de sa feuille, sinon il n'est pas valide), donc sert plusieurs fois. L'appareil le remplace à chaque démarrage. Lisible par tous.
+- **KeyPackage** : chaque appareil publie sur le relais de son instance un `30443` `["d", <id de l'appareil>], ["mls_protocol_version", "1.0"], ["mls_ciphersuite", "0x0001"]`, contenu = son KeyPackage MLS en base64 (vecteur `key_package`). Sa credential porte ma liaison (§ 13), pour ma clé Nostr, auteur de l'événement ; il porte l'extension *last resort* (déclarée aussi dans les capacités de sa feuille, sinon il n'est pas valide), donc sert plusieurs fois. L'appareil le remplace à chaque démarrage. Lisible par tous.
 - **Créer** : le créateur publie le `9014`, crée le groupe, publie son `9013` d'epoch 0, puis un commit qui ajoute **tous les appareils connus** des autres membres (leurs `30443`, lus sur les relais de leur handle, `federation.md` § 3), avec un `add` par clé.
 - **Welcome** : le créateur envoie le Welcome MLS à chaque membre ajouté, dans un **gift wrap** (NIP-59, comme un MP) : rumeur `444` `["h", R], ["relay", <url du relais hôte>], ["nip05", <handle du créateur>]`, contenu = Welcome en base64 (vecteur `dm_welcome_rumor`, non signée). Le destinataire vérifie ce handle (§ 5) et n'accepte le salon que si le relais est sur l'instance de ce handle. Chaque appareil y trouve sa part (le Welcome est chiffré pour l'init key de son KeyPackage) et entre au groupe à cet epoch : il lit **le premier message**, même envoyé pendant qu'il était hors ligne.
 - **Plus tard** (nouvel appareil, appareil sans `30443`, groupe recréé) : external commit sur le dernier `9013`, comme au § 13. L'appareil lit ce qui suit son entrée ; un appareil lié reçoit le reste de l'appareil qui le lie (§ 8, « Historique des MP »).
