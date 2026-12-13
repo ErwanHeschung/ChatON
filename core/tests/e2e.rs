@@ -842,6 +842,54 @@ async fn files_in_channels_dms_and_pictures() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a running server, see the module docs"]
+async fn community_directory() {
+    use chaton_core::community::CommunityEdit;
+    let (server, _) = setup();
+    let alice = Session::register(&temp_dir("alice"), &server, &unique("alice"))
+        .await
+        .unwrap();
+    let carol = Session::register(&temp_dir("carol"), &server, &unique("carol"))
+        .await
+        .unwrap();
+    let name = unique("Annuaire");
+    let community = alice.create_community(&name).await.unwrap();
+    let list = |listed| CommunityEdit {
+        about: Some("On parle croquettes".into()),
+        listed: Some(listed),
+        ..Default::default()
+    };
+    alice
+        .update_community(&community.id, list(true))
+        .await
+        .unwrap();
+    assert!(alice.communities().await.unwrap()[0].listed);
+    let found = carol
+        .directory("")
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|l| l.id == community.id)
+        .expect("carol finds the community in the directory");
+    assert_eq!(found.name, name);
+    assert_eq!(found.about, "On parle croquettes");
+    assert_eq!(found.members, 1);
+    let joined = carol.join(&found.invite).await.unwrap();
+    assert_eq!(joined.name, name, "the listing's invite opens the names");
+
+    alice
+        .update_community(&community.id, list(false))
+        .await
+        .unwrap();
+    let still = carol.directory("").await.unwrap();
+    assert!(!still.iter().any(|l| l.id == community.id), "unlisted");
+    assert!(matches!(
+        carol.directory("a/b").await,
+        Err(Error::Invalid(_))
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server, see the module docs"]
 async fn a_named_group_of_three() {
     let (server, _) = setup();
     let register = |name: &'static str| {

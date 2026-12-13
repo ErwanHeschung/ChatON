@@ -228,6 +228,7 @@ export class ServerSettings {
     about: string,
     rules: string,
     automod: string,
+    listed: boolean,
   ): Promise<void> {
     if (!name.trim()) return;
     this.overview.set('saving');
@@ -236,6 +237,8 @@ export class ServerSettings {
       about: about.trim(),
       rules: rules.trim(),
       automod: automod.trim(),
+      // Only on a change: listing again makes a new invite.
+      ...(listed !== this.store.current()?.listed && { listed }),
     });
     if (ok && rules.trim()) await this.store.acceptRules(); // mine: no need to accept them
     this.overview.set(ok ? 'done' : (this.store.error() ?? 'internal'));

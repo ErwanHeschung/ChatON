@@ -90,6 +90,7 @@ func main() {
 
 	mux := rl.Router() // khatru serves WebSocket + NIP-11 on "/", the rest falls through here
 	dir.Register(mux)
+	groups.Register(mux)
 	instanceRules.Register(mux)
 
 	// Push (spec/federation.md): wakes local users' phones when a DM arrives.

@@ -422,6 +422,14 @@ Le `9002` d'une communauté peut porter `["automod", <liste>]`, chiffré comme l
 - **Réception** : le client ignore un tel `9` d'un auteur sans `manage_messages`, sauf s'il a lui-même `manage_messages` : il le garde alors, marqué, pour pouvoir agir.
 - Changer la liste ne revient pas sur les messages déjà reçus. Tout membre peut lire la liste, puisque son client l'applique.
 
+### Annuaire
+
+Une communauté peut se montrer dans l'annuaire de son instance. Son `9002` porte alors `["directory", <nom>, <description>, <invitation>]`, **en clair** (vecteur `group_settings_directory`) : nom de 1 à 64 octets, description de 500 au plus, et le texte d'une invitation de cette communauté, sur cette instance, sans expiration ni limite d'utilisations, clé de métadonnées comprise (« Invitations », § 13). Le changer demande `manage_community`. Le relais le reprend dans le `39000`.
+
+- Le relais sert `GET /.well-known/chaton/communities` : `[{"id", "name", "about", "members", "invite"}]`, les plus peuplées d'abord, sans celles dont l'invitation ne sert plus.
+- Se montrer rend la communauté publique : qui lit l'annuaire a la clé de métadonnées, donc ses noms et réglages, et peut entrer. Ses salons restent chiffrés (MLS) pour qui n'est pas membre. Retirer le tag la retire de l'annuaire, pas la clé de ceux qui l'ont lue.
+- Le client remet nom et description à jour à chaque `9002`, depuis les valeurs en clair. Pour parcourir une autre instance, il lit la même adresse sur son domaine.
+
 ### Emojis de la communauté
 
 - Le `9002` d'une communauté porte aussi tous ses emojis : `["emoji", <nom>, <url de l'image>]` (NIP-30), 50 au plus (vecteur `group_settings_emoji`). Nom et URL sont chiffrés avec la clé de métadonnées comme les autres réglages (§ 13) : en clair, nom `[A-Za-z0-9_]{2,32}`, image sur l'instance de la communauté (§ 10), 256 Kio au plus. Le relais reprend la liste dans le `39000`. La changer demande `manage_community` ; le relais ne vérifie que le nombre et la taille chiffrée (260 et 1456 octets).

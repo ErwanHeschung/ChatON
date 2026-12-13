@@ -53,7 +53,11 @@ type layout struct {
 	Emoji      []Emoji
 	Rules      string
 	Automod    string
+	Listing    Listing
 }
+
+// Listing is a community's entry in the instance's directory (spec § 9, Annuaire), in clear.
+type Listing struct{ Name, About, Invite string }
 
 // channelLayout: what a channel keeps from its 9007 or 9002.
 func channelLayout(tags nostr.Tags) *layout {
@@ -77,6 +81,8 @@ func parseLayout(tags nostr.Tags) *layout {
 			l.Rules = t[1]
 		case len(t) >= 2 && t[0] == "automod":
 			l.Automod = t[1]
+		case len(t) >= 4 && t[0] == "directory":
+			l.Listing = Listing{t[1], t[2], t[3]}
 		case len(t) >= 3 && t[0] == "emoji":
 			l.Emoji = append(l.Emoji, Emoji{t[1], t[2]})
 		}
@@ -117,6 +123,9 @@ func (l *layout) apply(meta *nostr.Event) {
 	}
 	if l.Automod != "" {
 		meta.Tags = append(meta.Tags, nostr.Tag{"automod", l.Automod})
+	}
+	if l.Listing != (Listing{}) {
+		meta.Tags = append(meta.Tags, nostr.Tag{"directory", l.Listing.Name, l.Listing.About, l.Listing.Invite})
 	}
 	if l.Slowmode > 0 {
 		meta.Tags = append(meta.Tags, nostr.Tag{"slowmode", strconv.Itoa(l.Slowmode)})

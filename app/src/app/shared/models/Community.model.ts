@@ -73,6 +73,8 @@ export interface Community {
   rules_accepted: boolean;
   /** A word or phrase per line, kept from members by their clients (spec § 9, Automodération). */
   automod: string | null;
+  /** Shown in its instance's directory (spec § 9, Annuaire). */
+  listed: boolean;
   banner: string | null;
   /** Every role, highest first, `everyone` last. */
   all_roles: Role[];
@@ -126,6 +128,15 @@ export interface Role {
 
 export const EVERYONE = 'everyone';
 
+/** A community in an instance's directory. */
+export interface DirectoryEntry {
+  id: string;
+  name: string;
+  about: string;
+  members: number;
+  invite: string;
+}
+
 /** What `update_community` changes; missing keeps it. */
 export interface CommunityEdit {
   name?: string;
@@ -133,6 +144,8 @@ export interface CommunityEdit {
   /** Empty removes them. */
   rules?: string;
   automod?: string;
+  /** List in the instance's directory (with a new lasting invite), or not. */
+  listed?: boolean;
   roles?: Role[];
   owner?: string;
   categories?: Category[];

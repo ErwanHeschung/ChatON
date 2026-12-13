@@ -120,7 +120,7 @@
               class="group"
               (submit)="
                 $event.preventDefault();
-                saveOverview(name.value, about.value, rules.value, automod.value)
+                saveOverview(name.value, about.value, rules.value, automod.value, listed.checked)
               "
             >
               <div class="row stack">
@@ -172,6 +172,22 @@
                     see them; moderators do. Every member can read this list.</span
                   >
                 </div>
+                <label class="listing">
+                  <span class="text">
+                    <span class="label" i18n="@@server-settings.listed">List in the directory</span>
+                    <span class="hint" i18n="@@server-settings.listed-hint"
+                      >Anyone on this instance can find it and join, and read its name, description
+                      and settings. Channels stay encrypted for those who haven't joined.</span
+                    >
+                  </span>
+                  <input
+                    #listed
+                    type="checkbox"
+                    class="switch"
+                    role="switch"
+                    [checked]="c.listed"
+                  />
+                </label>
                 <div class="actions">
                   <button
                     type="submit"

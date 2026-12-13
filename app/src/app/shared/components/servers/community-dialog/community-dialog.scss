@@ -43,3 +43,22 @@ input {
     min-width: 8rem;
   }
 }
+
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 16rem;
+  overflow-y: auto;
+
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    white-space: normal;
+  }
+
+  strong {
+    color: var(--content-primary);
+  }
+}

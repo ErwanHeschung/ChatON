@@ -703,6 +703,14 @@ async fn invites(
 }
 
 #[tauri::command]
+async fn directory(
+    state: State<'_, App>,
+    instance: String,
+) -> Res<Vec<chaton_core::community::DirectoryEntry>> {
+    Ok(session(&state).await?.directory(&instance).await?)
+}
+
+#[tauri::command]
 async fn revoke_invite(state: State<'_, App>, community: String, code: String) -> Res<()> {
     Ok(session(&state)
         .await?
@@ -1343,6 +1351,7 @@ pub fn run() {
             set_roles,
             remove_member,
             invites,
+            directory,
             react,
             edit_message,
             edit_dm,

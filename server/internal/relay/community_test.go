@@ -369,6 +369,17 @@ func TestCommunitySettings(t *testing.T) {
 	if r := state(t, url, nostr.KindSimpleGroupMetadata, communityID).Tags.Find("automod"); r == nil || r[1] != "sealed-words" {
 		t.Fatalf("automod in 39000: %v", r)
 	}
+	mustPublish(t, a, event(alice, nostr.KindSimpleGroupCreateInvite, nostr.Tags{h(communityID), {"code", "ONEUSE01"}, {"max_uses", "1"}}, at(4)))
+	listing := func(code string) nostr.Tag {
+		return nostr.Tag{"directory", "Les chatons", "Pour les chats", "test'" + communityID + "/" + code + "#metakey"}
+	}
+	mustReject(t, b, event(bob, nostr.KindSimpleGroupEditMetadata, edit(alice, withGardien, ronron, rules, automod, listing("AB12CD34")), at(4)), "a gardien lists the community")
+	mustReject(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, edit(alice, withGardien, ronron, rules, automod, listing("ONEUSE01")), at(4)), "a listing with a limited invite")
+	mustReject(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, edit(alice, withGardien, ronron, rules, automod, listing("NOSUCH00")), at(4)), "a listing with an unknown invite")
+	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, edit(alice, withGardien, ronron, rules, automod, listing("AB12CD34")), at(4)))
+	if r := state(t, url, nostr.KindSimpleGroupMetadata, communityID).Tags.Find("directory"); r == nil || r[3] != listing("AB12CD34")[3] {
+		t.Fatalf("directory in 39000: %v", r)
+	}
 
 	// Removing the role takes it from Bob.
 	mustPublish(t, a, event(alice, nostr.KindSimpleGroupEditMetadata, edit(alice, defaults), at(3)))

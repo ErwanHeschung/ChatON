@@ -21,6 +21,7 @@ import {
   InviteInfo,
   CommunityEdit,
   CommunityUpdate,
+  DirectoryEntry,
   Member,
   Moderation,
   NotifyLevel,
@@ -222,6 +223,12 @@ export const CommunityStore = signalStore(
           const res = await run<Community>('create_community', { name });
           if (res.ok) await joined(res.result);
           return res.ok;
+        },
+
+        /** The communities `instance` lists (mine if empty); null on error. */
+        async explore(instance: string) {
+          const res = await run<DirectoryEntry[]>('directory', { instance });
+          return res.ok ? res.result : null;
         },
 
         async join(invite: string) {

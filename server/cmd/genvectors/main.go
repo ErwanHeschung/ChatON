@@ -198,6 +198,7 @@ func generate() []byte {
 		valid("group_edit", bob, 9, nostr.Tags{v0, {"h", channel1}, {"edit", strings.Repeat("ab", 32)}, {"p", alice.pk}}, "Moi aussi, demain !"),
 		valid("group_settings_rules", alice, 9002, nostr.Tags{v0, {"h", community}, {"name", "Les chats"}, {"owner", alice.pk}, {"role", "everyone", "everyone", "", "view_channel", "send_messages"}, {"rules", "1. On est gentils avec les chats."}}, ""),
 		valid("group_settings_automod", alice, 9002, nostr.Tags{v0, {"h", community}, {"name", "Les chats"}, {"owner", alice.pk}, {"role", "everyone", "everyone", "", "view_channel", "send_messages"}, {"automod", "croquettes au poisson\nspam"}}, ""),
+		valid("group_settings_directory", alice, 9002, nostr.Tags{v0, {"h", community}, {"name", "Les chats"}, {"owner", alice.pk}, {"role", "everyone", "everyone", "", "view_channel", "send_messages"}, {"directory", "Les chats", "On parle croquettes", "chaton.example'" + community + "/AB12CD34#GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"}}, ""),
 		valid("group_settings_emoji", alice, 9002, nostr.Tags{v0, {"h", community}, {"name", "Les chats"}, {"owner", alice.pk}, {"role", "everyone", "everyone", "", "view_channel", "send_messages"}, {"emoji", "ronron", "https://chaton.example/" + fileX}}, ""),
 		valid("group_thread", bob, 9, nostr.Tags{v0, {"h", channel1}, {"thread", strings.Repeat("ab", 32)}}, "Je réponds dans le fil"),
 		valid("group_poll", alice, 9, nostr.Tags{v0, {"h", channel1}, {"option", "a", "Croquettes"}, {"option", "b", "Pâtée"}, {"polltype", "singlechoice"}, {"endsAt", "1767225600"}}, "Le dîner ?"),

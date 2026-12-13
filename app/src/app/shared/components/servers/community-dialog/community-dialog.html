@@ -28,6 +28,53 @@
   </form>
 </section>
 
+<section>
+  <h2 i18n="@@community.explore-title">Explore</h2>
+  <form (submit)="$event.preventDefault(); explore(instance.value)">
+    <input
+      #instance
+      placeholder="Your instance"
+      i18n-placeholder="@@community.explore-placeholder"
+      aria-label="Instance"
+      i18n-aria-label="@@community.explore-label"
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <button class="btn" [disabled]="busy()" i18n="@@community.explore">Search</button>
+  </form>
+  @if (found(); as list) {
+    <ul class="found">
+      @for (c of list; track c.id) {
+        <li class="list-row">
+          <span class="text">
+            <strong>{{ c.name }}</strong>
+            @if (c.about) {
+              <span class="hint">{{ c.about }}</span>
+            }
+            <span class="hint" i18n="@@community.explore-members">{c.members, plural,
+              =1 {1 member}
+              other {{{ c.members }} members}
+            }</span>
+          </span>
+          <button
+            class="btn"
+            [disabled]="busy() || isMember(c.id)"
+            (click)="join(c.invite)"
+            i18n="@@community.join"
+          >
+            Join
+          </button>
+        </li>
+      } @empty {
+        <li class="hint" i18n="@@community.explore-empty">No community is listed here yet</li>
+      }
+    </ul>
+  }
+  @if (exploreFailed()) {
+    <p class="error" i18n="@@community.explore-failed">Couldn't read this instance's directory</p>
+  }
+</section>
+
 @switch (store.error()) {
   @case (null) {}
   @case ('invalid_invite') {

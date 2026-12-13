@@ -267,3 +267,13 @@ label.row {
   height: 32px;
   object-fit: contain;
 }
+
+// Directory listing: the switch beside its explanation, inside the overview form.
+.listing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  width: 100%;
+  cursor: pointer;
+}

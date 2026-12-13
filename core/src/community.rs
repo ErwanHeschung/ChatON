@@ -99,6 +99,19 @@ pub struct Community {
     pub rules_accepted: bool,
     /// Its automod list, a word or phrase per line (spec § 9, Automodération).
     pub automod: Option<String>,
+    /// Shown in its instance's directory (spec § 9, Annuaire).
+    pub listed: bool,
+}
+
+/// A community in an instance's directory (spec § 9, Annuaire).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DirectoryEntry {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub members: u32,
+    /// To pass to `join`.
+    pub invite: String,
 }
 
 /// A community's emoji (NIP-30): `:name:` in a message shows its image.
@@ -133,6 +146,8 @@ pub struct CommunityEdit {
     pub rules: Option<String>,
     /// Its automod list, empty to remove it (same limits).
     pub automod: Option<String>,
+    /// Show it in the instance's directory, with a new lasting invite, or not.
+    pub listed: Option<bool>,
     /// Every category, in order (`manage_channels`).
     pub categories: Option<Vec<Category>>,
     /// Every channel, in order, each in its category (`manage_channels`).
@@ -661,6 +676,37 @@ impl Session {
             key: self.meta_key(community).await?,
         }
         .to_string())
+    }
+
+    /// The communities listed by `instance` (my own if empty), most members
+    /// first; only those whose invite is for that instance (spec § 9, Annuaire).
+    pub async fn directory(&self, instance: &str) -> Result<Vec<DirectoryEntry>> {
+        let host = match instance.trim().to_lowercase() {
+            i if i.is_empty() => host_of(&self.account().relay).to_string(),
+            i if i.contains(['/', '@', ' ', '?', '#']) => {
+                return Err(Error::Invalid("not an instance".into()));
+            }
+            i => i,
+        };
+        let scheme = if is_local_host(&host) {
+            "http"
+        } else {
+            "https"
+        };
+        let url = format!("{scheme}://{host}/.well-known/chaton/communities");
+        let list: Vec<DirectoryEntry> = http()
+            .get(url)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(list
+            .into_iter()
+            .filter(|l| {
+                Invite::parse(&l.invite).is_ok_and(|i| i.host == host && i.community == l.id)
+            })
+            .collect())
     }
 
     /// The invites I may see that still work, newest first: all of them with
@@ -1495,7 +1541,14 @@ impl Session {
                 "rules and automod are 2000 bytes at most".into(),
             ));
         }
+        let invite = match edit.listed {
+            Some(true) => Some(self.invite(community).await?),
+            _ => None,
+        };
         self.edit_community(community, |meta, policy| {
+            if edit.listed.is_some() {
+                meta.directory = invite;
+            }
             if let Some(name) = edit.name {
                 meta.name = name;
             }
@@ -2313,6 +2366,7 @@ impl Session {
             rules_accepted: self.rules_accepted(id, meta.rules.as_deref()),
             rules: meta.rules,
             automod: meta.automod,
+            listed: meta.directory.is_some(),
         }))
     }
 
@@ -2454,6 +2508,16 @@ impl Session {
         }
         for e in &meta.emoji {
             tags.push(Tag::parse(["emoji", &seal(&e.name)?, &seal(&e.url)?])?);
+        }
+        // In clear, from the names just opened (spec § 9, Annuaire).
+        if let Some(invite) = &meta.directory {
+            let about = meta.about.as_deref().unwrap_or_default();
+            tags.push(Tag::parse([
+                "directory",
+                clip(&meta.name, 64),
+                clip(about, 500),
+                invite,
+            ])?);
         }
         tags.push(Tag::parse(["owner", &policy.owner])?);
         for r in &policy.roles {
@@ -2760,6 +2824,17 @@ pub(crate) struct Metadata {
     emoji: Vec<Emoji>,
     rules: Option<String>,
     automod: Option<String>,
+    /// The invite of its directory listing.
+    directory: Option<String>,
+}
+
+/// `s` cut to `max` bytes at most, on a character boundary.
+fn clip(s: &str, max: usize) -> &str {
+    let mut end = s.len().min(max);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
 }
 
 fn metadata(ev: &Event) -> Metadata {
@@ -2775,6 +2850,7 @@ fn metadata(ev: &Event) -> Metadata {
             [k, v, ..] if k == "banner" => meta.banner = Some(v.clone()),
             [k, v, ..] if k == "rules" => meta.rules = Some(v.clone()),
             [k, v, ..] if k == "automod" => meta.automod = Some(v.clone()),
+            [k, _, _, v, ..] if k == "directory" => meta.directory = Some(v.clone()),
             [k, v, rest @ ..] if k == "child" => {
                 meta.children.push(v.clone());
                 if let Some(category) = rest.first().filter(|c| !c.is_empty()) {
