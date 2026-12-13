@@ -1043,9 +1043,9 @@ where
 /// Resolves `pseudo@instance` through the instance directory (NIP-05).
 pub async fn resolve(handle: &str) -> Result<Peer> {
     let handle = handle.trim().trim_start_matches('@').to_lowercase();
-    let address = Nip05Address::parse(&handle)?;
+    let (url, address) = nip05_lookup(&handle)?;
     let json = http()
-        .get(nip05_url(&address))
+        .get(url)
         .send()
         .await?
         .error_for_status()?
@@ -1064,18 +1064,30 @@ pub async fn resolve(handle: &str) -> Result<Peer> {
     })
 }
 
-/// NIP-05 is HTTPS only; plain HTTP is allowed for a local dev instance.
-fn nip05_url(address: &Nip05Address) -> String {
-    let scheme = if is_local_host(address.domain()) {
-        "http"
-    } else {
-        "https"
-    };
-    format!(
-        "{scheme}://{}/.well-known/nostr.json?name={}",
-        address.domain(),
-        address.name()
-    )
+/// Where to look `handle` up, and its address to read the answer. NIP-05 is
+/// HTTPS on a bare domain (checked by `Nip05Address`); a local dev instance
+/// is plain HTTP with a port, so its host is checked here.
+fn nip05_lookup(handle: &str) -> Result<(String, Nip05Address)> {
+    if let Some((name, host)) = handle.split_once('@')
+        && is_dev_host(host)
+    {
+        let address = Nip05Address::parse(&format!("{name}@localhost"))?;
+        let url = format!(
+            "http://{host}/.well-known/nostr.json?name={}",
+            address.name()
+        );
+        return Ok((url, address));
+    }
+    let address = Nip05Address::parse(handle)?;
+    Ok((address.url().to_string(), address))
+}
+
+/// `localhost` or `127.0.0.1`, maybe with a port, and nothing else.
+fn is_dev_host(host: &str) -> bool {
+    let (name, port) = host.split_once(':').unwrap_or((host, "1"));
+    matches!(name, "localhost" | "127.0.0.1")
+        && !port.is_empty()
+        && port.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// Last message per peer, most recent conversation first. `messages` is sorted oldest first.
@@ -1291,15 +1303,22 @@ mod tests {
 
     #[test]
     fn nip05_url_plain_http_only_for_localhost() {
-        let url = |h: &str| nip05_url(&Nip05Address::parse(h).unwrap());
+        let url = |h: &str| nip05_lookup(h).map(|(url, _)| url);
         assert_eq!(
-            url("bob@localhost:8099"),
+            url("bob@localhost:8099").unwrap(),
             "http://localhost:8099/.well-known/nostr.json?name=bob"
         );
         assert_eq!(
-            url("bob@chaton.example"),
+            url("bob@chaton.example").unwrap(),
             "https://chaton.example/.well-known/nostr.json?name=bob"
         );
-        assert!(url("bob@localhost.evil.example").starts_with("https://"));
+        assert!(
+            url("bob@localhost.evil.example")
+                .unwrap()
+                .starts_with("https://")
+        );
+        assert!(url("bob@localhost:80/x?name=eve").is_err());
+        assert!(url("bob&name=eve@localhost:8099").is_err());
+        assert!(url("bob@evil.example:8099").is_err());
     }
 }
