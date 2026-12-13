@@ -183,7 +183,7 @@ mod live {
 
     use super::{Connection, ScreenSource, Token, VoiceState, VoiceTarget, keys};
     use crate::community::Update;
-    use crate::session::{Session, instance_url};
+    use crate::session::Session;
     use crate::{Error, Result, dm};
 
     /// The room I'm in, if any. Shared with the room's event task, which empties
@@ -245,15 +245,23 @@ mod live {
         }
 
         /// Calls `to` (one person or a group's members): invites them with a new
-        /// id and audio key (NIP-17), then joins the call on my instance.
+        /// id and audio key (NIP-17), then joins the call on my instance, or
+        /// else on the first other member's that gives a token (spec § 11).
         pub async fn start_call(&self, to: &[PublicKey], microphone: bool) -> Result<VoiceState> {
             let room = dm::room(self.account().pubkey, to);
-            let base = instance_url(&self.account().handle)
-                .ok_or_else(|| Error::Invalid("handle without instance".into()))?;
+            let mut order = room.clone();
+            order.sort_by_key(|pk| *pk != self.account().pubkey);
             let id = hex::encode(random::<16>()?);
             let key = random::<32>()?;
             // Token first: no invite for a call that can't happen.
-            let token = self.call_token(&base, &id, &room).await?;
+            let mut found = Err(Error::Invalid("handle without instance".into()));
+            for base in self.member_instances(&order).await {
+                found = self.call_token(&base, &id, &room).await.map(|t| (base, t));
+                if found.is_ok() {
+                    break;
+                }
+            }
+            let (base, token) = found?;
             let invite = self
                 .deliver(dm::wrap_call(
                     &self.keys,
@@ -295,7 +303,7 @@ mod live {
                         .is_some_and(|c| c.id == id && c.invite.is_some())
                 })
                 .ok_or(Error::NotFound)?;
-            if !self.invited_by_caller_instance(invite).await {
+            if !self.invited_by_member_instance(invite).await {
                 return Err(Error::NotAllowed);
             }
             let Some(call) = invite.call.as_ref().and_then(|c| c.invite.as_ref()) else {

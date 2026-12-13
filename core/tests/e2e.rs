@@ -19,8 +19,11 @@
 //! npm run dev:livekit
 //! cd server && SERVER_LIVEKITURL=ws://localhost:7880 SERVER_LIVEKITKEY=devkey \
 //!   SERVER_LIVEKITSECRET=chaton-dev-secret-not-for-production go run ./cmd/server
-//! cd core && CHATON_TEST_SERVER=http://localhost:8080 cargo test --features voice --test e2e voice -- --ignored
+//! cd core && CHATON_TEST_SERVER=http://localhost:8080 CHATON_TEST_SERVER_B=http://localhost:8098 \
+//!   cargo test --features voice --test e2e voice -- --ignored
 //! ```
+//!
+//! (server B without voice: a call from there goes through the callee's instance.)
 
 use std::path::PathBuf;
 use std::sync::{Arc, Once};
@@ -1381,6 +1384,57 @@ async fn voice_channel_presence_and_an_encrypted_call() {
         matches!(u, Update::Dm { message, .. } if message.call.as_ref().is_some_and(|c| c.ended && c.id == id))
     })
     .await;
+}
+
+/// Alice's instance (B) has no voice: her call to Bob goes through his (spec § 11).
+/// Needs CHATON_TEST_SERVER_B too, without SERVER_LIVEKIT*.
+#[cfg(feature = "voice")]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server with LiveKit and a second one without, see the module docs"]
+async fn voice_call_through_the_callees_instance() {
+    use chaton_core::voice::VoiceTarget;
+
+    let (server, _) = setup();
+    let server_b = std::env::var("CHATON_TEST_SERVER_B").expect("CHATON_TEST_SERVER_B");
+    let host_b = server_b.split("://").nth(1).unwrap().trim_end_matches('/');
+    let alice_name = unique("alice");
+    let alice = Arc::new(
+        Session::register(&temp_dir("alice"), &server_b, &alice_name)
+            .await
+            .unwrap(),
+    );
+    let bob = Arc::new(
+        Session::register(&temp_dir("bob"), &server, &unique("bob"))
+            .await
+            .unwrap(),
+    );
+    listen(&alice);
+    listen(&bob);
+    // Alice knows Bob's handle, so his instance, from his message.
+    let (a, b) = (alice.account().pubkey, bob.account().pubkey);
+    bob.search(&format!("{alice_name}@{host_b}")).await.unwrap();
+    let hi = bob.send_dm(&[a], "appelle-moi").await.unwrap();
+    eventually("alice gets bob's message", || async {
+        let all = alice.messages(&[b]).await.ok()?;
+        all.iter().any(|m| m.id == hi.id).then_some(())
+    })
+    .await;
+    let state = alice.start_call(&[b], false).await.unwrap();
+    let VoiceTarget::Call { room, id } = state.target.clone() else {
+        panic!("{state:?}")
+    };
+    eventually("bob gets the invite", || async {
+        let all = bob.messages(&[a]).await.ok()?;
+        all.iter()
+            .any(|m| m.call.as_ref().is_some_and(|c| c.id == id))
+            .then_some(())
+    })
+    .await;
+    // Its token comes from Bob's instance: Alice's would refuse it.
+    let joined = bob.join_call(&room, &id, false).await.unwrap();
+    assert!(joined.encrypted);
+    bob.leave_voice().await.unwrap();
+    alice.leave_voice().await.unwrap();
 }
 
 type Dms = tokio::sync::mpsc::UnboundedReceiver<(chaton_core::dm::Message, bool)>;

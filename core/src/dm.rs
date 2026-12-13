@@ -92,7 +92,7 @@ pub struct Call {
 
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct CallInvite {
-    /// The caller's instance, which hands out the tokens.
+    /// The instance that hands out the tokens: the caller's, or another member's.
     pub url: String,
     /// LiveKit E2EE shared key.
     pub key: [u8; 32],

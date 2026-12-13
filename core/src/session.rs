@@ -1073,7 +1073,7 @@ impl Session {
             });
         let ring = !request
             && dm::rings(&message, self.account.pubkey, Timestamp::now())
-            && self.invited_by_caller_instance(&message).await;
+            && self.invited_by_member_instance(&message).await;
         #[cfg(feature = "voice")]
         if let Some(call) = message.call.as_ref().filter(|c| c.ended)
             && message.sender != self.account.pubkey
@@ -1092,12 +1092,33 @@ impl Session {
 
     /// A call invite must point at its sender's instance (domain of their
     /// verified handle), so no one can make me contact a server of their choice.
-    pub(crate) async fn invited_by_caller_instance(&self, message: &Message) -> bool {
+    pub(crate) async fn invited_by_member_instance(&self, message: &Message) -> bool {
         let Some(invite) = message.call.as_ref().and_then(|c| c.invite.as_ref()) else {
             return false;
         };
-        let handle = self.peer(message.sender).await.handle;
-        handle.as_deref().and_then(instance_url) == Some(invite.url.clone())
+        // The sender's first: the usual case, one lookup.
+        let mut room = message.room.clone();
+        room.sort_by_key(|pk| *pk != message.sender);
+        self.member_instances(&room).await.contains(&invite.url)
+    }
+
+    /// The instances of `room`'s members, in its order (mine where I am), each
+    /// once; a handle that doesn't verify gives none (spec § 11).
+    pub(crate) async fn member_instances(&self, room: &[PublicKey]) -> Vec<String> {
+        let mut out = Vec::new();
+        for pk in room {
+            let handle = if *pk == self.account.pubkey {
+                Some(self.account.handle.clone())
+            } else {
+                self.peer(*pk).await.handle
+            };
+            if let Some(url) = handle.as_deref().and_then(instance_url)
+                && !out.contains(&url)
+            {
+                out.push(url);
+            }
+        }
+        out
     }
 
     /// A NIP-98 signed request, built by hand: rust-nostr's HttpMethod has no DELETE.

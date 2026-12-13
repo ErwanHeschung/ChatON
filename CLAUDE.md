@@ -175,7 +175,7 @@ cd core && CHATON_TEST_SERVER=http://localhost:8099 cargo test --test e2e -- --i
 # fédération : un second serveur sur :8098 (SERVER_DBPATH à part), puis CHATON_TEST_SERVER_B=http://localhost:8098 en plus
 # voix (feature `voice`, LiveKit compilé : clang requis, voir plus haut). LiveKit + serveur sur :8080 avec SERVER_LIVEKIT*
 cd core && cargo clippy --all-targets --features voice -- -D warnings
-cd core && CHATON_TEST_SERVER=http://localhost:8080 cargo test --features voice --test e2e voice -- --ignored
+cd core && CHATON_TEST_SERVER=http://localhost:8080 CHATON_TEST_SERVER_B=http://localhost:8098 cargo test --features voice --test e2e voice -- --ignored
 ```
 
 iOS (`npm run tauri ios dev`) attend un Mac.

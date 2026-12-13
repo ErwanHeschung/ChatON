@@ -586,15 +586,15 @@ Un MP ou un groupe (§ 5) peut lancer un appel. Le serveur LiveKit relaie l'audi
 
 - **Invitation** : une rumeur **kind 14** envoyée comme un MP, à tous les membres du salon (§ 5), contenu `📞 Appel vocal` (ce que montrent les autres clients NIP-17 ; ChatON l'ignore), avec le tag `["call", <id>, <url>, <clé>]` (vecteur `call_rumor`) :
   - `id` : 16 octets au hasard, en hexadécimal ;
-  - `url` : l'adresse `https` de **l'instance de l'appelant**, qui délivre les jetons ;
+  - `url` : l'adresse `https` de l'instance qui délivre les jetons : **celle de l'appelant**, ou, si elle ne lui en donne pas (voix coupée, panne), celle d'un autre membre, dans l'ordre du salon ;
   - `clé` : 32 octets au hasard, en hexadécimal, la clé de chiffrement de l'audio.
 - **Fin** : une rumeur kind 14 `["call-end", <id>]`, contenu `Appel terminé` (vecteur `call_end_rumor`). Dans un appel à deux, envoyée par celui qui raccroche le premier (ou par l'appelant sans réponse) ; l'autre, en la recevant, quitte l'appel sans en renvoyer. Dans un groupe, envoyée par le dernier participant qui part, ou par l'appelant sans réponse. Les deux côtés ont ainsi le début (l'invitation) et la fin de l'appel dans la conversation.
 - **Sonnerie** : une invitation venue de quelqu'un d'autre, dont le `created_at` a moins de **60 s**, sonne jusqu'à ce que je rejoigne, refuse, reçoive son `call-end` ou que 60 s passent. Rejoindre demande toujours un geste de l'utilisateur.
-- Le client refuse une invitation dont `url` n'est pas l'instance de l'appelant (domaine de son NIP-05), pour la même raison qu'au § 10 : un expéditeur ne doit pas pouvoir faire contacter son propre serveur.
+- Le client refuse une invitation dont `url` n'est l'instance d'aucun membre du salon (domaine de son NIP-05 vérifié, ou le mien), pour la même raison qu'au § 10 : un expéditeur ne doit pas pouvoir faire contacter un serveur de son choix.
 - **Jeton** : `POST <url>/api/voice/call`, signé en NIP-98, corps `{"id": <id>, "members": [<clé hex>…]}` (tout le salon, moi compris). L'instance vérifie que la clé signataire est dans `members`, qu'il y a de 2 à 10 clés distinctes, et qu'**au moins une a un handle** chez elle. La salle LiveKit est `call-` + hex(sha256(`"chaton-call-v0|" + id + "|" + clés triées jointes par ","`)) : la même pour tous, sans rien stocker. Réponse au même format que pour un salon vocal.
 - **Chiffrement** : les 32 octets de `clé` sont la clé partagée de LiveKit E2EE (AES-GCM, options par défaut). **La clé ne voyage que dans la rumeur NIP-17** : elle n'est jamais dans la demande de jeton, ni nulle part ailleurs côté serveur.
 - **Ce que l'instance apprend** : qui appelle qui (`members`), quand et depuis quelles adresses IP. Jamais le contenu. Les participants ne voient pas les adresses IP les uns des autres (tout passe par le SFU).
-- Un appelé sur une autre instance utilise l'instance de l'appelant (`url`) : la règle « au moins un membre local » le couvre (étape 10).
+- **Entre instances** : chacun demande son jeton à `url`, même s'il est inscrit ailleurs ; la règle « au moins un membre local » le couvre. Une instance sans voix n'empêche donc pas ses utilisateurs d'appeler quelqu'un dont l'instance l'a ; c'est alors celle-ci qui apprend qui appelle qui.
 
 ## 12. Présence
 
