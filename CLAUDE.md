@@ -160,6 +160,8 @@ cd server && SERVER_PORT=:8080 SERVER_PUBLICURL=http://localhost:8080 go run ./c
 # (amd64 + arm64), et remplit une release brouillon (.msi, .exe, .deb, .AppImage, .apk signé) à relire puis publier.
 # Secrets GitHub : DOCKERHUB_USERNAME, DOCKERHUB_TOKEN, ANDROID_KEYSTORE (jks en base64), ANDROID_KEYSTORE_PASSWORD,
 # ANDROID_KEY_ALIAS. Garder le keystore : le perdre empêche de mettre à jour l'APK installé.
+# Fiche Android (F-Droid, IzzyOnDroid) : fastlane/metadata/android/{fr-FR,en-US}, une note par version dans
+#   changelogs/<versionCode>.txt (versionCode = majeur×1000000 + mineur×1000 + correctif, 0.1.0 → 1000).
 # APK release signé en local : gen/android/keystore.properties (password, keyAlias, storeFile ; ignoré par git).
 # Héberger une instance : deploy/README.md (docker compose up -d).
 

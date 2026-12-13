@@ -1,0 +1,11 @@
+<p>ChatON est une messagerie communautaire : des serveurs avec leurs salons texte et vocaux, des messages privés, des groupes. Elle ne dépend d'aucune entreprise.</p>
+<p><b>Votre compte vous appartient.</b> Votre identité est une paire de clés, gardée sur vos appareils. L'instance où vous vous inscrivez n'est qu'un relais : si elle ferme, vous partez ailleurs avec votre identité et vos contacts.</p>
+<ul>
+<li>Messages privés et groupes chiffrés de bout en bout, appels compris : le serveur ne lit rien.</li>
+<li>Communautés avec rôles, permissions, fils, forums, sondages, événements et modération.</li>
+<li>Salons vocaux et partage d'écran.</li>
+<li>Plusieurs appareils, liés par un code court ; pas de mot de passe stocké chez qui que ce soit.</li>
+<li>Notifications par UnifiedPush (installez ntfy ou un autre distributeur), sans les services Google.</li>
+<li>Fédéré : chaque instance parle aux autres. Compatible Nostr.</li>
+</ul>
+<p>Vous pouvez héberger votre propre instance sur un petit VPS ou un Raspberry Pi.</p>

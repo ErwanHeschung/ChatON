@@ -1,0 +1,11 @@
+<p>ChatON is a community chat app: servers with text and voice channels, direct messages, groups. No company in the middle.</p>
+<p><b>Your account is yours.</b> Your identity is a key pair kept on your devices. The instance you sign up on is only a relay: if it shuts down, you move elsewhere with your identity and contacts.</p>
+<ul>
+<li>End-to-end encrypted direct messages and groups, calls included: the server reads nothing.</li>
+<li>Communities with roles, permissions, threads, forums, polls, events and moderation.</li>
+<li>Voice channels and screen sharing.</li>
+<li>Several devices, linked with a short code; no password stored anywhere.</li>
+<li>Notifications through UnifiedPush (install ntfy or another distributor), without Google services.</li>
+<li>Federated: every instance talks to the others. Nostr compatible.</li>
+</ul>
+<p>You can host your own instance on a small VPS or a Raspberry Pi.</p>
