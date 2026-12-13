@@ -271,6 +271,9 @@ func generate() []byte {
 		valid("dm_edit_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"edit", strings.Repeat("ab", 32)}}, "Salut Bob 👋 (corrigé)"),
 		valid("dm_typing_rumor", alice, 24137, nostr.Tags{v0, {"p", bob.pk}}, ""),
 		valid("dm_read_rumor", alice, 9017, nostr.Tags{v0, {"p", bob.pk}, {"e", strings.Repeat("ab", 32)}}, ""),
+		// Disappearing messages (spec § 5): the conversation's timer, then a message that expires a day later.
+		valid("dm_timer_rumor", alice, 9018, nostr.Tags{v0, {"p", bob.pk}, {"ttl", "86400"}}, ""),
+		valid("dm_expiring_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"expiration", strconv.FormatInt(createdAt+86400, 10)}}, "Ce message disparaîtra"),
 		valid("call_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"call", callID, "https://chaton.example", callKey}}, "📞 Appel vocal"),
 		valid("call_end_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"call-end", callID}}, "Appel terminé"),
 		// federation (spec § 5): the author's handle in a rumor, my private blocks

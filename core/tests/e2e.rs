@@ -2706,3 +2706,58 @@ async fn read_receipts_both_ways_only() {
     alice.set_receipts(false).await.unwrap();
     assert!(alice.receipts_in(&[b]).await.unwrap().is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server, see the module docs"]
+async fn disappearing_messages() {
+    let (server, _) = setup();
+    let alice = Arc::new(
+        Session::register(&temp_dir("alice"), &server, &unique("alice"))
+            .await
+            .unwrap(),
+    );
+    let bob = Arc::new(
+        Session::register(&temp_dir("bob"), &server, &unique("bob"))
+            .await
+            .unwrap(),
+    );
+    listen(&alice);
+    listen(&bob);
+    let (a, b) = (alice.account().pubkey, bob.account().pubkey);
+
+    // Bob sets a 3 s timer; Alice's next message follows it.
+    let set = bob.set_dm_timer(&[a], 3).await.unwrap();
+    assert_eq!(set.timer, Some(3));
+    eventually("alice sees the timer", || async {
+        (alice.dm_timer(&[b]).await.ok()? == 3).then_some(())
+    })
+    .await;
+    let gone = alice.send_dm(&[b], "lis vite").await.unwrap();
+    assert!(gone.expires_at.is_some());
+    eventually("bob gets it", || async {
+        let all = bob.messages(&[a]).await.ok()?;
+        all.iter().any(|m| m.id == gone.id).then_some(())
+    })
+    .await;
+
+    // Off again: what comes after stays.
+    bob.set_dm_timer(&[a], 0).await.unwrap();
+    eventually("alice sees it off", || async {
+        (alice.dm_timer(&[b]).await.ok()? == 0).then_some(())
+    })
+    .await;
+    let kept = alice.send_dm(&[b], "celui-ci reste").await.unwrap();
+    assert_eq!(kept.expires_at, None);
+
+    // Past its expiration: gone from both sides (the relay part is in the Go tests).
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let mine = alice.messages(&[b]).await.unwrap();
+    assert!(mine.iter().all(|m| m.id != gone.id), "alice still shows it");
+    assert!(mine.iter().any(|m| m.id == kept.id));
+    let theirs = eventually("bob gets the one that stays", || async {
+        let all = bob.messages(&[a]).await.ok()?;
+        all.iter().any(|m| m.id == kept.id).then_some(all)
+    })
+    .await;
+    assert!(theirs.iter().all(|m| m.id != gone.id), "bob still shows it");
+}

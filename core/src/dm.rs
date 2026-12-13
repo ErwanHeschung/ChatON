@@ -13,6 +13,13 @@ use crate::{Error, Result, event};
 /// NIP-17 file message (rumor, like 14).
 pub const FILE_MESSAGE: Kind = Kind::Custom(15);
 
+/// A conversation's disappearing-messages timer (spec § 5, Messages éphémères).
+pub const TIMER: Kind = Kind::Custom(9018);
+/// The longest timer, in seconds: 31 days.
+pub const MAX_TTL: u64 = 31 * 86_400;
+/// How far NIP-59 moves a gift wrap's `created_at` back: its expiration adds it.
+const WRAP_SLACK_SECS: u64 = 2 * 86_400;
+
 /// Members of a NIP-17 conversation at most, author included (spec § 5, groups).
 pub const MAX_ROOM: usize = 10;
 /// Members of an MLS group at most, me included (spec § 15).
@@ -56,6 +63,10 @@ pub struct Message {
     pub edited: Option<Timestamp>,
     /// The page of its first link, read by its author (spec § 5, Aperçu de lien).
     pub preview: Option<crate::preview::Preview>,
+    /// The conversation's timer this message sets, in seconds (0: off); `text` is then empty.
+    pub timer: Option<u64>,
+    /// When it disappears (NIP-40 `expiration`).
+    pub expires_at: Option<Timestamp>,
 }
 
 impl Message {
@@ -170,6 +181,15 @@ pub fn wrap_file(
         file.to_dm_tags()?,
         &file.url,
     )
+}
+
+/// Sets the conversation's disappearing-messages timer, 0 to stop (spec § 5).
+pub fn wrap_timer(sender: &Keys, author: &[Tag], to: &[PublicKey], ttl: u64) -> Result<Wraps> {
+    if ttl > MAX_TTL {
+        return Err(Error::Invalid(format!("a timer is {MAX_TTL} s at most")));
+    }
+    let tag = Tag::parse(["ttl", &ttl.to_string()])?;
+    wrap_rumor(sender, author, to, TIMER, vec![tag], "")
 }
 
 /// Names or renames a group: an empty message with a `subject` (spec § 5).
@@ -297,18 +317,25 @@ fn wrap_rumor(
         .chain(tags)
         .chain(author.iter().cloned());
     let rumor = event::builder(kind, all, content)?.finalize_unsigned(me);
+    // An expiring rumor: its wraps too, never before it (spec § 5, Messages éphémères).
+    let ttl = rumor.tags.expiration().map(|at| {
+        let secs = at.as_secs().saturating_sub(rumor.created_at.as_secs());
+        std::time::Duration::from_secs(secs + WRAP_SLACK_SECS)
+    });
+    let gift = |pk: PublicKey| -> Result<Event> {
+        let mut builder = GiftWrapBuilder::new(pk, rumor.clone());
+        if let Some(ttl) = ttl {
+            builder = builder.expiration(ttl);
+        }
+        Ok(builder.finalize(sender)?)
+    };
     let members = others
         .into_iter()
-        .map(|pk| {
-            Ok((
-                pk,
-                GiftWrapBuilder::new(pk, rumor.clone()).finalize(sender)?,
-            ))
-        })
+        .map(|pk| Ok((pk, gift(pk)?)))
         .collect::<Result<_>>()?;
     Ok(Wraps {
         members,
-        to_self: GiftWrapBuilder::new(me, rumor.clone()).finalize(sender)?,
+        to_self: gift(me)?,
         rumor,
         room,
     })
@@ -355,7 +382,16 @@ pub(crate) fn read(
     } else {
         None
     };
-    let attachment = if rumor.kind == FILE_MESSAGE {
+    let timer = if rumor.kind == TIMER {
+        let ttl = tag("ttl").and_then(|t| t.parse::<u64>().ok());
+        Some(ttl.filter(|t| *t <= MAX_TTL).ok_or_else(reject)?)
+    } else {
+        None
+    };
+    let attachment = if timer.is_some() {
+        rumor.content = String::new();
+        None
+    } else if rumor.kind == FILE_MESSAGE {
         let file =
             Attachment::from_dm_tags(&rumor.content, rumor.tags.iter()).ok_or_else(reject)?;
         rumor.content = String::new();
@@ -373,7 +409,11 @@ pub(crate) fn read(
     };
     // An edit carries text only.
     if edit.is_some()
-        && (call.is_some() || attachment.is_some() || subject.is_some() || rumor.content.is_empty())
+        && (call.is_some()
+            || attachment.is_some()
+            || subject.is_some()
+            || timer.is_some()
+            || rumor.content.is_empty())
     {
         return Err(reject());
     }
@@ -383,6 +423,7 @@ pub(crate) fn read(
         return Err(reject());
     }
     let preview = crate::preview::Preview::from_tags(rumor.tags.iter(), &rumor.content);
+    let expires_at = rumor.tags.expiration();
     Ok(Message {
         id,
         sender,
@@ -397,6 +438,8 @@ pub(crate) fn read(
         edit,
         edited: None,
         preview,
+        timer,
+        expires_at,
     })
 }
 
@@ -535,6 +578,26 @@ mod tests {
         // the gift wrap hides the sender and carries no version tag
         assert_ne!(to_bob.pubkey, alice.public_key());
         assert_eq!(to_bob.tags.len(), 1);
+    }
+
+    #[test]
+    fn a_timer_and_a_message_that_expires_after_it() {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
+        let to = [bob.public_key()];
+        let timer = wrap_timer(&alice, &[], &to, 86_400).unwrap();
+        let set = unwrap(&bob, &timer.members[0].1).unwrap();
+        assert_eq!((set.timer, set.text.as_str()), (Some(86_400), ""));
+        assert!(!set.editable());
+        assert!(wrap_timer(&alice, &[], &to, MAX_TTL + 1).is_err());
+
+        let at = Timestamp::now() + std::time::Duration::from_secs(3_600);
+        let wraps = wrap(&alice, &[Tag::expiration(at)], &to, "bientôt parti").unwrap();
+        let gift = &wraps.members[0].1;
+        assert_eq!(unwrap(&bob, gift).unwrap().expires_at, Some(at));
+        // The wrap expires too, never before the message (its created_at is moved back).
+        let wrap_at = gift.tags.expiration().unwrap();
+        assert!(wrap_at >= at && wrap_at <= at + std::time::Duration::from_secs(WRAP_SLACK_SECS));
+        assert!(wraps.to_self.tags.expiration().is_some());
     }
 
     #[test]

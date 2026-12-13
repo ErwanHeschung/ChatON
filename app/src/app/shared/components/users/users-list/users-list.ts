@@ -26,7 +26,7 @@ import { ModalService } from '@services/modal.service';
 import { ShellService } from '@services/shell.service';
 import { CommunityStore } from '@stores/community.store';
 import { ConnectedUserStore } from '@stores/connected-user.store';
-import { DmStore } from '@stores/dm.store';
+import { DmStore, TIMERS, timerLabel } from '@stores/dm.store';
 
 /** Members panel: the open community's members by role, or the open conversation's people. */
 @Component({
@@ -53,6 +53,9 @@ export class UsersList {
   protected readonly addPeopleIcon = LucideUserPlus;
   protected readonly removeIcon = LucideUserMinus;
   protected readonly leaveIcon = LucideLogOut;
+  protected readonly timers = TIMERS;
+  protected readonly timerLabel = timerLabel;
+  protected readonly isTimer = (ttl: number) => TIMERS.some((t) => t.ttl === ttl);
   protected readonly icons = {
     more: LucideEllipsis,
     moderator: LucideShield,

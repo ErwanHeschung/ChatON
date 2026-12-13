@@ -19,6 +19,16 @@
       message().timestamp | date: 'shortTime'
     }}</time>
   </p>
+} @else if ((message().timer ?? null) !== null) {
+  @if (message().timer) {
+    <p class="note" i18n="@@timer.set">
+      {{ message().senderName }} set messages to disappear after {{ timerLabel(message().timer) }}
+    </p>
+  } @else {
+    <p class="note" i18n="@@timer.off">
+      {{ message().senderName }} turned off disappearing messages
+    </p>
+  }
 } @else if (message().subject && !message().text && !message().attachment) {
   <p class="note" i18n="@@group.named">
     {{ message().senderName }} named the group « {{ message().subject }} »

@@ -2,7 +2,7 @@ import { Poll } from '@models/Community.model';
 import { CommunityStore } from '@stores/community.store';
 import { ModalService } from '@services/modal.service';
 import { ReportDialog } from '@components/chats/report-dialog/report-dialog';
-import { DmStore } from '@stores/dm.store';
+import { DmStore, timerLabel } from '@stores/dm.store';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -136,6 +136,7 @@ export class ChatBubble {
   /** First click asks, second deletes. */
   public readonly confirming = signal(false);
   public readonly saveFailed = signal(false);
+  protected readonly timerLabel = timerLabel;
   protected readonly icons = {
     file: LucideFile,
     delete: LucideTrash2,

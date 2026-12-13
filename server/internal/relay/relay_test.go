@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -262,5 +263,30 @@ func TestDeviceLinkMessages(t *testing.T) {
 		if _, closed := query(t, connect(t, url, nil), f); !strings.HasPrefix(closed, "restricted:") {
 			t.Errorf("%s: closed %q, want restricted", name, closed)
 		}
+	}
+}
+
+// NIP-40 (spec protocol § 5, Messages éphémères): refused once expired, not served after.
+func TestExpiration(t *testing.T) {
+	bob, ephemeral := newUser(), newUser()
+	url := startRelay(t, bob)
+	r := connect(t, url, nil)
+	at := func(d time.Duration) string { return strconv.FormatInt(time.Now().Add(d).Unix(), 10) }
+	wrap := func(exp string) nostr.Event {
+		return event(ephemeral, nostr.KindGiftWrap, nostr.Tags{{"p", bob.pk.Hex()}, {"expiration", exp}}, time.Now())
+	}
+	if err := publish(t, r, wrap(at(-time.Second))); err == nil || !strings.Contains(err.Error(), "expired") {
+		t.Errorf("expired wrap: got %v, want refused", err)
+	}
+	if err := publish(t, r, wrap(at(2*time.Second))); err != nil {
+		t.Fatal(err)
+	}
+	forBob := nostr.Filter{Kinds: []nostr.Kind{nostr.KindGiftWrap}, Tags: nostr.TagMap{"p": {bob.pk.Hex()}}}
+	if evs, _ := query(t, connect(t, url, &bob), forBob); len(evs) != 1 {
+		t.Fatalf("before it expires: got %d, want 1", len(evs))
+	}
+	time.Sleep(3 * time.Second)
+	if evs, _ := query(t, connect(t, url, &bob), forBob); len(evs) != 0 {
+		t.Errorf("after it expired: got %d, want 0", len(evs))
 	}
 }

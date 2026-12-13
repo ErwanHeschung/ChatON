@@ -13,6 +13,8 @@ export interface Message {
   attachment?: Attachment | null;
   /** A group (re)naming: shown as a note, not a bubble. */
   subject?: string | null;
+  /** Disappearing messages set to this many seconds, 0 = off. */
+  timer?: number | null;
   /** A call started or ended: a note. `joinable`: started, not ended, and I'm not in it. */
   call?: { id: string; ended: boolean; joinable: boolean } | null;
   /** My DM that every other member has read: shows "Read". */

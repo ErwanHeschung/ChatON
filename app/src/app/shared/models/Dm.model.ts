@@ -26,6 +26,10 @@ export interface DmMessage {
   /** When its author last edited it (unix seconds). */
   edited: number | null;
   preview: LinkPreview | null;
+  /** Sets how long the conversation's messages last, in seconds; 0 = for good (empty text then). */
+  timer: number | null;
+  /** When this message disappears (unix seconds). */
+  expires_at: number | null;
 }
 
 export interface Peer {

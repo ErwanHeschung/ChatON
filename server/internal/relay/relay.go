@@ -17,6 +17,7 @@ import (
 	"fiatjaf.com/nostr/eventstore"
 	"fiatjaf.com/nostr/khatru"
 	"fiatjaf.com/nostr/khatru/policies"
+	"fiatjaf.com/nostr/nip40"
 
 	"github.com/ErwanHeschung/ChatON/server/internal/community"
 	"github.com/ErwanHeschung/ChatON/server/internal/presence"
@@ -84,6 +85,21 @@ func New(cfg Config, db eventstore.Store, dir Directory, groups *community.Group
 	rl.Info.SupportedNIPs = []any{1, 11, 17, 29, 42, 51, 59, 65} // what we actually do, not khatru's defaults
 
 	rl.UseEventstore(db, MaxQueryLimit)
+	// NIP-40: khatru deletes expired events hourly; until then, don't serve them.
+	stored := rl.QueryStored
+	rl.QueryStored = func(ctx context.Context, f nostr.Filter) iter.Seq[nostr.Event] {
+		return func(yield func(nostr.Event) bool) {
+			now := nostr.Now()
+			for ev := range stored(ctx, f) {
+				if exp := nip40.GetExpiration(ev.Tags); exp != -1 && exp <= now {
+					continue
+				}
+				if !yield(ev) {
+					return
+				}
+			}
+		}
+	}
 	rl.Count = nil // counts would leak how many DMs someone receives (NIP-45 off)
 
 	// Challenge right away so clients can authenticate before asking for their DMs.
@@ -98,6 +114,7 @@ func New(cfg Config, db eventstore.Store, dir Directory, groups *community.Group
 		policies.PreventTimestampsInTheFuture(MaxFuture),
 		rejectAmbiguousEscapes,
 		rejectRumor,
+		rejectExpired,
 		policies.RestrictToSpecifiedKinds(false, acceptedKinds...),
 		blocked(cfg.Rules),
 		writePolicy(dir, groups, here),
@@ -128,6 +145,14 @@ func rejectAmbiguousEscapes(_ context.Context, ev nostr.Event) (bool, string) {
 				return true, "invalid: U+0008 and U+000C are not accepted"
 			}
 		}
+	}
+	return false, ""
+}
+
+// NIP-40: an event already expired is never accepted.
+func rejectExpired(_ context.Context, ev nostr.Event) (bool, string) {
+	if exp := nip40.GetExpiration(ev.Tags); exp != -1 && exp <= nostr.Now() {
+		return true, "invalid: already expired (NIP-40)"
 	}
 	return false, ""
 }

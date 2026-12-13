@@ -474,6 +474,12 @@ async fn name_group(state: State<'_, App>, room: Vec<PublicKey>, subject: String
     Ok(session(&state).await?.name_group(&room, &subject).await?)
 }
 
+/// Messages in `room` disappear `ttl` seconds after they're sent; 0 stops it (spec § 5).
+#[tauri::command]
+async fn set_dm_timer(state: State<'_, App>, room: Vec<PublicKey>, ttl: u64) -> Res<Message> {
+    Ok(session(&state).await?.set_dm_timer(&room, ttl).await?)
+}
+
 /// As its creator, makes `members` the people of the MLS group `room`
 /// (spec § 15). Returns the conversation's new members.
 #[tauri::command]
@@ -1364,6 +1370,7 @@ pub fn run() {
             accept_key,
             send_dm,
             name_group,
+            set_dm_timer,
             set_room_members,
             leave_room,
             conversations,

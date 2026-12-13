@@ -42,7 +42,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 ## 2. Version du protocole
 
 - Tout événement produit par ChatON porte le tag `["v","0"]`.
-- **Exceptions** : le sceau (13) et l'emballage (1059, et sa variante éphémère 21059). NIP-59 impose des tags vides sur le sceau et seulement `p` sur l'emballage, et un tag en plus révélerait le client utilisé. La version est portée par le message intérieur (14).
+- **Exceptions** : le sceau (13) et l'emballage (1059, et sa variante éphémère 21059). NIP-59 impose des tags vides sur le sceau et seulement `p` sur l'emballage, et un tag en plus révélerait le client utilisé. Seule exception : `expiration` (NIP-40) sur l'emballage d'un message éphémère (§ 5). La version est portée par le message intérieur (14).
 - Un événement **sans** tag `v` est traité comme v0, pour accepter les autres clients Nostr.
 - Un `v` inconnu : l'UI ne l'affiche pas, mais les relais le stockent et le relaient quand même.
 
@@ -85,6 +85,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | **9015** | **Réveil** d'un membre d'un salon de MP, pour sa notification push (« rumeur » dans un gift wrap, § 15) | 59 | **non** | 13h |
 | **9016** | **Retrait** d'un membre d'un salon de MP, par son propriétaire (« rumeur » dans un gift wrap, § 15) | 59 | **non** | 13j |
 | **9017** | **Accusé de lecture** en MP, optionnel (« rumeur » dans un gift wrap, § 5) | 59 | **non** | 14 |
+| **9018** | **Délai des messages éphémères** d'une conversation privée (« rumeur », comme un 14, § 5) | 59 | **non** | 14 |
 | 10000 | Mes blocages (sourdine) : clés et instances, **contenu privé** chiffré pour moi (§ 5) | 51 | oui | 10 |
 | 24242 | Autorisation Blossom (envoi d'un fichier, § 10) | Blossom BUD-01 | oui | 6b |
 
@@ -110,6 +111,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | Blossom (BUD-01, 02) | Fichiers et médias (§ 10) | 6b |
 | 29 (salons « livekit ») | Salons vocaux et leurs participants (§ 11) | 9 |
 | 78 | Données d'application : mon statut de présence, pour mes appareils (§ 12) | 12 |
+| 40 | Expiration : messages éphémères (§ 5). Le relais refuse un événement déjà expiré, ne le sert plus, et l'efface (au plus une heure plus tard) | 14 |
 
 Rejetées : **04** (ancien format de MP, qui fuit les métadonnées : remplacé par 17), **28** et **72** (remplacées par 29), **07** (les clés vivent dans `core`, pas dans une extension de navigateur).
 
@@ -155,6 +157,16 @@ Une rumeur 14 peut porter le même `["preview", <url>, <titre>, <description>]` 
 - Une rumeur `9017` (les `p` du salon, comme un 14 ; `["e", <id>]` du dernier message lu ; contenu vide ; vecteur `dm_read_rumor`), scellée comme un MP, dans un gift wrap `1059` **stocké**, pour que l'autre la voie en revenant. Un par autre membre, vers ses relais de MP ; pas de copie pour mes appareils. Même chemin pour un salon MLS (§ 15).
 - Le client en envoie un quand il affiche un message plus récent d'un autre membre, dans une conversation de 10 membres au plus où il a déjà écrit (jamais à une demande). Il garde le plus récent de chaque membre, et affiche « Lu » sous mon dernier message que tous les autres ont lu (lu : ce message ou un plus récent).
 - Coût : un gift wrap par autre membre à chaque lecture, d'où la limite.
+
+### Messages éphémères
+
+Une conversation privée peut effacer ses messages après un délai, comme Signal. N'importe quel membre le règle, pour tous.
+
+- **Régler** : une rumeur `9018` (les `p` du salon, comme un 14 ; `["ttl", <secondes>]`, `"0"` pour désactiver ; contenu vide ; vecteur `dm_timer_rumor`), envoyée comme un message : gift wraps `1059` stockés et copie pour mes appareils, ou dans le salon MLS (§ 15). Elle reste dans l'historique, où le client affiche « X a réglé les messages éphémères sur 1 jour ». Délai de 0 à 31 jours (2 678 400 s) ; au-delà, la rumeur est ignorée.
+- **Délai en cours** : celui du `9018` le plus récent du salon. Sans `9018`, aucun.
+- **Envoyer** : tant qu'un délai `d` est en cours, mes messages (14 et 15, modifications comprises) portent `["expiration", created_at + d]` (NIP-40) dans la rumeur (vecteur `dm_expiring_rumor`). Chaque emballage `1059` porte aussi `["expiration", …]`, ancré sur son `created_at` décalé (NIP-59) : `created_at + d + 2 jours`, pour qu'il ne parte jamais déjà expiré sans dévoiler l'heure d'envoi. Le relais l'efface donc entre `d` et `d + 2 jours` après l'envoi. Un nom de groupe (`subject`) et une invitation à un appel n'expirent pas.
+- **Recevoir** : le client n'affiche plus un message dont l'`expiration` de la rumeur est passée, et l'efface de sa base locale (emballage, ou rumeur gardée d'un salon MLS). Il le fait aussi pour un message reçu d'un autre client, quel que soit le délai en cours.
+- **Ce que ça ne protège pas** : un membre peut copier ou photographier un message avant qu'il disparaisse, ou utiliser un client qui ignore l'`expiration`. Le relais voit qu'un emballage expire, et à peu près quand. Les fichiers envoyés restent sur le serveur Blossom de leur auteur (chiffrés, leur clé disparaît avec le message).
 
 ### Qui écrit : le tag `nip05`
 
@@ -763,7 +775,7 @@ Les MP passent en MLS, comme les communautés (§ 13) : **confidentialité persi
 - **`9014` : la liste des membres.** `["h", R], ["p", <clé>]…`, contenu vide, signé par le **propriétaire** (vecteur `dm_room`). Le premier `9014` de R crée le salon : son auteur en est le propriétaire, et doit être un utilisateur de ce relais. Ensuite, seul le propriétaire publie un `9014`, qui remplace le précédent (le relais efface l'ancien). La liste compte le propriétaire, et de 2 à **50** clés.
 - **Partir** : `9022` `["h", R]` d'un membre. Le relais le retire de la liste, jusqu'à un `9014` plus récent qui le nommerait.
 - **Qui doit être dans le groupe** : les clés du dernier `9014`, moins celles qui sont parties depuis.
-- **Lecture** : les événements de R ne sont servis qu'aux membres (NIP-42). **Écriture** : `9011`, `9012`, `9013`, `9022` seulement par un membre ; un `9011` porte `["k", "14"]` ou `["k", "15"]`. Le relais n'applique pas aux salons les règles d'instance (`federation.md` § 6) : en MP, le blocage d'instance est fait par le client (§ 5).
+- **Lecture** : les événements de R ne sont servis qu'aux membres (NIP-42). **Écriture** : `9011`, `9012`, `9013`, `9022` seulement par un membre ; un `9011` porte `["k", "14"]`, `["k", "15"]` ou `["k", "9018"]` (délai des messages éphémères, § 5), et peut porter `["expiration", …]` (NIP-40), celui de sa rumeur. Le relais n'applique pas aux salons les règles d'instance (`federation.md` § 6) : en MP, le blocage d'instance est fait par le client (§ 5).
 
 ### Groupe MLS
 
@@ -786,7 +798,7 @@ Mêmes suite, credential, enveloppes et vérifications qu'au § 13 (`9012`, `901
 
 ### Messages
 
-- `9011` `["h", R], ["k", "14" ou "15"]`, contenu = message applicatif MLS du groupe R (vecteur `dm_mls_message`).
+- `9011` `["h", R], ["k", "14", "15" ou "9018"]`, avec l'`expiration` de sa rumeur s'il en a une, contenu = message applicatif MLS du groupe R (vecteur `dm_mls_message`).
 - Le message applicatif contient une **rumeur** 14 ou 15 du § 5 (JSON NIP-01 **sans** `sig`), dont l'auteur (`pubkey`) doit être l'identité MLS de l'expéditeur et l'auteur de l'enveloppe ; son kind est `k`, et son `created_at` à 10 minutes près de celui de l'enveloppe. Ses `p` peuvent nommer une liste plus ancienne (envoyée avant un changement) : le client l'affiche sous les membres actuels du salon. Elle reste non signée : le déni partiel du § 5 est le même (l'enveloppe signée couvre le chiffré).
 - Les appels (§ 11), noms de groupe (`subject`) et pièces jointes passent par ces mêmes rumeurs.
 - **Réveil** : après chaque `9011`, l'expéditeur envoie à chaque autre membre un gift wrap (vers ses relais de MP, comme un MP) qui contient une rumeur `9015` `["h", R]` au contenu vide (vecteur `dm_wake_rumor`). Il déclenche la notification push de l'instance du membre (§ 5, `federation.md` § 3). Le client en profite pour relire les `9011` récents de R, au cas où l'un d'eux ne lui serait pas parvenu en direct ; ceux déjà ouverts ne s'ouvrent pas deux fois. Ça coûte un gift wrap par membre, comme NIP-17, mais sans le message.

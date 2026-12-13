@@ -58,7 +58,7 @@ struct Known {
 }
 
 /// The rumor `o` carries, if it may be shown in `room` (spec § 15, Messages):
-/// a 14 or 15 by the MLS sender, who wrote the envelope. Its `p` tags may be an
+/// a 14, 15 or 9018 by the MLS sender, who wrote the envelope. Its `p` tags may be an
 /// older list: it shows under the room's members now.
 pub(crate) fn rumor_in(o: &Opened, room: &Room) -> Option<UnsignedEvent> {
     let mut rumor: UnsignedEvent = serde_json::from_slice(&o.plain).ok()?;
@@ -72,7 +72,7 @@ pub(crate) fn rumor_in(o: &Opened, room: &Room) -> Option<UnsignedEvent> {
     let ok = o.group == room.id
         && rumor.pubkey == o.sender
         && o.envelope.pubkey == o.sender
-        && [Kind::PrivateDirectMessage, dm::FILE_MESSAGE].contains(&rumor.kind)
+        && [Kind::PrivateDirectMessage, dm::FILE_MESSAGE, dm::TIMER].contains(&rumor.kind)
         && rumor.kind.as_u16().to_string() == k
         && skew <= SKEW_SECS;
     ok.then_some(rumor)
@@ -391,7 +391,11 @@ impl Session {
     pub(crate) async fn send_in_room(&self, room: &Room, rumor: UnsignedEvent) -> Result<Message> {
         let json = serde_json::to_string(&rumor)?;
         let sealed = self.seal_room(room, json.as_bytes()).await?;
-        let tags = [Tag::parse(["k", &rumor.kind.as_u16().to_string()])?];
+        let mut tags = vec![Tag::parse(["k", &rumor.kind.as_u16().to_string()])?];
+        // Its relay forgets it when it disappears (spec § 5, Messages éphémères).
+        if let Some(at) = rumor.tags.expiration() {
+            tags.push(Tag::expiration(at));
+        }
         self.group_event(
             &room.relay,
             mls::MESSAGE,
@@ -463,21 +467,37 @@ impl Session {
         let me = self.account().pubkey;
         let filter = Filter::new().author(me).kind(OPENED);
         let events = self.client.database().query(filter).await?;
-        let rooms = self.rooms.lock().map_err(|_| poisoned())?;
-        Ok(events
-            .iter()
-            .filter_map(|ev| {
-                let mut rumor: UnsignedEvent = serde_json::from_str(&ev.content).ok()?;
-                rumor.id = None;
-                let mut m = dm::read(me, rumor.pubkey, rumor, dm::MAX_MLS_ROOM).ok()?;
-                // Under its room's people now; a room I left: as it was then.
-                let room = tag_values(ev, "h").next().and_then(|id| rooms.get(id));
-                if let Some(room) = room {
-                    m.room.clone_from(&room.members);
-                }
-                Some(m)
-            })
-            .collect())
+        let now = Timestamp::now();
+        let mut expired = Vec::new();
+        let kept = {
+            let rooms = self.rooms.lock().map_err(|_| poisoned())?;
+            events
+                .iter()
+                .filter_map(|ev| {
+                    let mut rumor: UnsignedEvent = serde_json::from_str(&ev.content).ok()?;
+                    rumor.id = None;
+                    let mut m = dm::read(me, rumor.pubkey, rumor, dm::MAX_MLS_ROOM).ok()?;
+                    // Gone from here too (spec § 5, Messages éphémères).
+                    if m.expires_at.is_some_and(|at| at <= now) {
+                        expired.push(ev.id);
+                        return None;
+                    }
+                    // Under its room's people now; a room I left: as it was then.
+                    let room = tag_values(ev, "h").next().and_then(|id| rooms.get(id));
+                    if let Some(room) = room {
+                        m.room.clone_from(&room.members);
+                    }
+                    Some(m)
+                })
+                .collect::<Vec<_>>()
+        };
+        if !expired.is_empty() {
+            self.client
+                .database()
+                .delete(Filter::new().ids(expired))
+                .await?;
+        }
+        Ok(kept)
     }
 
     /// For a device I link (spec § 8, Historique des MP): my markers, then my

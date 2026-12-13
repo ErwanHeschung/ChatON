@@ -761,8 +761,9 @@ func TestInvites(t *testing.T) {
 
 	// Who lists what: moderators all of them; carol nothing (no create_invite, none of hers).
 	invites := nostr.Filter{Kinds: []nostr.Kind{nostr.KindSimpleGroupCreateInvite}, Tags: nostr.TagMap{"h": {communityID}}}
-	if evs, _ := query(t, b, invites); len(evs) != 3 {
-		t.Errorf("bob lists %d invites, want 3 (OPEN, SOON, TWO)", len(evs))
+	// SOON expired: no longer served (NIP-40).
+	if evs, _ := query(t, b, invites); len(evs) != 2 {
+		t.Errorf("bob lists %d invites, want 2 (OPEN, TWO)", len(evs))
 	}
 	if evs, _ := query(t, connect(t, url, &carol), invites); len(evs) != 0 {
 		t.Errorf("carol lists %d invites", len(evs))

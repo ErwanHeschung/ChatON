@@ -1,6 +1,11 @@
 {
   "locale": "en",
   "translations": {
+    "timer.none": "Off",
+    "timer.hour": "1 hour",
+    "timer.day": "1 day",
+    "timer.week": "1 week",
+    "timer.seconds": "{$ttl} s",
     "app-description": " Talk with your friends on your own private chat server, hosted on your machine. No more worries about data privacy or third-party services. ",
     "landing.register": " Register ",
     "landing.link": " Sign in with another device ",
@@ -65,6 +70,8 @@
     "call.started-mine": "You started a call",
     "call.started": "{$INTERPOLATION}{$START_TAG_SPAN}{$INTERPOLATION_1}{$CLOSE_TAG_SPAN} started a call",
     "call.join": " Join ",
+    "timer.set": " {$INTERPOLATION} set messages to disappear after {$INTERPOLATION_1} ",
+    "timer.off": " {$INTERPOLATION} turned off disappearing messages ",
     "group.named": " {$INTERPOLATION} named the group « {$INTERPOLATION_1} » ",
     "chat.reply-gone": "Deleted message",
     "chat.edit-field": "Message text",
@@ -542,6 +549,7 @@
     "members.section": "Members — {$INTERPOLATION}",
     "group.add-people": "Add people",
     "group.remove": "Remove from the group",
+    "timer.label": "Disappearing messages",
     "group.leave": "Leave the group",
     "role.unmake-moderator": "Remove moderator",
     "role.make-moderator": "Make moderator",

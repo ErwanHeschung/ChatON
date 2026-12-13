@@ -49,6 +49,19 @@
       </li>
     }
   </ul>
+  @if (!dm.left() && !dm.request()) {
+    <div class="field timer">
+      <label for="dm-timer" i18n="@@timer.label">Disappearing messages</label>
+      <select id="dm-timer" #ttl (change)="dm.setTimer(+ttl.value)">
+        @for (t of timers; track t.ttl) {
+          <option [value]="t.ttl" [selected]="t.ttl === dm.timer()">{{ t.label }}</option>
+        }
+        @if (!isTimer(dm.timer())) {
+          <option [value]="dm.timer()" selected>{{ timerLabel(dm.timer()) }}</option>
+        }
+      </select>
+    </div>
+  }
   @if (dm.canLeave()) {
     <button type="button" class="btn btn-danger btn-sm" (click)="dm.leave()">
       <svg [lucideIcon]="leaveIcon" size="16"></svg>

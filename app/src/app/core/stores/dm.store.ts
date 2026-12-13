@@ -23,6 +23,18 @@ import {
 import { ConnectedUserStore } from '@stores/connected-user.store';
 import { MediaService } from '@services/media.service';
 
+/** The disappearing-message delays offered, in seconds (spec § 5). */
+export const TIMERS = [
+  { ttl: 0, label: $localize`:@@timer.none:Off` },
+  { ttl: 3_600, label: $localize`:@@timer.hour:1 hour` },
+  { ttl: 86_400, label: $localize`:@@timer.day:1 day` },
+  { ttl: 604_800, label: $localize`:@@timer.week:1 week` },
+];
+
+/** A delay as shown; one set elsewhere may not be in `TIMERS`. */
+export const timerLabel = (ttl: number | null | undefined): string =>
+  TIMERS.find((t) => t.ttl === ttl)?.label ?? $localize`:@@timer.seconds:${ttl}:ttl: s`;
+
 const code = (e: unknown): CmdError['code'] => (e as CmdError).code ?? 'internal';
 
 /** Private conversations, 1:1 and groups. Everything comes from core; nothing is decrypted here. */
@@ -69,6 +81,10 @@ export const DmStore = signalStore(
       request: computed(() => (open()?.request ? open() : undefined)),
       chats: computed(() => store.conversations().filter((c) => !c.request)),
       requests: computed(() => store.conversations().filter((c) => c.request)),
+      /** How long messages last in the open conversation, 0 = for good: its latest timer. */
+      timer: computed(
+        () => [...store.messages()].reverse().find((m) => m.timer != null)?.timer ?? 0,
+      ),
       /** Someone in the open conversation whose handle now leads to another key. */
       keyChanged: computed(() => room().find((pk) => store.peers()[pk]?.key_changed)),
     };
@@ -275,6 +291,10 @@ export const DmStore = signalStore(
         if (subject.trim()) {
           await deliver((room) => invoke<DmMessage>('name_group', { room, subject }));
         }
+      },
+
+      async setTimer(ttl: number) {
+        await deliver((room) => invoke<DmMessage>('set_dm_timer', { room, ttl }));
       },
 
       /** Leaves the open group; its conversation stays, read-only. */

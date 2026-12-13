@@ -60,16 +60,17 @@ func TestRooms(t *testing.T) {
 	mustReject(t, c, commit(carol, 0), "a taken epoch")
 	mustPublish(t, c, commit(carol, 1, remove(carol), add(carol))) // a new device of hers
 
-	// Messages: from members, a 14 or a 15.
+	// Messages: from members, a 14, a 15 or a disappearing-messages timer.
 	mustPublish(t, c, message(carol, "14"))
 	mustPublish(t, a, message(alice, "15"))
+	mustPublish(t, a, message(alice, "9018"))
 	mustReject(t, c, message(carol, "9"), "a community message in a room")
 	mustReject(t, d, message(dave, "14"), "a message from who isn't in the room")
 	mustReject(t, c, event(carol, nostr.KindSimpleGroupPutUser, nostr.Tags{h(room), {"p", dave.pk.Hex()}}, at(0)), "a community event in a room")
 
 	// Read by members only.
-	if n := count(c, community.KindMLSMessage); n != 2 {
-		t.Fatalf("a member reads %d messages, want 2", n)
+	if n := count(c, community.KindMLSMessage); n != 3 {
+		t.Fatalf("a member reads %d messages, want 3", n)
 	}
 	for _, r := range []*nostr.Relay{b, d, connect(t, url, nil)} {
 		if n := count(r, community.KindMLSMessage) + count(r, community.KindRoom); n != 0 {

@@ -597,12 +597,36 @@ impl Session {
         }
         self.deliver(dm::wrap_with(
             &self.keys,
-            &self.author_tags()?,
+            &self.dm_tags(to).await?,
             to,
             text,
             tags,
         )?)
         .await
+    }
+
+    /// Sets the disappearing-messages timer of the conversation with `to`, in
+    /// seconds, 0 to stop (spec § 5, Messages éphémères).
+    pub async fn set_dm_timer(&self, to: &[PublicKey], ttl: u64) -> Result<Message> {
+        self.deliver(dm::wrap_timer(&self.keys, &self.author_tags()?, to, ttl)?)
+            .await
+    }
+
+    /// The conversation's timer: its latest `9018`, if any.
+    pub async fn dm_timer(&self, to: &[PublicKey]) -> Result<u64> {
+        let messages = self.messages(to).await?;
+        Ok(messages.iter().rev().find_map(|m| m.timer).unwrap_or(0))
+    }
+
+    /// Who wrote it, and when it disappears if the conversation has a timer.
+    async fn dm_tags(&self, to: &[PublicKey]) -> Result<Vec<Tag>> {
+        let mut tags = self.author_tags()?;
+        let ttl = self.dm_timer(to).await?;
+        if ttl > 0 {
+            let at = Timestamp::now() + Duration::from_secs(ttl);
+            tags.push(Tag::expiration(at));
+        }
+        Ok(tags)
     }
 
     /// Replaces the text of my message `id` in the conversation with `to`
@@ -622,7 +646,7 @@ impl Session {
         }
         self.deliver(dm::wrap_edit(
             &self.keys,
-            &self.author_tags()?,
+            &self.dm_tags(to).await?,
             to,
             id,
             text,
@@ -655,8 +679,13 @@ impl Session {
         name: &str,
     ) -> Result<Message> {
         let file = self.upload_attachment(bytes, mime, name).await?;
-        self.deliver(dm::wrap_file(&self.keys, &self.author_tags()?, to, &file)?)
-            .await
+        self.deliver(dm::wrap_file(
+            &self.keys,
+            &self.dm_tags(to).await?,
+            to,
+            &file,
+        )?)
+        .await
     }
 
     /// Sets my profile picture (public, uploaded to my instance).
@@ -873,9 +902,28 @@ impl Session {
             .kind(Kind::GiftWrap)
             .pubkey(self.keys.public_key());
         let events = self.client.database().query(filter).await?;
-        let mut by_id: BTreeMap<_, _> = events
+        // Expired: gone from here too (spec § 5, Messages éphémères).
+        let now = Timestamp::now();
+        let mut expired = Vec::new();
+        let opened: Vec<Message> = events
             .iter()
-            .filter_map(|ev| dm::unwrap(&self.keys, ev).ok())
+            .filter_map(|ev| {
+                let m = dm::unwrap(&self.keys, ev).ok()?;
+                if m.expires_at.is_some_and(|at| at <= now) {
+                    expired.push(ev.id);
+                    return None;
+                }
+                Some(m)
+            })
+            .collect();
+        if !expired.is_empty() {
+            self.client
+                .database()
+                .delete(Filter::new().ids(expired))
+                .await?;
+        }
+        let mut by_id: BTreeMap<_, _> = opened
+            .into_iter()
             .chain(self.kept_messages().await?)
             .map(|m| (m.id, m))
             .collect();

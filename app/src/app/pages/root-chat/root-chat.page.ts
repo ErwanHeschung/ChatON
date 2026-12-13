@@ -117,12 +117,27 @@ export class RootChat {
       const timer = setTimeout(() => this.now.set(Date.now()), until - Date.now() + 500);
       cleanup(() => clearTimeout(timer));
     });
+    // Wake `now` when the next DM message expires.
+    effect((cleanup) => {
+      const now = this.now();
+      const at = this.dm.messages().map((m) => (m.expires_at ?? 0) * 1000);
+      const next = Math.min(...at.filter((t) => t > now));
+      if (next === Infinity) return;
+      // A day at most: setTimeout overflows past 24.8 days.
+      const timer = setTimeout(
+        () => this.now.set(Date.now()),
+        Math.min(next - now + 500, 86_400_000),
+      );
+      cleanup(() => clearTimeout(timer));
+    });
   }
 
   // Newest first for the bottom-up chat list.
   public readonly messages = computed<Message[]>(() => {
     if (!this.inChannel()) {
-      const messages = this.dm.messages();
+      // Past their expiration, messages disappear (core deletes them on its next read).
+      const now = this.now() / 1000;
+      const messages = this.dm.messages().filter((m) => !m.expires_at || m.expires_at > now);
       // A call can be joined until its end arrives, unless I'm in it.
       const ended = new Set(messages.filter((m) => m.call?.ended).map((m) => m.call?.id));
       const current = this.voice.call()?.id;
@@ -134,6 +149,7 @@ export class RootChat {
         editable: m.sender === this.user.user()?.pubkey && !!m.text && !m.call,
         preview: m.preview,
         subject: m.subject,
+        timer: m.timer,
         call: m.call && {
           ...m.call,
           joinable: !m.call.ended && !ended.has(m.call.id) && current !== m.call.id,

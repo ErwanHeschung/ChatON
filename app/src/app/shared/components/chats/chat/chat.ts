@@ -69,6 +69,8 @@ export class Chat {
         older.senderId === message.senderId &&
         !older.subject &&
         !message.subject &&
+        older.timer == null &&
+        message.timer == null &&
         !older.call &&
         !message.call &&
         !message.reply &&
