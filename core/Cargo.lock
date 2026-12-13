@@ -492,6 +492,7 @@ dependencies = [
  "openmls_memory_storage",
  "openmls_rust_crypto",
  "reqwest",
+ "rusqlite",
  "secp256k1",
  "serde",
  "serde_json",
@@ -2430,11 +2431,10 @@ dependencies = [
 [[package]]
 name = "libsqlite3-sys"
 version = "0.36.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95b4103cffefa72eb8428cb6b47d6627161e51c2739fc5e3b734584157bc642a"
 dependencies = [
  "cc",
  "pkg-config",
+ "sqlite3mc-src",
  "vcpkg",
 ]
 
@@ -4320,6 +4320,12 @@ dependencies = [
  "rsqlite-vfs",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "sqlite3mc-src"
+version = "207.1.0+sqlite3mc-2.7.1-sqlite-3.54.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cd0a167580dee96e15ecb53f14ee555fa29ecb391042e7e3fca86af43d6ceaa"
 
 [[package]]
 name = "stable_deref_trait"

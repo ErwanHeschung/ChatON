@@ -39,6 +39,8 @@ pub enum Error {
     Relay(#[from] nostr_sdk::error::Error),
     #[error("local database: {0}")]
     Db(#[from] nostr_sqlite::prelude::Error),
+    #[error("local database: {0}")]
+    Sqlite(#[from] rusqlite::Error),
     #[error("http: {0}")]
     Http(#[from] reqwest::Error),
     #[error("io: {0}")]
