@@ -94,26 +94,56 @@
       ></textarea>
       <small class="hint" i18n="@@chat.edit-hint">Escape to cancel · Enter to save</small>
     } @else if (message().text) {
-      <!-- Emoji as Twemoji images (alt = the emoji, so copying keeps it); ng-container keeps
-           the text exact under pre-wrap. -->
-      <p class="text">
-        @for (segment of segments(); track $index) {
-          @if (segment.mention) {
-            <span class="mention">{{ segment.text }}</span>
-          } @else {
-            @for (part of segment.text | emojiText; track $index) {
-              @if (part.src) {
-                <img class="emoji" [src]="part.src" [alt]="part.text" draggable="false" />
+      <!-- Markdown as styled runs, never HTML. Emoji as Twemoji images (alt = the emoji, so
+           copying keeps it); ng-container keeps the text exact under pre-wrap. -->
+      @for (block of blocks(); track $index; let b = $index, last = $last) {
+        @if (block.kind === 'code') {
+          <pre class="code"><code>{{ block.runs[0].text }}</code></pre>
+        } @else {
+          <p class="text" [class.quote]="block.kind === 'quote'">
+            @for (run of block.runs; track $index; let r = $index) {
+              @if (run.code) {
+                <code>{{ run.text }}</code>
+              } @else if (run.href) {
+                <a [href]="run.href" (click)="openLink($event, run.href)">{{ run.text }}</a>
               } @else {
-                <ng-container>{{ part.text }}</ng-container>
+                @let hidden = run.spoiler && !revealed().has(b + '-' + r);
+                <span
+                  [class.bold]="run.bold"
+                  [class.italic]="run.italic"
+                  [class.strike]="run.strike"
+                  [class.spoiler]="hidden"
+                  [attr.role]="hidden ? 'button' : null"
+                  [attr.tabindex]="hidden ? 0 : null"
+                  [attr.aria-label]="hidden ? spoilerLabel : null"
+                  (click)="hidden && reveal(b + '-' + r)"
+                  (keydown.enter)="hidden && reveal(b + '-' + r)"
+                >
+                  @for (piece of run.parts; track $index) {
+                    @if (piece.mention) {
+                      <span class="mention">{{ piece.text }}</span>
+                    } @else {
+                      @for (part of piece.text | emojiText; track $index) {
+                        @if (part.src) {
+                          <img class="emoji" [src]="part.src" [alt]="part.text" draggable="false" />
+                        } @else {
+                          <ng-container>{{ part.text }}</ng-container>
+                        }
+                      }
+                    }
+                  }
+                </span>
               }
             }
-          }
+            @if (last && message().edited) {
+              <small class="edited" i18n="@@chat.edited">(edited)</small>
+            }
+          </p>
         }
-        @if (message().edited) {
+        @if (last && block.kind === 'code' && message().edited) {
           <small class="edited" i18n="@@chat.edited">(edited)</small>
         }
-      </p>
+      }
     }
     @if (message().attachment; as file) {
       @let src = isImage(file) ? (media.image(file) | async) : null;

@@ -71,6 +71,7 @@
     "chat.pinned": "Pinned",
     "chat.pin": "Pin",
     "chat.unpin": "Unpin",
+    "chat.spoiler": "Spoiler, press to show",
     "shell.back": "Back",
     "network.title": "Network",
     "network.meta": "The instances you know",

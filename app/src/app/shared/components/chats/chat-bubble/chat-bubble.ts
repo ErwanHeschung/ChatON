@@ -33,6 +33,8 @@ import { Attachment } from '@models/Media.model';
 import { Message } from '@models/Message.model';
 import { MediaService } from '@services/media.service';
 import { EmojiTextPipe } from '@pipes/emoji-text.pipe';
+import { markdown, Run } from '@pipes/markdown';
+import { invoke } from '@tauri-apps/api/core';
 import { ProfileDirective } from '@directives/profile';
 
 @Component({
@@ -130,18 +132,38 @@ export class ChatBubble {
       this.react.emit({ emoji, on: true });
     }
   }
-  /** The text cut around its mentions, which show as chips. */
-  protected readonly segments = computed(() => {
-    const { text, mentions } = this.message();
-    if (!mentions?.length) return [{ text, mention: false }];
+  /** Markdown blocks; each run of text cut around its mentions, which show as chips. */
+  protected readonly blocks = computed(() => {
+    const { text, mentions = [] } = this.message();
     const escaped = [...mentions]
       .sort((a, b) => b.length - a.length)
       .map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    return text
-      .split(new RegExp(`(${escaped.join('|')})`))
-      .filter(Boolean)
-      .map((part) => ({ text: part, mention: mentions.includes(part) }));
+    const around = escaped.length ? new RegExp(`(${escaped.join('|')})`) : null;
+    const parts = (run: Run) =>
+      around && !run.code && !run.href
+        ? run.text
+            .split(around)
+            .filter(Boolean)
+            .map((part) => ({ text: part, mention: mentions.includes(part) }))
+        : [{ text: run.text, mention: false }];
+    return markdown(text).map((block) => ({
+      kind: block.kind,
+      runs: block.runs.map((run) => ({ ...run, parts: parts(run) })),
+    }));
   });
+  protected readonly spoilerLabel = $localize`:@@chat.spoiler:Spoiler, press to show`;
+  /** Spoilers clicked open (`block-run`). */
+  protected readonly revealed = signal(new Set<string>());
+
+  protected reveal(id: string): void {
+    this.revealed.update((open) => new Set(open).add(id));
+  }
+
+  /** In the system browser, through core (http and https only), never in the app. */
+  protected openLink(event: MouseEvent, url: string): void {
+    event.preventDefault();
+    invoke('open_link', { url }).catch(() => undefined);
+  }
   protected readonly author = computed(() => splitHandle(this.message().senderName));
   /** Their display name, with the handle quieter after it. */
   protected readonly nick = computed(

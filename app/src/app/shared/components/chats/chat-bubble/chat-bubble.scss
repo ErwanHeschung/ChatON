@@ -286,3 +286,63 @@ textarea.edit {
   color: var(--content-tertiary);
   font-size: var(--text-xs);
 }
+
+// Markdown (pipes/markdown.ts): styled runs, never HTML.
+.text {
+  .bold {
+    font-weight: var(--weight-bold);
+  }
+
+  .italic {
+    font-style: italic;
+  }
+
+  .strike {
+    text-decoration: line-through;
+  }
+
+  // Hidden until clicked.
+  .spoiler {
+    border-radius: var(--radius-sm);
+    background: var(--content-tertiary);
+    color: transparent;
+    cursor: pointer;
+
+    img.emoji {
+      visibility: hidden;
+    }
+  }
+
+  code {
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--surface-sunken);
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+  }
+
+  a {
+    color: var(--accent);
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+  }
+
+  &.quote {
+    padding-left: var(--space-3);
+    border-left: 3px solid var(--border-strong);
+    color: var(--content-secondary);
+  }
+}
+
+pre.code {
+  max-width: 75ch;
+  margin: var(--space-1) 0;
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre;
+}

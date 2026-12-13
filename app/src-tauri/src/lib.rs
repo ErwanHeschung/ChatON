@@ -955,6 +955,19 @@ async fn typing_in_dm(state: State<'_, App>, room: Vec<PublicKey>) -> Res<()> {
     Ok(session(&state).await?.typing_in_dm(&room).await?)
 }
 
+/// Opens a link from a message in the system browser: http and https only.
+#[tauri::command]
+fn open_link(app: tauri::AppHandle, url: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let parsed = tauri::Url::parse(&url).map_err(internal)?;
+    if !["http", "https"].contains(&parsed.scheme()) {
+        return Err(internal("not a web link"));
+    }
+    app.opener()
+        .open_url(parsed.as_str(), None::<&str>)
+        .map_err(internal)
+}
+
 /// My messages that contain `query`, newest first (on this device).
 #[tauri::command]
 async fn search_messages(
@@ -1135,6 +1148,7 @@ pub fn run() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(push::init())
         .plugin(voice::init())
@@ -1195,6 +1209,7 @@ pub fn run() {
             edit_message,
             edit_dm,
             search_messages,
+            open_link,
             typing_in_channel,
             typing_in_dm,
             mark_read,

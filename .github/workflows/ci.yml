@@ -90,4 +90,5 @@ jobs:
       - run: npm ci
       - run: npx eslint src
       - run: npx prettier --check src
+      - run: npx ng test --watch=false
       - run: npm run build
