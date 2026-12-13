@@ -142,6 +142,15 @@ async fn two_users_find_each_other_and_exchange_dms() {
     );
     assert!(bob.edit_dm(&[got.sender], sent.id, "piraté").await.is_err());
 
+    // Search, on this device: as it now reads, case ignored.
+    let hits = bob.search_messages("BOB 👋 !").await.unwrap();
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(
+        (hits[0].id, hits[0].room.as_ref().map(Vec::len)),
+        (sent.id, Some(2))
+    );
+    assert!(bob.search_messages("introuvable").await.unwrap().is_empty());
+
     // In MLS (spec § 15): Bob's gift wraps hold a welcome and wakes, no message.
     let kinds = rumor_kinds(&host, &bob.export_key()).await;
     assert!(
@@ -1918,6 +1927,12 @@ async fn replies_reactions_and_pins() {
     })
     .await;
     assert_eq!(got.text, "Qui a faim ? 🍕");
+    let hits = bob.search_messages("faim").await.unwrap();
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(
+        (hits[0].community.as_deref(), hits[0].channel.as_deref()),
+        (Some(community.id.as_str()), Some(general.as_str()))
+    );
     assert!(
         bob.edit_message(&community.id, &general, hi.id, "piraté", &[])
             .await

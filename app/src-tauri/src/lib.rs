@@ -940,6 +940,15 @@ async fn edit_dm(
     Ok(session(&state).await?.edit_dm(&room, id, &text).await?)
 }
 
+/// My messages that contain `query`, newest first (on this device).
+#[tauri::command]
+async fn search_messages(
+    state: State<'_, App>,
+    query: String,
+) -> Res<Vec<chaton_core::search::Hit>> {
+    Ok(session(&state).await?.search_messages(&query).await?)
+}
+
 /// Adds (`on`) or takes back my `emoji` on message `id`.
 #[tauri::command]
 async fn react(
@@ -1170,6 +1179,7 @@ pub fn run() {
             react,
             edit_message,
             edit_dm,
+            search_messages,
             mark_read,
             set_notify_level,
             my_status,

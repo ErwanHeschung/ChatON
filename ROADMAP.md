@@ -213,6 +213,7 @@ Les communautés passent en MLS (RFC 9420, openmls), le relais restant juge des 
 Ce qui manque face à Discord, Stoat, Element et Signal (analyse du 2026-12-13), sauf iOS et macOS. Contrainte : tout reste chiffré de bout en bout, donc ce que Discord fait sur ses serveurs (recherche, aperçus de liens, bots) se fait ici chez le client.
 
 - **14a, modifier un message ✅** : `spec/protocol.md` § 9 « Modification » et § 5 « Modifier un message ». Un `9` (ou une rumeur 14) avec `["edit", id]` remplace le texte d'un message du même auteur ; la plus récente l'emporte, le message est marqué « modifié ». Vecteurs `group_edit`, `dm_edit_rumor`. Core : `edit_message`, `edit_dm` ; une modification ne compte pas dans les non-lus et ne notifie pas. App : crayon dans la barre d'outils du message, Entrée enregistre, Échap annule.
+- **14b, recherche ✅** : sur l'appareil seulement, le serveur ne lit rien. Core (`search.rs`) : `search_messages` cherche le texte (sans la casse) dans les MP et les salons de mes communautés, tels qu'affichés (supprimés exclus, modifications appliquées), les 50 plus récents. App : loupe dans l'en-tête, un résultat ouvre sa conversation. Plus tard : un index plein texte chiffré si la recherche devient lente, aller jusqu'au message trouvé.
 
 ---
 

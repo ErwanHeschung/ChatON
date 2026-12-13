@@ -10,9 +10,11 @@ import {
   LucidePhone,
   LucidePin,
   LucidePinOff,
+  LucideSearch,
   LucideUsers,
 } from '@lucide/angular';
 import { Avatar } from '@components/avatar/avatar';
+import { MessageSearch } from '@components/chats/message-search/message-search';
 import { StatusDot } from '@components/users/status-dot/status-dot';
 import { STATUS_LABELS } from '@models/Presence.model';
 import { PresenceStore } from '@stores/presence.store';
@@ -24,7 +26,7 @@ import { VoiceStore } from '@stores/voice.store';
 /** Top of the sheet: what's open (channel, person, group), back on phones, call, members toggle. */
 @Component({
   selector: 'app-chat-header',
-  imports: [Avatar, DatePipe, LucideDynamicIcon, OverlayModule, StatusDot],
+  imports: [Avatar, DatePipe, LucideDynamicIcon, MessageSearch, OverlayModule, StatusDot],
   templateUrl: './chat-header.html',
   styleUrl: './chat-header.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,6 +46,7 @@ export class ChatHeader {
     network: LucideGlobe,
     pin: LucidePin,
     unpin: LucidePinOff,
+    search: LucideSearch,
   };
   protected readonly community = inject(CommunityStore);
   /** The open channel's pinned messages, newest first (spec § 9, Messages). */
@@ -60,6 +63,12 @@ export class ChatHeader {
     return !!channel && this.community.canIn(channel, 'manage_messages');
   });
   protected readonly showPins = signal(false);
+  protected readonly showSearch = signal(false);
+
+  /** A hit opens its conversation: the panel goes away. */
+  protected closeOnHit(event: MouseEvent): void {
+    if ((event.target as HTMLElement).closest('.hit')) this.showSearch.set(false);
+  }
   /** Under the button, right-aligned. */
   protected readonly pinsAt: ConnectedPosition[] = [
     { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },

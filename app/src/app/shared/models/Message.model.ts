@@ -49,6 +49,19 @@ export interface MentionCandidate {
   color?: string;
 }
 
+/** A message found by `search_messages` (core searches on this device). */
+export interface SearchHit {
+  id: string;
+  author: string;
+  text: string;
+  created_at: number;
+  /** A DM: its conversation. */
+  room: string[] | null;
+  /** A channel message: where it is. */
+  community: string | null;
+  channel: string | null;
+}
+
 export enum MessageStatus {
   PENDING,
   SENT,

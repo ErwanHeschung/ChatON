@@ -2014,7 +2014,7 @@ impl Session {
     }
 
     /// The community of `channel` among mine: its id, relay key and metadata.
-    async fn home(&self, channel: &str) -> Option<(String, PublicKey, Metadata)> {
+    pub(crate) async fn home(&self, channel: &str) -> Option<(String, PublicKey, Metadata)> {
         for (community, relay) in self.group_list().await.ok()? {
             let Some(key) = self.cached_relay_key(&relay) else {
                 continue;
@@ -2363,7 +2363,7 @@ impl Session {
 }
 
 #[derive(Debug, Default, PartialEq)]
-struct Metadata {
+pub(crate) struct Metadata {
     name: String,
     picture: Option<String>,
     about: Option<String>,

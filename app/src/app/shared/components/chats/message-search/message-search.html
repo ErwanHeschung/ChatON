@@ -1,0 +1,35 @@
+<section class="search" aria-labelledby="search-title">
+  <h2 id="search-title" class="sr-only" i18n="@@search.title">Search messages</h2>
+  <input
+    type="search"
+    [value]="query()"
+    (input)="query.set($any($event.target).value)"
+    i18n-placeholder="@@search.placeholder"
+    placeholder="Search your messages"
+    i18n-aria-label="@@search.title"
+    aria-label="Search messages"
+    #field
+  />
+  @if (hits(); as hits) {
+    <ul class="hits">
+      @for (hit of hits; track hit.id) {
+        <li>
+          <button type="button" class="hit" (click)="open(hit)">
+            <span class="meta">
+              <span class="who">{{ dm.label(hit.author) }}</span>
+              <span class="where">{{ where(hit) }}</span>
+              <time>{{ hit.created_at * 1000 | date: 'short' }}</time>
+            </span>
+            <span class="text">{{ hit.text }}</span>
+          </button>
+        </li>
+      } @empty {
+        <li class="hint" i18n="@@search.none">No message has this.</li>
+      }
+    </ul>
+  } @else {
+    <p class="hint" i18n="@@search.hint">
+      Searched on this device: your instance can't read your messages.
+    </p>
+  }
+</section>

@@ -127,6 +127,30 @@
   <button
     type="button"
     class="btn btn-ghost btn-icon btn-sm"
+    cdkOverlayOrigin
+    #searchOrigin="cdkOverlayOrigin"
+    (click)="showSearch.set(!showSearch())"
+    [attr.aria-expanded]="showSearch()"
+    i18n-title="@@search.title"
+    title="Search messages"
+  >
+    <svg [lucideIcon]="icons.search" size="20"></svg>
+  </button>
+  <ng-template
+    cdkConnectedOverlay
+    [cdkConnectedOverlayOrigin]="searchOrigin"
+    [cdkConnectedOverlayOpen]="showSearch()"
+    [cdkConnectedOverlayPush]="true"
+    [cdkConnectedOverlayPositions]="pinsAt"
+    (overlayOutsideClick)="showSearch.set(false)"
+    (detach)="showSearch.set(false)"
+    (overlayKeydown)="$event.key === 'Escape' && showSearch.set(false)"
+  >
+    <app-message-search (click)="closeOnHit($event)" />
+  </ng-template>
+  <button
+    type="button"
+    class="btn btn-ghost btn-icon btn-sm"
     (click)="shell.toggleMembers()"
     [attr.aria-pressed]="shell.members()"
     i18n-title="@@header.members"

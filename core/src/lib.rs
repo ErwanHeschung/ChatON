@@ -21,6 +21,7 @@ pub mod presence;
 pub mod push;
 pub mod reads;
 pub mod room;
+pub mod search;
 pub mod session;
 pub mod trust;
 pub mod voice;
