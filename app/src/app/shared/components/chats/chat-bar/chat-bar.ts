@@ -16,6 +16,8 @@ export class ChatBar {
   public readonly emojiIcon = LucideSmile;
   public isPickerOpen = false;
   public readonly attachIcon = LucidePaperclip;
+  /** A key changed the text: I'm typing. */
+  public readonly typing = output<void>();
   /** What's open, for the placeholder: "Message #général", "Message @lea@chaton.fr". */
   public readonly target = input('');
   public readonly channel = input(false);

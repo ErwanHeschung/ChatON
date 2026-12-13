@@ -33,6 +33,10 @@ const MaxFuture = 15 * time.Minute
 // khatru broadcasts it to current listeners and never stores it.
 const KindDeviceLink nostr.Kind = 24135
 
+// KindEphemeralGiftWrap: a gift wrap never stored, for typing in DMs (spec
+// protocol § 5). Otherwise a 1059.
+const KindEphemeralGiftWrap nostr.Kind = 21059
+
 // MaxLinkContent bounds a device linking message (SPAKE2 message or encrypted key).
 const MaxLinkContent = 4096
 
@@ -44,6 +48,8 @@ var acceptedKinds = append([]nostr.Kind{
 	nostr.KindSimpleGroupList,
 	nostr.KindMuteList, // my blocks, private content (spec protocol § 5)
 	nostr.KindGiftWrap,
+	KindEphemeralGiftWrap,
+	community.KindTyping,
 	KindDeviceLink,
 	presence.Kind,
 	nostr.KindApplicationSpecificData, // my presence status, for my devices (spec protocol § 12)
@@ -186,7 +192,14 @@ func writePolicy(dir Directory, groups *community.Groups, here *presence.Store) 
 			}
 			return false, ""
 		}
-		if ev.Kind == nostr.KindGiftWrap {
+		if ev.Kind == community.KindTyping {
+			h := tagValues(ev, "h")
+			if len(h) != 1 || ev.Content != "" || !groups.CanInChannel(h[0], ev.PubKey, "send_messages") {
+				return true, "restricted: you can't write in this channel"
+			}
+			return false, ""
+		}
+		if ev.Kind == nostr.KindGiftWrap || ev.Kind == KindEphemeralGiftWrap {
 			if pk, ok := recipient(ev); !ok || !dir.IsLocal(pk) {
 				return true, "restricted: recipient is not a user of this instance"
 			}
@@ -212,6 +225,13 @@ func bindPresence(rl *khatru.Relay, here *presence.Store, groups *community.Grou
 	rl.PreventBroadcast = func(ws *khatru.WebSocket, f nostr.Filter, ev nostr.Event) bool {
 		if ev.Kind == presence.Kind {
 			return !readable(ws.AuthedPublicKeys, ev)
+		}
+		// Typing: to who may read the channel (spec protocol § 9).
+		if ev.Kind == community.KindTyping {
+			h := ev.Tags.Find("h")
+			return h == nil || !slices.ContainsFunc(ws.AuthedPublicKeys, func(pk nostr.PubKey) bool {
+				return groups.CanInChannel(h[1], pk, "view_channel")
+			})
 		}
 		return prevent != nil && prevent(ws, f, ev)
 	}
@@ -240,7 +260,7 @@ func bindPresence(rl *khatru.Relay, here *presence.Store, groups *community.Grou
 // unless the client is authenticated and asks only for its own (#p = itself).
 // Filters, not query results, so live broadcasts are covered too.
 func giftWrapsOnlyForRecipient(ctx context.Context, f nostr.Filter) (bool, string) {
-	if len(f.Kinds) > 0 && !slices.Contains(f.Kinds, nostr.KindGiftWrap) {
+	if len(f.Kinds) > 0 && !slices.Contains(f.Kinds, nostr.KindGiftWrap) && !slices.Contains(f.Kinds, KindEphemeralGiftWrap) {
 		return false, ""
 	}
 	if len(khatru.GetAllAuthed(ctx)) == 0 {

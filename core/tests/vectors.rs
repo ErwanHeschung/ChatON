@@ -23,7 +23,7 @@ fn valid_vectors_reproduce_serialization_id_and_sig() {
     let aux: [u8; 32] = hex(str_of(&vs, "aux_rand")).try_into().unwrap();
     let secp = Secp256k1::new();
     let valid = vs["valid"].as_array().unwrap();
-    assert_eq!(valid.len(), 71);
+    assert_eq!(valid.len(), 73);
 
     for v in valid {
         let name = str_of(v, "name");
@@ -53,8 +53,9 @@ fn valid_vectors_reproduce_serialization_id_and_sig() {
 
         let Some(want_sig) = v["sig"].as_str() else {
             assert!(
-                [14, 15, 444, 9015, 9016].map(Kind::from).contains(&kind),
-                "{name}: only rumors (14, 15, 444, 9015, 9016) have no sig"
+                [14, 15, 444, 9015, 9016].map(Kind::from).contains(&kind)
+                    || name.ends_with("_rumor"),
+                "{name}: only rumors (14, 15, 444, 9015, 9016, *_rumor) have no sig"
             );
             continue;
         };

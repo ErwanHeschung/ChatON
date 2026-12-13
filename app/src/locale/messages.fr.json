@@ -75,6 +75,8 @@
     "dm.empty": "C’est dangereux d’y aller seul ! Trouvez quelqu’un ci-dessus.",
     "chat.delete-confirm": " Supprimer ? ",
     "chat.delete": "Supprimer",
+    "chat.typing-one": "{$INTERPOLATION} écrit…",
+    "chat.typing-many": "{$INTERPOLATION} écrivent…",
     "search.title": "Rechercher dans les messages",
     "search.placeholder": "Rechercher dans vos messages",
     "search.none": "Aucun message ne contient ça.",

@@ -447,6 +447,12 @@ pub enum Update {
     Presence {
         online: HashMap<PublicKey, crate::presence::Status>,
     },
+    /// `who` is typing in `channel`, or in the DM conversation `room` (spec § 9, § 5).
+    Typing {
+        who: PublicKey,
+        channel: Option<String>,
+        room: Option<Vec<PublicKey>>,
+    },
     /// Another device changed my status.
     Status {
         status: crate::presence::Status,
@@ -1346,6 +1352,12 @@ impl Session {
             .since(Timestamp::now());
         let mut filters = vec![state, mls];
         if !channels.is_empty() {
+            // Who types (ephemeral, nothing to catch up on).
+            filters.push(
+                Filter::new()
+                    .kind(crate::typing::TYPING)
+                    .custom_tags(SingleLetterTag::LOWERCASE_H, channels.clone()),
+            );
             let live = Filter::new()
                 .kinds(CHAT_KINDS)
                 .custom_tags(SingleLetterTag::LOWERCASE_H, channels);

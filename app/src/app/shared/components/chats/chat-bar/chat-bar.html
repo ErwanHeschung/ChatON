@@ -12,7 +12,7 @@
 <input
   #text
   (keydown)="key($event, text)"
-  (input)="typed(text)"
+  (input)="typed(text); typing.emit()"
   (click)="typed(text)"
   (blur)="query.set(null)"
   (paste)="paste($event)"

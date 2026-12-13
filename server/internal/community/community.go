@@ -1170,6 +1170,22 @@ func (g *Groups) IsMember(id string, pk nostr.PubKey) bool {
 	return ok
 }
 
+// KindTyping: someone is typing in a channel (spec protocol § 9, Messages).
+// Ephemeral: never stored.
+const KindTyping nostr.Kind = 24137
+
+// CanInChannel: pk has every one of perms in text channel id.
+func (g *Groups) CanInChannel(id string, pk nostr.PubKey, perms ...string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	ch := g.groups[id]
+	if ch == nil || ch.Parent == "" || ch.LiveKit {
+		return false
+	}
+	c := g.groups[ch.Parent]
+	return c != nil && g.perms(c, pk, ch).Has(perms...)
+}
+
 // VoiceChannel is what voice needs of a voice channel (spec § 11).
 type VoiceChannel struct {
 	Community string

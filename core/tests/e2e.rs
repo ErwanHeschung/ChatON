@@ -2263,3 +2263,76 @@ async fn mls_groups_follow_members() {
         sorted(vec![key(&alice), key(&bob)])
     );
 }
+
+/// Step 14c (spec § 9 and § 5): typing reaches who reads the channel, and the
+/// other member of a DM; nothing is stored.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server, see the module docs"]
+async fn typing_in_a_channel_and_a_dm() {
+    let (server, _) = setup();
+    let alice = Arc::new(
+        Session::register(&temp_dir("alice"), &server, &unique("alice"))
+            .await
+            .unwrap(),
+    );
+    listen(&alice);
+    let bob = Arc::new(
+        Session::register(&temp_dir("bob"), &server, &unique("bob"))
+            .await
+            .unwrap(),
+    );
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let listener = bob.clone();
+    tokio::spawn(async move {
+        listener
+            .listen(move |u| {
+                if let Update::Typing { who, channel, room } = u {
+                    drop(tx.send((who, channel, room)));
+                }
+            })
+            .await
+    });
+    let community = alice.create_community("Les chats").await.unwrap();
+    let general = alice.communities().await.unwrap()[0].channels[0].id.clone();
+    bob.join(&alice.invite(&community.id).await.unwrap())
+        .await
+        .unwrap();
+    in_group(&alice, &community.id, &bob).await;
+
+    // Ephemeral: sent again until Bob's subscription is there to see it.
+    let mut got = None;
+    for _ in 0..40 {
+        alice
+            .typing_in_channel(&community.id, &general)
+            .await
+            .unwrap();
+        if let Ok(Some(t)) = tokio::time::timeout(Duration::from_millis(250), rx.recv()).await {
+            got = Some(t);
+            break;
+        }
+    }
+    let (who, channel, room) = got.expect("bob never saw alice typing in the channel");
+    assert_eq!(
+        (who, channel.as_deref(), room),
+        (alice.account().pubkey, Some(general.as_str()), None)
+    );
+
+    let me = bob.account().pubkey;
+    alice.typing_in_dm(&[me]).await.unwrap();
+    // Past the channel signals still on their way.
+    let (who, channel, room) = loop {
+        let t = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .expect("bob never saw alice typing in the DM")
+            .unwrap();
+        if t.2.is_some() {
+            break t;
+        }
+    };
+    let mut both = vec![alice.account().pubkey, me];
+    both.sort();
+    assert_eq!(
+        (who, channel, room),
+        (alice.account().pubkey, None, Some(both))
+    );
+}

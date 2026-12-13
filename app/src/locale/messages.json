@@ -92,6 +92,8 @@
     "chat.too-large": "File too large (25 MB max)",
     "chat.slow-mode": "Slow mode: wait a little before your next message.",
     "chat.send-failed": "Message not sent: {$INTERPOLATION}",
+    "chat.typing-one": "{$INTERPOLATION} is typing…",
+    "chat.typing-many": "{$INTERPOLATION} are typing…",
     "chat.replying": "Replying to {$START_TAG_STRONG}{$INTERPOLATION}{$CLOSE_TAG_STRONG}",
     "chat.reply-cancel": "Cancel the reply",
     "dm.search-placeholder": "@pseudo@instance",

@@ -250,7 +250,9 @@ export type CommunityUpdate =
   | { type: 'communities' }
   | { type: 'blocks' }
   /** A DM group's members changed: read the conversations again (spec § 15). */
-  | { type: 'rooms' };
+  | { type: 'rooms' }
+  /** `who` is typing in `channel`, or in the DM conversation `room` (spec § 9, § 5). */
+  | { type: 'typing'; who: string; channel: string | null; room: string[] | null };
 
 export const ROLE_ADMIN = 'admin';
 export const ROLE_MODERATOR = 'moderator';

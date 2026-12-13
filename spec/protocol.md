@@ -42,7 +42,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 ## 2. Version du protocole
 
 - Tout événement produit par ChatON porte le tag `["v","0"]`.
-- **Exceptions** : le sceau (13) et l'emballage (1059). NIP-59 impose des tags vides sur le sceau et seulement `p` sur l'emballage, et un tag en plus révélerait le client utilisé. La version est portée par le message intérieur (14).
+- **Exceptions** : le sceau (13) et l'emballage (1059, et sa variante éphémère 21059). NIP-59 impose des tags vides sur le sceau et seulement `p` sur l'emballage, et un tag en plus révélerait le client utilisé. La version est portée par le message intérieur (14).
 - Un événement **sans** tag `v` est traité comme v0, pour accepter les autres clients Nostr.
 - Un `v` inconnu : l'UI ne l'affiche pas, mais les relais le stockent et le relaient quand même.
 
@@ -63,6 +63,8 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | 27235 | Authentification HTTP (annuaire, push, jetons de voix) | 98 | oui | 3 |
 | **24135** | **Liaison d'appareils** (éphémère, propre à ChatON, § 8) | — | oui (clé jetable) | 5 |
 | **24136** | **Présence** (éphémère, propre à ChatON, § 12) | — | oui (clé de présence, ou l'auteur dans une communauté) | 12 |
+| **24137** | **Saisie** (« en train d'écrire », éphémère, propre à ChatON) : dans un salon (§ 9), ou rumeur dans un `21059` (§ 5) | — | oui (l'auteur), **non** en rumeur | 14 |
+| 21059 | Emballage **éphémère** (jamais stocké) d'une saisie en MP (§ 5) | 59 | oui (clé jetable) | 14 |
 | 30078 | Réglage de présence synchronisé entre mes appareils (`d` = `chaton/presence`, chiffré pour moi, § 12) | 78 | oui | 12 |
 | 9 | Message dans un salon (`h` = salon), réponse (`q`, NIP-C7), mentions (`p`, `mention`) | 29, C7 | oui | 6, 12 |
 | 7 | Réaction à un message de salon (§ 9, « Messages ») | 25 | oui | 12 |
@@ -132,6 +134,12 @@ Une conversation de groupe est un MP NIP-17 à plusieurs destinataires, comme le
 ### Modifier un message
 
 Une rumeur 14 qui porte `["edit", <id>]` (vecteur `dm_edit_rumor`) remplace le texte du message `id`, un 14 du même salon et du même auteur, avec du texte (ni un simple `subject`, ni un appel, ni un fichier). Mêmes règles qu'en communauté (§ 9, « Modification ») : la plus récente l'emporte, le message est marqué « modifié », une modification n'est ni un nouveau message ni une cible. Elle passe comme tout message : NIP-17 ou salon MLS (§ 15).
+
+### En train d'écrire
+
+- Une rumeur `24137` (les `p` du salon, comme un 14 ; contenu vide ; vecteur `dm_typing_rumor`), scellée comme un MP (sceau 13 signé par l'auteur), dans un **gift wrap éphémère `21059`** (NIP-59 : mêmes règles qu'un `1059`, mais le relais ne le stocke jamais). Un par autre membre, vers ses relais de MP ; pas de copie pour mes appareils. Même chemin pour un salon MLS (§ 15).
+- Le relais l'accepte et le sert comme un `1059` : pour un utilisateur local, seulement à lui, authentifié. Il ne compte pas dans la limite de gift wraps par destinataire (§ 6 de `federation.md`), seulement dans celle par IP.
+- Le client n'en envoie que dans une conversation où il a déjà écrit (jamais à une demande), de 10 membres au plus, au plus un toutes les **5 s** pendant qu'on écrit. Il ignore une saisie d'une conversation inconnue ou d'une personne bloquée, et affiche « X écrit… » **7 s** après la dernière, ou jusqu'au prochain message de X.
 
 ### Qui écrit : le tag `nip05`
 
@@ -431,6 +439,7 @@ Un rôle supprimé est retiré de ses membres (`39001`). Changer `owner` est ré
 - Suppression : `9005` `["h", S], ["e", id], ["k", "9"]`. Un client qui l'accepte (§ 13) efface l'événement visé de sa base ; un message visé par un `9005` accepté n'est jamais affiché.
 - **Réponse** : un `9` qui porte aussi `["q", <id du parent>, <url du relais>, <clé de son auteur>]` (NIP-C7) et `["p", <clé de son auteur>]` (vecteur `group_reply`). Le parent est un message du même salon ; s'il a disparu, le client l'affiche comme « message supprimé ».
 - **Modification** : un `9` qui porte aussi `["edit", <id>]` (vecteur `group_edit`) remplace le texte et les mentions du message `id`, un `9` du même salon et du même auteur. Le reste (réponse, pièce jointe, réactions, épingle) reste celui du message d'origine. Le client affiche la modification la plus récente (`created_at`, puis le plus grand id) et marque le message « modifié » ; il ignore une modification d'un autre auteur, d'un autre salon, d'un message inconnu ou d'une autre modification. Une modification n'est pas un nouveau message : elle ne compte ni dans les non-lus ni pour les notifications, et rien ne la vise (`edit`, `q`, réaction, épingle). Supprimer le message efface ses modifications avec.
+- **En train d'écrire** : `24137` `["h", S]`, contenu vide, signé par l'auteur, **éphémère** (vecteur `typing`). Le relais l'accepte de qui a `send_messages` dans le salon textuel S, ne le stocke pas, et le transmet en direct à qui a `view_channel` dans S. Il n'apprend rien que les `9011` ne lui disent déjà (qui écrit, où, quand). Le client en envoie au plus un toutes les 5 s pendant qu'on écrit, et affiche « X écrit… » 7 s après le dernier, ou jusqu'au prochain message de X.
 - **Réaction** : `7` `["h", S], ["e", <id du message>], ["p", <clé de son auteur>], ["k", "9"]`, l'emoji dans `content` (NIP-25), 64 octets au plus (vecteur `group_reaction`). Le message visé est un `9` de ce salon ; une même clé ne met pas deux fois le même emoji sur un message. Il faut `add_reactions` (une exclusion temporaire le retire). La retirer : `9005` `["h", S], ["e", <id de la réaction>], ["k", "7"]` (vecteur `group_unreact`). Un client compte, pour chaque message, les réactions par emoji, moins celles visées par un `9005`.
 - **Mentions** : un `9` porte `["p", <clé>]` pour chaque personne mentionnée et `["mention", <id de rôle>]` pour un rôle, `["mention", "everyone"]` pour tout le monde (vecteur `group_mention`). Le contenu garde le texte lisible (`@pseudo@instance`, `@Nom du rôle`, `@everyone`) : ce sont les tags qui comptent. Un client ignore un message qui mentionne un rôle inconnu, ou `everyone` ou un rôle sans `mentionable` sans avoir `mention_everyone` dans le salon (§ 13). Un message me mentionne s'il porte `["p", <ma clé>]` (une réponse à l'un de mes messages aussi), `everyone`, ou l'un de mes rôles.
 - **Épingles** : `9010` `["h", S]` puis un `["e", id]` par message épinglé, la liste **entière**, du plus récent épinglé au plus ancien, 50 au plus (vecteur `group_pins`). Chaque `e` est un `9` de ce salon. Il faut `manage_messages`. La liste qui fait foi est le `9010` le plus récent (`created_at`, puis le plus grand id). Pour épingler ou désépingler, le client part de cette liste et envoie la liste modifiée, datée au moins une seconde après elle ; deux modérateurs en même temps : le dernier gagne. Un message supprimé reste dans la liste jusqu'au prochain `9010` ; le client l'ignore. (Avant l'étape 13c, le relais publiait la liste en `39005` `["d", S]`, vecteur `group_pins_state`.)

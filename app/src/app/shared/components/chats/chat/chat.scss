@@ -118,3 +118,10 @@
     margin-left: auto;
   }
 }
+
+// Someone else is typing here: a quiet line over the bar.
+.typing {
+  padding: 0 var(--space-4);
+  color: var(--content-secondary);
+  font-size: var(--text-sm);
+}

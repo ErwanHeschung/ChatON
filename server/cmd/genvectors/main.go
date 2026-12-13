@@ -142,7 +142,7 @@ func sign(k keypair, e Unsigned, rumor bool) (serialized, id, sig string) {
 
 func valid(name string, k keypair, kind int, tags nostr.Tags, content string) Valid {
 	e := Unsigned{k.pk, createdAt, kind, tags, content}
-	ser, id, sig := sign(k, e, kind == 14 || kind == 15 || kind == 444 || kind == 9015 || kind == 9016)
+	ser, id, sig := sign(k, e, kind == 14 || kind == 15 || kind == 444 || kind == 9015 || kind == 9016 || strings.HasSuffix(name, "_rumor"))
 	return Valid{name, k.sk, e, ser, id, sig}
 }
 
@@ -190,6 +190,7 @@ func generate() []byte {
 		valid("group_mention", bob, 9, nostr.Tags{v0, {"h", channel1}, {"p", alice.pk}, {"mention", "moderator"}}, "@alice@chaton.example @Modérateur : regardez"),
 		valid("group_reply", bob, 9, nostr.Tags{v0, {"h", channel1}, {"q", strings.Repeat("ab", 32), "wss://chaton.example", alice.pk}, {"p", alice.pk}}, "Moi aussi !"),
 		valid("group_edit", bob, 9, nostr.Tags{v0, {"h", channel1}, {"edit", strings.Repeat("ab", 32)}, {"p", alice.pk}}, "Moi aussi, demain !"),
+		valid("typing", bob, 24137, nostr.Tags{v0, {"h", channel1}}, ""),
 		valid("group_reaction", bob, 7, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ab", 32)}, {"p", alice.pk}, {"k", "9"}}, "🐱"),
 		valid("group_unreact", bob, 9005, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ef", 32)}, {"k", "7"}}, ""),
 		valid("group_pins", alice, 9010, nostr.Tags{v0, {"h", channel1}, {"e", strings.Repeat("ab", 32)}, {"e", strings.Repeat("cd", 32)}}, ""),
@@ -249,6 +250,7 @@ func generate() []byte {
 		valid("community_layout", relay, 39000, nostr.Tags{v0, {"d", community}, {"name", "Les chatons"}, {"private"}, {"restricted"}, {"closed"},
 			{"child", channel1, "texte"}, {"child", voice, "vocal"}, {"owner", alice.pk}, {"category", "texte", "Salons textuels"}, {"category", "vocal", "Salons vocaux"}}, ""),
 		valid("dm_edit_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"edit", strings.Repeat("ab", 32)}}, "Salut Bob 👋 (corrigé)"),
+		valid("dm_typing_rumor", alice, 24137, nostr.Tags{v0, {"p", bob.pk}}, ""),
 		valid("call_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"call", callID, "https://chaton.example", callKey}}, "📞 Appel vocal"),
 		valid("call_end_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"call-end", callID}}, "Appel terminé"),
 		// federation (spec § 5): the author's handle in a rumor, my private blocks

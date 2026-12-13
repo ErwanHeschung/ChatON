@@ -24,6 +24,7 @@ pub mod room;
 pub mod search;
 pub mod session;
 pub mod trust;
+pub mod typing;
 pub mod voice;
 
 pub use nostr;

@@ -287,6 +287,14 @@ impl Session {
         })
         .await?;
         client.subscribe(filter).await?;
+        // Typing in DMs (spec § 5): ephemeral, live only.
+        client
+            .subscribe(
+                Filter::new()
+                    .kind(crate::typing::EPHEMERAL_WRAP)
+                    .pubkey(keys.public_key()),
+            )
+            .await?;
 
         let rules = crate::block::Rules::fetch(&account.relay).await;
         let mls = crate::mls::Mls::open(dir, &keys)?;
@@ -941,6 +949,12 @@ impl Session {
             if event.kind == crate::mls::MESSAGE
                 && !subscription_id.as_str().starts_with("community:")
             {
+                continue;
+            }
+            if [crate::typing::TYPING, crate::typing::EPHEMERAL_WRAP].contains(&event.kind) {
+                if let Some(update) = self.typing_update(&event).await {
+                    on_update(update);
+                }
                 continue;
             }
             if event.kind == Kind::GiftWrap {

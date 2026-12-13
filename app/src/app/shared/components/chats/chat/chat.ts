@@ -7,6 +7,7 @@ import { ChatBubble } from '@components/chats/chat-bubble/chat-bubble';
 import { PawTrail } from '@components/paw-trail/paw-trail';
 import { MentionCandidate, Message } from '@models/Message.model';
 import { ShellService } from '@services/shell.service';
+import { TypingStore } from '@stores/typing.store';
 
 /** A run of messages by one author stays grouped if each follows the previous within this. */
 const GROUP_GAP_MS = 7 * 60 * 1000;
@@ -31,6 +32,7 @@ function dayLabel(date: Date): 'today' | 'yesterday' | Date {
 })
 export class Chat {
   protected readonly shell = inject(ShellService);
+  protected readonly typingStore = inject(TypingStore);
   protected readonly icons = { group: LucideUsers, close: LucideX };
   /** Newest first: the list is rendered bottom-up (`column-reverse`). */
   public readonly messages = input<Message[]>([]);

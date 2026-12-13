@@ -940,6 +940,21 @@ async fn edit_dm(
     Ok(session(&state).await?.edit_dm(&room, id, &text).await?)
 }
 
+/// I'm typing in `channel` (spec § 9): an ephemeral signal.
+#[tauri::command]
+async fn typing_in_channel(state: State<'_, App>, community: String, channel: String) -> Res<()> {
+    Ok(session(&state)
+        .await?
+        .typing_in_channel(&community, &channel)
+        .await?)
+}
+
+/// I'm typing in the conversation `room` (spec § 5): an ephemeral signal.
+#[tauri::command]
+async fn typing_in_dm(state: State<'_, App>, room: Vec<PublicKey>) -> Res<()> {
+    Ok(session(&state).await?.typing_in_dm(&room).await?)
+}
+
 /// My messages that contain `query`, newest first (on this device).
 #[tauri::command]
 async fn search_messages(
@@ -1180,6 +1195,8 @@ pub fn run() {
             edit_message,
             edit_dm,
             search_messages,
+            typing_in_channel,
+            typing_in_dm,
             mark_read,
             set_notify_level,
             my_status,
