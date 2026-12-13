@@ -39,7 +39,7 @@ C'est ce dont elle a besoin pour faire son travail, et rien ne le cache aujourd'
 ## Ce qui n'est pas protégé
 
 - **Un membre lit ce qu'il a le droit de lire**, et peut le copier ou le montrer. Les messages de communauté sont signés : il peut prouver à un tiers qui a écrit quoi.
-- **Historique pour un nouveau venu** : il ne lit que ce qui suit son arrivée, et un nouvel appareil aussi. C'est voulu.
+- **Historique pour un nouveau venu** : il ne lit que ce qui suit son arrivée, et un nouvel appareil aussi dans les communautés. C'est voulu. En MP, l'appareil qui me lie un nouvel appareil lui passe l'historique qu'il a déchiffré (§ 8), dans un fichier chiffré dont la clé ne passe que par le canal de liaison ; le fichier est supprimé après la reprise.
 - **Ce qui a été envoyé avant le chiffrement** (étapes 13c et 13e) reste en clair sur le relais. Une communauté créée avant 13e n'a pas de clé de métadonnées : ses noms restent en clair.
 - **La clé de métadonnées est dans le lien** : qui a le lien lit les noms, même sans entrer. Un membre retiré la garde ; on ne la change pas encore.
 - **MP restés en NIP-17** : avec qui n'a pas de client MLS, et l'historique d'avant l'étape 13h. Qui vole ma clé (`nsec`) lit ces MP-là, stockés sur les relais. Les MP en MLS (§ 15) ont la confidentialité persistante.

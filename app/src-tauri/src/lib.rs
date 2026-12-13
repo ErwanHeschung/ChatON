@@ -289,7 +289,7 @@ struct LinkDone {
 /// Emits `link_request` (answer with `link_confirm`), then `link_done`.
 #[tauri::command]
 async fn link_offer(app: AppHandle, state: State<'_, App>) -> Res<String> {
-    let offer = LinkOffer::new(&*session(&state).await?).await?;
+    let offer = LinkOffer::new(&session(&state).await?).await?;
     let code = offer.code();
     let task = tauri::async_runtime::spawn(async move {
         let asker = app.clone();

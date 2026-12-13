@@ -5,6 +5,7 @@
 //! key `K`: it can't test codes offline, and a code is burnt after one attempt.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
@@ -20,6 +21,7 @@ use sha2::{Digest, Sha256};
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 use tokio::time::Instant;
 
+use crate::media::Attachment;
 use crate::session::{Session, resolve};
 use crate::{Error, Result, event};
 
@@ -30,6 +32,8 @@ const CHANNEL_LEN: usize = 4;
 const TTL: Duration = Duration::from_secs(5 * 60);
 /// A answers B's first message without user action: silence means no device shows this code.
 const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long B waits for A to upload its DM history (spec § 8).
+const HISTORY_TIMEOUT: Duration = Duration::from_secs(60);
 const PREFIX: &str = "chaton-link-v0";
 
 /// A link code: `channel` (4 chars) picks the relay channel, `secret` (6 chars) is the SPAKE2 password.
@@ -89,12 +93,24 @@ impl Code {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 enum Msg {
-    Pake { msg: String },
-    Hello { data: String },
-    Key { data: String },
+    Pake {
+        msg: String,
+    },
+    Hello {
+        data: String,
+    },
+    Key {
+        data: String,
+    },
     Refused,
     Failed,
-    Done { data: String },
+    Done {
+        data: String,
+    },
+    History {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        data: Option<String>,
+    },
 }
 
 /// Where link messages travel: the relay, or memory in tests.
@@ -109,11 +125,12 @@ pub struct LinkOffer {
     handle: String,
     nsec: String,
     channel: RelayChannel,
+    session: Arc<Session>,
 }
 
 impl LinkOffer {
     /// Device A: listens on the channel right away, so the new device can talk.
-    pub async fn new(session: &Session) -> Result<Self> {
+    pub async fn new(session: &Arc<Session>) -> Result<Self> {
         let code = Code::generate()?;
         let handle = session.account().handle.clone();
         let channel = RelayChannel::open(&session.account().relay, code.tag(&handle)).await?;
@@ -122,6 +139,7 @@ impl LinkOffer {
             handle,
             nsec: session.export_key(),
             channel,
+            session: session.clone(),
         })
     }
 
@@ -144,8 +162,14 @@ impl LinkOffer {
             confirm,
         )
         .await;
+        if let Ok((_, key)) = &result {
+            // A bonus: the device is linked either way.
+            let history = self.session.upload_history().await.ok().flatten();
+            let data = history.and_then(|h| encrypt(key, &serde_json::to_string(&h).ok()?).ok());
+            drop(self.channel.send(Msg::History { data }).await);
+        }
         self.channel.client.shutdown().await;
-        result
+        result.map(|(name, _)| name)
     }
 }
 
@@ -166,7 +190,13 @@ pub async fn join(dir: &Path, handle: &str, code: &str, device_name: &str) -> Re
     )
     .await;
     channel.client.shutdown().await;
-    Session::import_key(dir, &handle, &result?, "").await
+    let (nsec, history) = result?;
+    let session = Session::import_key(dir, &handle, &nsec, "").await?;
+    if let Some(history) = history {
+        // ponytail: lost if it fails, not retried; the device is linked anyway.
+        drop(session.import_history(&history).await);
+    }
+    Ok(session)
 }
 
 /// Device A's side: B pake → A pake → B hello → A key | refused | failed → B done.
@@ -176,7 +206,7 @@ async fn offer<Fut: Future<Output = bool>>(
     handle: &str,
     nsec: &str,
     confirm: impl FnOnce(String) -> Fut,
-) -> Result<String> {
+) -> Result<(String, ConversationKey)> {
     let Msg::Pake { msg } = ch.recv().await? else {
         return Err(unexpected());
     };
@@ -205,19 +235,20 @@ async fn offer<Fut: Future<Output = bool>>(
     .await?;
 
     match ch.recv().await? {
-        Msg::Done { data } if decrypt(&key, &data).is_ok_and(|ok| ok == "ok") => Ok(name),
+        Msg::Done { data } if decrypt(&key, &data).is_ok_and(|ok| ok == "ok") => Ok((name, key)),
         _ => Err(unexpected()),
     }
 }
 
-/// Device B's side. Returns the received `nsec`, once it's checked to be `expected`'s.
+/// Device B's side. Returns the received `nsec`, once it's checked to be
+/// `expected`'s, and where A put my DM history, if it did.
 async fn accept(
     ch: &mut impl Channel,
     secret: &str,
     handle: &str,
     device_name: &str,
     expected: PublicKey,
-) -> Result<String> {
+) -> Result<(String, Option<Attachment>)> {
     let (pake, out) =
         Spake2::<Ed25519Group>::start_b(&password(secret), &id("A", handle), &id("B", handle));
     ch.send(Msg::Pake {
@@ -247,7 +278,14 @@ async fn accept(
         data: encrypt(&key, "ok")?,
     })
     .await?;
-    Ok(nsec)
+    // A device from before this sends nothing: no history, after a while.
+    let history = match tokio::time::timeout(HISTORY_TIMEOUT, ch.recv()).await {
+        Ok(Ok(Msg::History { data: Some(data) })) => decrypt(&key, &data)
+            .ok()
+            .and_then(|json| serde_json::from_str(&json).ok()),
+        _ => None,
+    };
+    Ok((nsec, history))
 }
 
 fn password(secret: &str) -> Password {
@@ -394,13 +432,25 @@ mod tests {
         let nsec = keys.secret_key().to_bech32().unwrap();
         let (mut a, mut b) = pair();
         let (a_res, b_res) = tokio::join!(
-            offer(&mut a, a_secret, "alice@x", &nsec, |name| {
-                assert_eq!(name, "laptop");
-                std::future::ready(yes)
-            }),
+            async move {
+                let res = offer(&mut a, a_secret, "alice@x", &nsec, |name| {
+                    assert_eq!(name, "laptop");
+                    std::future::ready(yes)
+                })
+                .await;
+                drop(a.send(Msg::History { data: None }).await);
+                res.map(|(name, _)| name)
+            },
             accept(&mut b, b_secret, "alice@x", "laptop", keys.public_key()),
         );
-        (a_res, b_res, keys)
+        (
+            a_res,
+            b_res.map(|(nsec, history)| {
+                assert!(history.is_none());
+                nsec
+            }),
+            keys,
+        )
     }
 
     #[tokio::test]
