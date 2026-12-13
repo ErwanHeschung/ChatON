@@ -365,6 +365,16 @@
             <svg [lucideIcon]="message().pinned ? icons.unpin : icons.pin" size="16"></svg>
           </button>
         }
+        @if (!message().mine) {
+          <button
+            class="btn btn-ghost btn-icon btn-sm"
+            (click)="report()"
+            i18n-title="@@report.action"
+            title="Report"
+          >
+            <svg [lucideIcon]="icons.report" size="16"></svg>
+          </button>
+        }
       }
       @if (message().editable) {
         <button

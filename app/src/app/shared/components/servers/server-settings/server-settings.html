@@ -623,6 +623,50 @@
           }
         }
 
+        @case ('reports') {
+          @if (reports(); as list) {
+            <div class="group">
+              @for (r of list; track r.id) {
+                <div class="row member report">
+                  <app-user-card [user]="card(r.author)"></app-user-card>
+                  <span class="text">
+                    <span>« {{ r.text }} »</span>
+                    <span class="hint" i18n="@@reports.by"
+                      >#{{ channelName()(r.channel) }} · {{ reasonLabel[r.reason] }}, reported by
+                      {{ dm.label(r.reporter) }}, {{ when(r.created_at) }}</span
+                    >
+                    @if (r.note) {
+                      <span class="hint">« {{ r.note }} »</span>
+                    }
+                  </span>
+                  <span class="actions">
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-danger"
+                      (click)="deleteReported(r)"
+                      i18n="@@reports.delete"
+                    >
+                      Delete the message
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      (click)="dismiss(r)"
+                      i18n="@@reports.dismiss"
+                    >
+                      Dismiss
+                    </button>
+                  </span>
+                </div>
+              } @empty {
+                <div class="row">
+                  <span class="hint" i18n="@@reports.none">No reports to look at.</span>
+                </div>
+              }
+            </div>
+          }
+        }
+
         @case ('bans') {
           @if (bans(); as list) {
             <div class="group">

@@ -34,6 +34,9 @@ pub(crate) struct Reads {
     /// Per community: SHA-256 of the rules accepted here.
     #[serde(default)]
     rules: HashMap<String, String>,
+    /// Reports filed away here (rumor ids).
+    #[serde(default)]
+    reports_done: Vec<EventId>,
 }
 
 fn rules_hash(rules: &str) -> String {
@@ -89,6 +92,15 @@ impl Session {
     /// Whether `rules` (none: nothing to accept) were accepted here.
     pub(crate) fn rules_accepted(&self, community: &str, rules: Option<&str>) -> bool {
         rules.is_none_or(|t| self.reads(|r| r.rules.get(community) == Some(&rules_hash(t))))
+    }
+
+    /// Files report `id` away, on this device.
+    pub fn dismiss_report(&self, id: EventId) -> Result<()> {
+        self.edit_reads(|r| r.reports_done.push(id))
+    }
+
+    pub(crate) fn report_dismissed(&self, id: &EventId) -> bool {
+        self.reads(|r| r.reports_done.contains(id))
     }
 
     pub(crate) fn notify_level(&self, community: &str) -> NotifyLevel {

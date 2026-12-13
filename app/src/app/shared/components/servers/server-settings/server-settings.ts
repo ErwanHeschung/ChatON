@@ -15,6 +15,7 @@ import {
   LucideArrowLeft,
   LucideArrowUp,
   LucideBan,
+  LucideFlag,
   LucideScrollText,
   LucideChevronDown,
   LucideCrown,
@@ -32,6 +33,7 @@ import {
 } from '@lucide/angular';
 import { Avatar } from '@components/avatar/avatar';
 import { UserCard } from '@components/users/user-card/user-card';
+import { REPORT_LABELS } from '@components/chats/report-dialog/report-dialog';
 import { CmdError } from '@models/Auth.model';
 import {
   AuditEntry,
@@ -40,6 +42,7 @@ import {
   InviteInfo,
   Member,
   Permission,
+  Report,
   ROLE_COLORS,
   Role,
 } from '@models/Community.model';
@@ -54,7 +57,15 @@ import { DmStore } from '@stores/dm.store';
 import { ConnectedUserStore } from '@stores/connected-user.store';
 
 type Section =
-  'overview' | 'emoji' | 'roles' | 'members' | 'invites' | 'bans' | 'audit' | 'ownership';
+  | 'overview'
+  | 'emoji'
+  | 'roles'
+  | 'members'
+  | 'invites'
+  | 'reports'
+  | 'bans'
+  | 'audit'
+  | 'ownership';
 type State = 'idle' | 'saving' | 'done' | CmdError['code'];
 
 /** A new role's id: short, random, in the spec's alphabet. */
@@ -148,6 +159,12 @@ export class ServerSettings {
         shown: can('create_invite') || can('manage_invites'),
       },
       {
+        id: 'reports',
+        label: $localize`:@@server-settings.reports:Reports`,
+        icon: LucideFlag,
+        shown: can('manage_messages'),
+      },
+      {
         id: 'bans',
         label: $localize`:@@server-settings.bans:Bans`,
         icon: LucideBan,
@@ -187,6 +204,7 @@ export class ServerSettings {
     effect(() => {
       const section = this.section();
       if (section === 'invites') void this.loadInvites();
+      if (section === 'reports') void this.loadReports();
       if (section === 'bans') void this.loadBans();
       if (section === 'audit') void this.loadLog();
     });
@@ -398,6 +416,27 @@ export class ServerSettings {
 
   protected async revokeInvite(i: InviteInfo) {
     if (await this.store.revokeInvite(i.code)) await this.loadInvites();
+  }
+
+  /* --- REPORTS (spec § 9, Modération) --- */
+  protected readonly reports = signal<Report[] | null>(null);
+  protected readonly reasonLabel = REPORT_LABELS;
+  protected readonly channelName = computed(() => {
+    const names = new Map((this.community()?.channels ?? []).map((c) => [c.id, c.name]));
+    return (id: string) => names.get(id) ?? '';
+  });
+
+  private async loadReports() {
+    this.reports.set(await this.store.reports());
+  }
+
+  protected async dismiss(r: Report) {
+    if (await this.store.dismissReport(r.id)) await this.loadReports();
+  }
+
+  /** Deletes the message, which files the report away too. */
+  protected async deleteReported(r: Report) {
+    if (await this.store.deleteReported(r)) await this.dismiss(r);
   }
 
   /* --- BANS AND THE AUDIT LOG (spec § 9, Modération) --- */

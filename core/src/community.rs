@@ -847,6 +847,29 @@ impl Session {
         Ok(all)
     }
 
+    /// Who handles reports: `manage_messages` in the community, owner
+    /// included, channel exceptions aside (spec § 9, Modération).
+    pub(crate) async fn moderators(&self, community: &str) -> Result<Vec<PublicKey>> {
+        let key = self.relay_key(&self.relay_of(community).await?).await?;
+        let policy = self.policy(key, community).await?;
+        let now = Timestamp::now().as_secs();
+        Ok(self
+            .members(community)
+            .await?
+            .into_iter()
+            .filter(|m| {
+                let hex = m.pubkey.to_hex();
+                let m = perms::Member {
+                    pubkey: &hex,
+                    roles: &m.roles,
+                    timeout: 0,
+                };
+                policy.effective(&m, None, now).has("manage_messages")
+            })
+            .map(|m| m.pubkey)
+            .collect())
+    }
+
     /// Gives `pubkey` exactly `roles` (none = plain member). Admins only.
     pub async fn set_roles(
         &self,

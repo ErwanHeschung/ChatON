@@ -159,6 +159,12 @@ func generate() []byte {
 	fileX, fileOX := hex.EncodeToString(cipherHash[:]), hex.EncodeToString(plainHash[:])
 	fileKey, fileNonce := strings.Repeat("ab", 32), strings.Repeat("cd", 12)
 
+	msg := valid("group_chat_message", bob, 9, nostr.Tags{v0, {"h", channel1}}, "Bonjour tout le monde")
+	// A report carries the message as signed (spec § 9, Modération).
+	reported, err := json.Marshal(Signed{ID: msg.ID, Unsigned: msg.Event, Sig: msg.Sig})
+	if err != nil {
+		panic(err)
+	}
 	vs := Vectors{Version: 0, AuxRand: hex.EncodeToString(aux[:])}
 	vs.Valid = []Valid{
 		valid("profile", alice, 0, nostr.Tags{v0}, `{"name":"alice","display_name":"Alice","nip05":"alice@chaton.example"}`),
@@ -205,7 +211,7 @@ func generate() []byte {
 		valid("group_pins_state", relay, 39005, nostr.Tags{v0, {"d", channel1}, {"e", strings.Repeat("ab", 32)}, {"e", strings.Repeat("cd", 32)}}, ""),
 		valid("group_join_request", bob, 9021, nostr.Tags{v0, {"h", community}, {"code", "AB12CD34"}}, ""),
 		valid("group_join_request_nip05", bob, 9021, nostr.Tags{v0, {"h", community}, {"code", "AB12CD34"}, {"nip05", "bob@ronron.example"}}, ""),
-		valid("group_chat_message", bob, 9, nostr.Tags{v0, {"h", channel1}}, "Bonjour tout le monde"),
+		msg,
 		// encrypted communities (spec § 13): content = an MLS message in base64, opaque here
 		valid("mls_message", bob, 9011, nostr.Tags{v0, {"h", channel1}, {"k", "9"}}, "AAEAAkBAc2FtcGxlIGFwcGxpY2F0aW9uIG1lc3NhZ2U="),
 		valid("mls_commit", bob, 9012, nostr.Tags{v0, {"h", community}, {"epoch", "3"}, {"add", bob.pk}, {"remove", carol.pk}}, "AAEAAQhzYW1wbGUgY29tbWl0"),
@@ -216,6 +222,7 @@ func generate() []byte {
 		valid("dm_welcome_rumor", alice, 444, nostr.Tags{v0, {"h", "r7m2k9p4x1qa"}, {"relay", "wss://chaton.example"}, {"nip05", "alice@chaton.example"}}, "AAEAA3NhbXBsZSB3ZWxjb21l"),
 		valid("dm_wake_rumor", bob, 9015, nostr.Tags{v0, {"h", "r7m2k9p4x1qa"}}, ""),
 		valid("dm_removed_rumor", alice, 9016, nostr.Tags{v0, {"h", "r7m2k9p4x1qa"}}, ""),
+		valid("community_report_rumor", carol, 1984, nostr.Tags{v0, {"h", community}, {"e", msg.ID, "spam"}, {"p", bob.pk}, {"event", string(reported)}}, "Il poste ça partout"),
 		valid("dm_mls_message", bob, 9011, nostr.Tags{v0, {"h", "r7m2k9p4x1qa"}, {"k", "14"}}, "AAEAAkBAc2FtcGxlIGRtIG1lc3NhZ2U="),
 		valid("group_metadata", relay, 39000, nostr.Tags{v0, {"d", community}, {"name", "Les chatons"}, {"private"}, {"restricted"}, {"closed"}, {"child", channel1}}, ""),
 		valid("groups_list", bob, 10009, nostr.Tags{v0, {"group", community, "wss://chaton.example"}}, ""),

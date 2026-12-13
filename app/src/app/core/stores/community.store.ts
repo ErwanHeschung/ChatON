@@ -25,6 +25,8 @@ import {
   Moderation,
   NotifyLevel,
   Permission,
+  Report,
+  ReportReason,
   RsvpStatus,
 } from '@models/Community.model';
 import { ConnectedUserStore } from '@stores/connected-user.store';
@@ -45,6 +47,8 @@ export const CommunityStore = signalStore(
     thread: null as string | null,
     /** The message my next one answers (spec § 9, Messages). */
     replyTo: null as string | null,
+    /** The message the report dialog is about. */
+    reporting: null as string | null,
     members: [] as Member[],
     error: null as CmdError['code'] | null,
     sendError: null as CmdError['code'] | null,
@@ -426,6 +430,33 @@ export const CommunityStore = signalStore(
           ).ok;
           if (ok) await loadMembers();
           return ok;
+        },
+
+        /** Opens the report dialog on message `id`: the caller opens the modal. */
+        startReport(id: string) {
+          patchState(store, { reporting: id });
+        },
+
+        /** Sends the report to the open community's moderators. */
+        async report(reason: ReportReason, note: string) {
+          const [community, message] = [store.selected(), store.reporting()];
+          return (await run('report', { community, message, reason, note })).ok;
+        },
+
+        /** Reports on the open community, if I moderate it. */
+        async reports(): Promise<Report[]> {
+          const res = await run<Report[]>('reports', { community: store.selected() });
+          return res.ok ? res.result : [];
+        },
+
+        async dismissReport(id: string) {
+          return (await run('dismiss_report', { id })).ok;
+        },
+
+        /** Deletes a reported message, in its channel. */
+        async deleteReported(r: Report) {
+          const community = store.selected();
+          return (await run('delete_message', { community, channel: r.channel, id: r.message })).ok;
         },
 
         /** Accepts the open community's rules on this device. */

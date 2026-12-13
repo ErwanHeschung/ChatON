@@ -2189,6 +2189,22 @@ async fn mentions_unreads_and_notify() {
         .unwrap();
     assert_eq!(heard(again.id).await, (true, None));
     assert_eq!(state().await, (true, 1, NotifyLevel::None));
+
+    // A report reaches the moderators, the message checked (spec § 9, Modération).
+    bob.report(&community.id, plain.id, "spam", "encore")
+        .await
+        .unwrap();
+    let report = eventually("alice gets the report", || async {
+        alice.reports(&community.id).await.ok()?.into_iter().next()
+    })
+    .await;
+    assert_eq!(
+        (report.reporter, report.author, report.text.as_str()),
+        (bob.account().pubkey, bob.account().pubkey, "Salut")
+    );
+    assert!(bob.reports(&community.id).await.unwrap().is_empty());
+    alice.dismiss_report(report.id).unwrap();
+    assert!(alice.reports(&community.id).await.unwrap().is_empty());
 }
 
 /// Step 12k (spec § 12): those who wrote to me, and my communities' members,

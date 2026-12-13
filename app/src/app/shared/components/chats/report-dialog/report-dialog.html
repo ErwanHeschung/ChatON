@@ -1,0 +1,39 @@
+<section>
+  <h2 i18n="@@report.title">Report this message</h2>
+  <p class="hint" i18n="@@report.hint">
+    Only the community's moderators get it, with the message as its author signed it.
+  </p>
+  <form class="column" (submit)="$event.preventDefault(); send(reason.value, note.value)">
+    <div class="field">
+      <label for="report-reason" i18n="@@report.reason">Reason</label>
+      <select #reason id="report-reason">
+        @for (r of reasons; track r) {
+          <option [value]="r">{{ labels[r] }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="report-note" i18n="@@report.note">Note (optional)</label>
+      <textarea #note id="report-note" rows="3" maxlength="500"></textarea>
+    </div>
+    @if (state() === 'failed') {
+      <p class="error" role="alert" i18n="@@report.failed">
+        No moderator could be reached. Try again later.
+      </p>
+    }
+    <div class="actions">
+      <button
+        type="submit"
+        class="btn btn-danger"
+        [disabled]="state() === 'sending'"
+        [attr.aria-busy]="state() === 'sending'"
+        i18n="@@report.send"
+      >
+        Report
+      </button>
+      <button type="button" class="btn btn-ghost" (click)="modal.close()" i18n="@@leave.cancel">
+        Cancel
+      </button>
+    </div>
+  </form>
+</section>

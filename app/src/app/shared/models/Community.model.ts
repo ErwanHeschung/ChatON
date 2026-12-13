@@ -84,6 +84,33 @@ export interface Community {
   emoji: { name: string; url: string }[];
 }
 
+/** A report I received, its message checked (spec § 9, Modération). */
+export interface Report {
+  id: string;
+  reporter: string;
+  reason: ReportReason;
+  note: string;
+  created_at: number;
+  /** The message, as its author signed it: it stays even if they delete it. */
+  message: string;
+  channel: string;
+  author: string;
+  text: string;
+  sent_at: number;
+}
+
+/** NIP-56's reasons. */
+export const REPORT_REASONS = [
+  'spam',
+  'profanity',
+  'nudity',
+  'impersonation',
+  'illegal',
+  'malware',
+  'other',
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
 export type NotifyLevel = 'all' | 'mentions' | 'none';
 
 /** `["role", id, name, color, attr…]`: attrs are permissions, `hoist`, `mentionable` (spec § 9). */

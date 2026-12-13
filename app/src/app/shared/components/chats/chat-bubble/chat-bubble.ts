@@ -1,5 +1,7 @@
 import { Poll } from '@models/Community.model';
 import { CommunityStore } from '@stores/community.store';
+import { ModalService } from '@services/modal.service';
+import { ReportDialog } from '@components/chats/report-dialog/report-dialog';
 import { DmStore } from '@stores/dm.store';
 import {
   ChangeDetectionStrategy,
@@ -16,6 +18,7 @@ import {
 import { AsyncPipe, DatePipe } from '@angular/common';
 import {
   LucideDownload,
+  LucideFlag,
   LucideDynamicIcon,
   LucideFile,
   LucidePencil,
@@ -65,6 +68,13 @@ import { ProfileDirective } from '@directives/profile';
 export class ChatBubble {
   protected readonly media = inject(MediaService);
   private readonly dm = inject(DmStore);
+  private readonly modal = inject(ModalService);
+
+  /** Someone else's channel message: to the moderators (spec § 9, Modération). */
+  protected report(): void {
+    this.community.startReport(this.message().id);
+    this.modal.open(ReportDialog);
+  }
   protected pollEnded(poll: Poll): boolean {
     return !!poll.ends_at && poll.ends_at * 1000 < Date.now();
   }
@@ -138,6 +148,7 @@ export class ChatBubble {
     edit: LucidePencil,
     thread: LucideMessagesSquare,
     calendar: LucideCalendarDays,
+    report: LucideFlag,
   };
 
   /** Enter saves (a changed, non-empty text), Escape gives up; Shift+Enter is a new line. */

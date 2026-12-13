@@ -23,6 +23,7 @@ pub mod presence;
 pub mod preview;
 pub mod push;
 pub mod reads;
+pub mod report;
 pub mod room;
 pub mod search;
 pub mod session;

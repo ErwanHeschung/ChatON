@@ -75,6 +75,7 @@ Les vecteurs sont signés avec `aux_rand` = 32 octets nuls (BIP-340). En product
 | **9010** | **Épingles d'un salon** : la liste entière (propre à ChatON, § 9, « Messages ») | — | oui | 12 |
 | 1018 | Vote à un sondage, dans un `9011` (§ 9, « Messages ») | 88 | oui | 14 |
 | 31925 | Réponse à un événement, dans un `9011` (§ 9, « Messages ») | 52 | oui | 14 |
+| 1984 | Signalement d'un message à la modération (« rumeur » dans un gift wrap, § 9, « Modération ») | 56 | **non** | 14 |
 | **39005** | **Messages épinglés d'un salon** (propre à ChatON). **Signé par le relais**. Plus publié depuis l'étape 13c (§ 13) | — | oui (relais) | 12 |
 | 10009 | Mes communautés (`group`) | 51 | oui | 6 |
 | **9011**, **9012**, **9013** | **Communauté chiffrée** : message, changement et état d'un groupe MLS (§ 13) ; aussi pour les salons de MP (§ 15) | — | oui | 13 |
@@ -433,6 +434,7 @@ Le `9002` d'une communauté peut porter `["rules", <texte>]`, chiffré avec la c
 | une invitation (`9009`) | son auteur, ou `manage_invites` (« Invitations ») |
 | autre chose | personne : le journal ne s'efface pas |
 
+- **Signaler** : un membre signale un message de salon par une rumeur `1984` (NIP-56) dans un gift wrap (§ 5), une par membre qui a `manage_messages` dans la communauté (propriétaire compris, sans les exceptions de salon) : `["h", C], ["e", <id du message>, <motif>], ["p", <auteur du message>], ["event", <le message>]` (vecteur `community_report_rumor`). Le motif est celui de NIP-56 : `nudity`, `malware`, `profanity`, `illegal`, `spam`, `impersonation` ou `other`. `event` porte le `9` tel que signé par son auteur (JSON NIP-01), tel qu'il est sorti du `9011` : la modération le vérifie elle-même, celui qui signale ne peut pas le falsifier, et il reste lisible si son auteur le supprime. `content` : la remarque de celui qui signale, 512 octets au plus. Le relais ne voit rien passer. À la réception, le client écarte un signalement dont le sceau n'est pas signé par l'auteur de la rumeur, qui ne vient pas d'un membre de C, ou dont le message ne vérifie pas (signature, kind `9`, `h` = un salon de C, `e` et `p` qui lui correspondent). Il les présente à ceux qui ont `manage_messages`, avec de quoi supprimer le message ou classer le signalement (classé : sur cet appareil seulement).
 - **Journal** : avec `view_audit_log`, un client lit les `9000`, `9001`, `9002`, `9005`, `9007`, `9008` et `9022` de la communauté et de ses salons (« Lecture ») et les présente comme un journal. Ceux que le relais signe lui-même (un membre qui entre ou part) n'y figurent pas.
 
 ### Invitations

@@ -20,6 +20,7 @@ use chaton_core::network::Instance;
 use chaton_core::nostr::prelude::{EventId, PublicKey, Timestamp};
 use chaton_core::presence::Status;
 use chaton_core::reads::NotifyLevel;
+use chaton_core::report::Report;
 use chaton_core::session::{Account, Conversation, Peer, Session};
 use chaton_core::voice::{ScreenSource, VoiceState};
 use serde::Serialize;
@@ -873,6 +874,31 @@ async fn delete_message(
         .await?)
 }
 
+/// Reports a channel message to the community's moderators (spec § 9, Modération).
+#[tauri::command]
+async fn report(
+    state: State<'_, App>,
+    community: String,
+    message: EventId,
+    reason: String,
+    note: String,
+) -> Res<()> {
+    Ok(session(&state)
+        .await?
+        .report(&community, message, &reason, &note)
+        .await?)
+}
+
+#[tauri::command]
+async fn reports(state: State<'_, App>, community: String) -> Res<Vec<Report>> {
+    Ok(session(&state).await?.reports(&community).await?)
+}
+
+#[tauri::command]
+async fn dismiss_report(state: State<'_, App>, id: EventId) -> Res<()> {
+    Ok(session(&state).await?.dismiss_report(id)?)
+}
+
 /// A file sent by the UI: raw bytes as the IPC body (no JSON), and its
 /// metadata as a query string in the `x-meta` header (`name`, `mime`, ids).
 struct Upload {
@@ -1342,6 +1368,9 @@ pub fn run() {
             channel_messages,
             send_channel,
             delete_message,
+            report,
+            reports,
+            dismiss_report,
             send_dm_file,
             send_channel_file,
             set_profile_picture,
