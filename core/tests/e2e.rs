@@ -598,13 +598,14 @@ async fn in_group(s: &Session, group: &str, who: &Session) {
     .await;
 }
 
-/// Polls `f` until it returns `Some`, for at most 5 s.
+/// Polls `f` until it returns `Some`, for at most 20 s: a loaded machine
+/// (CI, a build alongside) can take well over 5 s for a voice step.
 async fn eventually<T, F, Fut>(what: &str, f: F) -> T
 where
     F: Fn() -> Fut,
     Fut: std::future::Future<Output = Option<T>>,
 {
-    for _ in 0..50 {
+    for _ in 0..200 {
         if let Some(v) = f().await {
             return v;
         }
