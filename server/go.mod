@@ -1,6 +1,6 @@
 module github.com/ErwanHeschung/ChatON/server
 
-go 1.26.11
+go 1.26.12
 
 require (
 	fiatjaf.com/nostr v0.0.0-20261109232600-26892fc52a80
