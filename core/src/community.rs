@@ -1227,9 +1227,12 @@ impl Session {
             Tag::event(id),
             Tag::parse(["status", status])?,
         ];
-        self.seal_event(community, channel, crate::calendar::RSVP, tags, "")
-            .await
-            .map(drop)
+        let mine = Filter::new().kind(crate::calendar::RSVP).event(id);
+        let at = self.after_mine(mine).await?;
+        let mut all = vec![Tag::parse(["h", channel])?];
+        all.extend(tags);
+        let answer = event::builder(crate::calendar::RSVP, all, "")?.custom_created_at(at);
+        self.send_sealed(community, channel, answer).await.map(drop)
     }
 
     /// The events of `community` not over yet, in the channels I read, soonest first.
@@ -1255,13 +1258,30 @@ impl Session {
         poll: EventId,
         choices: &[String],
     ) -> Result<()> {
-        let mut tags = vec![Tag::event(poll)];
+        let mut tags = vec![Tag::parse(["h", channel])?, Tag::event(poll)];
         for c in choices {
             tags.push(Tag::parse(["response", c])?);
         }
-        self.seal_event(community, channel, crate::poll::VOTE, tags, "")
-            .await
-            .map(drop)
+        let at = self
+            .after_mine(Filter::new().kind(crate::poll::VOTE).event(poll))
+            .await?;
+        let vote = event::builder(crate::poll::VOTE, tags, "")?.custom_created_at(at);
+        self.send_sealed(community, channel, vote).await.map(drop)
+    }
+
+    /// Now, or a second after my latest event matching `filter`: where the
+    /// latest of mine wins, a second one in the same second would tie, and
+    /// ties go to the larger id, so to either.
+    async fn after_mine(&self, filter: Filter) -> Result<Timestamp> {
+        let mine = filter.author(self.account().pubkey).limit(1);
+        let after = self
+            .client
+            .database()
+            .query(mine)
+            .await?
+            .first()
+            .map_or(0, |e| e.created_at.as_secs() + 1);
+        Ok(Timestamp::from(Timestamp::now().as_secs().max(after)))
     }
 
     /// Replaces the text of my message `id` of `channel` with `text`, and its
@@ -2382,21 +2402,12 @@ impl Session {
             tag.extend(r.attrs.iter().map(String::as_str));
             tags.push(Tag::parse(tag)?);
         }
-        // Dated after my last 9002 here: two edits in the same second could
-        // otherwise make the same event twice, and the relay drops the second.
+        // Two edits in the same second could otherwise make the same event
+        // twice, and the relay drops the second.
         let last = Filter::new()
-            .author(self.account().pubkey)
             .kind(Kind::GroupEditMetadata)
-            .custom_tag(SingleLetterTag::LOWERCASE_H, community)
-            .limit(1);
-        let after = self
-            .client
-            .database()
-            .query(last)
-            .await?
-            .first()
-            .map_or(0, |e| e.created_at.as_secs() + 1);
-        let at = Timestamp::from(Timestamp::now().as_secs().max(after));
+            .custom_tag(SingleLetterTag::LOWERCASE_H, community);
+        let at = self.after_mine(last).await?;
         tags.insert(0, Tag::parse(["h", community])?);
         let ev = event::builder(Kind::GroupEditMetadata, tags, "")?
             .custom_created_at(at)
