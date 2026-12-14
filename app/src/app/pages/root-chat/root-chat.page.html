@@ -34,6 +34,18 @@
       (pin)="community.setPinned($event.id, $event.pinned)"
       (thread)="community.openThread($event)"
     >
+      @if (onStage()) {
+        <app-call-stage stage />
+      }
+      @if (!user.online()) {
+        <p banner class="thread-bar offline" role="status">
+          <svg [lucideIcon]="offlineIcon" size="16"></svg>
+          <span i18n="@@relay.offline"
+            >Offline: your instance isn't answering. Trying again; your messages are still
+            here.</span
+          >
+        </p>
+      }
       @if (inChannel() && community.thread()) {
         <p banner class="thread-bar" role="status">
           <svg [lucideIcon]="threadIcon" size="16"></svg>

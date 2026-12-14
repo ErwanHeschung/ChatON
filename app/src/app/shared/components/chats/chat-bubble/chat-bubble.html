@@ -3,6 +3,9 @@
     <svg [lucideIcon]="call.ended ? icons.callEnded : icons.call" size="14"></svg>
     @if (call.ended) {
       <span i18n="@@call.ended">Call ended</span>
+      @if (call.length; as length) {
+        <span>· {{ length }}</span>
+      }
     } @else if (message().mine) {
       <span i18n="@@call.started-mine">You started a call</span>
     } @else {

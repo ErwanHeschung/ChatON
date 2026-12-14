@@ -57,3 +57,10 @@
     animation: fade-out var(--duration-fast) var(--ease-in) forwards;
   }
 }
+
+// Ringing: a ring breathes around whoever is being called.
+@keyframes calling {
+  50% {
+    box-shadow: 0 0 0 6px var(--border-strong);
+  }
+}

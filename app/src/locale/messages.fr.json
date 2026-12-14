@@ -700,6 +700,9 @@
     "appearance.wallpaper-hint": "Derrière toute l’app, sur cet appareil seulement. Personne d’autre ne la voit.",
     "appearance.wallpaper-error": "Impossible d’utiliser cette image. Essaie une autre, ou une plus légère.",
     "appearance.veil": "Surfaces",
-    "appearance.blur": "Flou"
+    "appearance.blur": "Flou",
+    "relay.offline": "Hors ligne : votre instance ne répond pas. Nouvel essai en cours ; vos messages sont toujours là.",
+    "voice.encrypted": "Chiffré de bout en bout",
+    "screen.watch-short": "Regarder"
   }
 }

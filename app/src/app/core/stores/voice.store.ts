@@ -11,7 +11,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { CmdError } from '@models/Auth.model';
 import { DmMessage, roomKey } from '@models/Dm.model';
-import { ScreenSource, VoiceState, VoiceUpdate } from '@models/Voice.model';
+import { clock, ScreenSource, VoiceState, VoiceUpdate } from '@models/Voice.model';
 import { ConnectedUserStore } from '@stores/connected-user.store';
 import { ShellService } from '@services/shell.service';
 
@@ -33,6 +33,9 @@ export const VoiceStore = signalStore(
     canShare: false,
     /** Screens and windows to pick from; null: no picker open. */
     sources: null as ScreenSource[] | null,
+    /** When I joined the room I'm in (ms), and now, ticking each second while I'm in one. */
+    since: null as number | null,
+    now: 0,
   }),
   withComputed((store, user = inject(ConnectedUserStore)) => {
     const target = computed(() => store.state()?.target);
@@ -44,6 +47,8 @@ export const VoiceStore = signalStore(
         const t = target();
         return t?.type === 'channel' ? t.channel : null;
       }),
+      /** How long I've been in, as on a phone: 4:07, 1:02:09. */
+      elapsed: computed(() => clock((store.now() - (store.since() ?? store.now())) / 1000)),
       /** The call I'm in: its conversation (`roomKey`) and id. */
       call: computed(() => {
         const t = target();
@@ -58,6 +63,20 @@ export const VoiceStore = signalStore(
     /** The last join, for Retry. */
     let last: [string, Record<string, unknown>] | null = null;
 
+    let clock: ReturnType<typeof setInterval> | undefined;
+    /** The room I'm in; a new room restarts the clock. */
+    const setState = (state: VoiceState | null) => {
+      const room = (s: VoiceState | null) => (s ? JSON.stringify(s.target) : null);
+      if (room(state) === room(store.state())) {
+        patchState(store, { state });
+        return;
+      }
+      clearInterval(clock);
+      const now = Date.now();
+      patchState(store, { state, since: state ? now : null, now });
+      if (state) clock = setInterval(() => patchState(store, { now: Date.now() }), 1000);
+    };
+
     const stopRing = () => {
       clearTimeout(ringTimer);
       patchState(store, { ring: null });
@@ -68,7 +87,7 @@ export const VoiceStore = signalStore(
       last = [command, args];
       patchState(store, { busy: true, error: null });
       try {
-        patchState(store, { state: await invoke<VoiceState>(command, args) });
+        setState(await invoke<VoiceState>(command, args));
       } catch (e) {
         patchState(store, { error: code(e) });
       } finally {
@@ -78,7 +97,7 @@ export const VoiceStore = signalStore(
 
     const set = async (command: string, args: Record<string, unknown>) => {
       try {
-        patchState(store, { state: await invoke<VoiceState>(command, args) });
+        setState(await invoke<VoiceState>(command, args));
       } catch (e) {
         patchState(store, { error: code(e) });
       }
@@ -124,7 +143,8 @@ export const VoiceStore = signalStore(
       async leave() {
         patchState(store, { busy: true });
         await invoke('leave_voice').catch((e: unknown) => patchState(store, { error: code(e) }));
-        patchState(store, { state: null, busy: false });
+        setState(null);
+        patchState(store, { busy: false });
       },
 
       toggleMute() {
@@ -190,7 +210,8 @@ export const VoiceStore = signalStore(
 
       onUpdate(update: VoiceUpdate) {
         if (update.type === 'voice') {
-          patchState(store, update.state ? { state: update.state, error: null } : { state: null });
+          setState(update.state);
+          if (update.state) patchState(store, { error: null });
           return;
         }
         if (update.type === 'voice_move') {

@@ -157,3 +157,18 @@ h1 {
   display: inline-flex;
   flex: none;
 }
+
+// In this call: green, it's me on air (the green rule), and for how long.
+.on-call {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background-color: var(--accent-subtle);
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--control-sm);
+}

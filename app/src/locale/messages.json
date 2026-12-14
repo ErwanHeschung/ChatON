@@ -14,6 +14,7 @@
     "not-found-title": "404",
     "not-found-description": " This page was deleted or moved. Must have been the wind. ",
     "not-found-button": " Take me home ",
+    "relay.offline": "Offline: your instance isn't answering. Trying again; your messages are still here.",
     "thread.title": "Thread",
     "thread.back": " Back to the channel ",
     "forum.title": "Topic title",
@@ -696,6 +697,8 @@
     "presence.dnd": "Do not disturb",
     "presence.invisible": "Invisible",
     "presence.offline": "Offline",
-    "channel.slowmode-off": "Off"
+    "channel.slowmode-off": "Off",
+    "voice.encrypted": "End-to-end encrypted",
+    "screen.watch-short": "Watch"
   }
 }

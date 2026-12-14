@@ -13,6 +13,7 @@ import {
   LucideLogOut,
   LucideMessagesSquare,
   LucideScrollText,
+  LucideWifiOff,
 } from '@lucide/angular';
 import { DatePipe } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
@@ -27,6 +28,7 @@ import { UsersList } from '@components/users/users-list/users-list';
 import { Settings } from '@components/settings/settings';
 import { ServerSettings } from '@components/servers/server-settings/server-settings';
 import { CallBanner } from '@components/voice/call-banner/call-banner';
+import { CallStage } from '@components/voice/call-stage/call-stage';
 import { ScreenStage } from '@components/voice/screen-stage/screen-stage';
 import { VoiceBar } from '@components/voice/voice-bar/voice-bar';
 import { RulesDialog } from '@components/servers/rules-dialog/rules-dialog';
@@ -36,6 +38,7 @@ import { ChatLayout } from '@layouts/chat/chat.layout';
 import { Attachment } from '@models/Media.model';
 import { EVERYONE, Permission } from '@models/Community.model';
 import { handleText } from '@models/Dm.model';
+import { clock } from '@models/Voice.model';
 import { MentionCandidate, Message, MessageStatus } from '@models/Message.model';
 import { CommunityStore } from '@stores/community.store';
 import { ConnectedUserStore } from '@stores/connected-user.store';
@@ -60,6 +63,7 @@ import { VoiceStore } from '@stores/voice.store';
     VoiceBar,
     CallBanner,
     ScreenStage,
+    CallStage,
     RequestBanner,
     KeyBanner,
     Network,
@@ -73,10 +77,17 @@ export class RootChat {
   protected readonly shell = inject(ShellService);
   public readonly community = inject(CommunityStore);
   protected readonly modal = inject(ModalService);
-  private readonly user = inject(ConnectedUserStore);
+  protected readonly user = inject(ConnectedUserStore);
   protected readonly voice = inject(VoiceStore);
 
   public readonly inChannel = computed(() => this.community.channel() !== null);
+  /** The room I'm talking in sits atop its conversation, or its community's channels. */
+  protected readonly onStage = computed(() => {
+    const target = this.voice.state()?.target;
+    if (target?.type === 'call')
+      return !this.inChannel() && this.voice.call()?.key === this.dm.selected();
+    return !!target && this.inChannel() && this.community.selected() === target.community;
+  });
   /** A forum channel, its threads closed: topics, and a form for a new one (spec § 9, Forum). */
   protected readonly forum = computed(
     () =>
@@ -101,6 +112,7 @@ export class RootChat {
   protected readonly rulesDialog = RulesDialog;
   protected readonly out = LucideLogOut;
   protected readonly threadIcon = LucideMessagesSquare;
+  protected readonly offlineIcon = LucideWifiOff;
 
   constructor() {
     // A message asked for in a thread opens it; one in the channel leaves the thread.
@@ -150,6 +162,9 @@ export class RootChat {
       const messages = this.dm.messages().filter((m) => !m.expires_at || m.expires_at > now);
       // A call can be joined until its end arrives, unless I'm in it.
       const ended = new Set(messages.filter((m) => m.call?.ended).map((m) => m.call?.id));
+      const started = new Map(
+        messages.filter((m) => m.call && !m.call.ended).map((m) => [m.call?.id, m.created_at]),
+      );
       const current = this.voice.call()?.id;
       const seen = this.seen();
       return [...messages].reverse().map((m) => ({
@@ -163,6 +178,10 @@ export class RootChat {
         call: m.call && {
           ...m.call,
           joinable: !m.call.ended && !ended.has(m.call.id) && current !== m.call.id,
+          length:
+            m.call.ended && started.has(m.call.id)
+              ? clock(m.created_at - (started.get(m.call.id) ?? 0))
+              : null,
         },
       }));
     }

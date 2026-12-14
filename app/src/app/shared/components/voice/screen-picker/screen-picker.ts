@@ -4,6 +4,19 @@ import { ScreenSource } from '@models/Voice.model';
 import { ModalService } from '@services/modal.service';
 import { VoiceStore } from '@stores/voice.store';
 
+/** Shares my screen, or stops: the picker opens when core lists what to share. */
+export async function toggleShare(
+  voice: InstanceType<typeof VoiceStore>,
+  modal: ModalService,
+): Promise<void> {
+  if (voice.sharingMe()) {
+    await voice.stopShare();
+    return;
+  }
+  await voice.share();
+  if (voice.sources()) modal.open(ScreenPicker);
+}
+
 /** Share screen → which screen or window (where the OS has no picker of its own). */
 @Component({
   selector: 'app-screen-picker',

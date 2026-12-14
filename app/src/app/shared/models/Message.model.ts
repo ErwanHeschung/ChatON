@@ -15,8 +15,11 @@ export interface Message {
   subject?: string | null;
   /** Disappearing messages set to this many seconds, 0 = off. */
   timer?: number | null;
-  /** A call started or ended: a note. `joinable`: started, not ended, and I'm not in it. */
-  call?: { id: string; ended: boolean; joinable: boolean } | null;
+  /**
+   * A call started or ended: a note. `joinable`: started, not ended, and I'm not in it.
+   * `length`: on its end, from the invite to the end (4:07), when both are here.
+   */
+  call?: { id: string; ended: boolean; joinable: boolean; length?: string | null } | null;
   /** My DM that every other member has read: shows "Read". */
   seen?: boolean;
   /** Sent by me: my name shows in green. */
