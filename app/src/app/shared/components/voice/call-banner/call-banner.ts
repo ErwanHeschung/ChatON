@@ -9,20 +9,24 @@ import {
   inject,
 } from '@angular/core';
 import { LucideDynamicIcon, LucidePhone, LucidePhoneOff } from '@lucide/angular';
-import { UserCard } from '@components/users/user-card/user-card';
+import { Avatar } from '@components/avatar/avatar';
+import { Router } from '@angular/router';
+import { roomKey, splitHandle } from '@models/Dm.model';
+import { ROUTES } from '@app/app.routes';
+import { ShellService } from '@services/shell.service';
 import { UserShort } from '@models/User.model';
 import { ConnectedUserStore } from '@stores/connected-user.store';
 import { DmStore } from '@stores/dm.store';
 import { VoiceStore } from '@stores/voice.store';
 
 /**
- * Someone calls me: who, Answer, Decline. Floats at the top until it stops ringing.
+ * Someone calls me: who, Answer, Decline. A card at the top until it stops ringing.
  * Takes the focus (not on a button: a keystroke meant for the composer must not answer),
  * Escape declines, and the focus goes back where it was.
  */
 @Component({
   selector: 'app-call-banner',
-  imports: [LucideDynamicIcon, UserCard],
+  imports: [LucideDynamicIcon, Avatar],
   templateUrl: './call-banner.html',
   styleUrl: './call-banner.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,6 +41,8 @@ export class CallBanner {
   protected readonly voice = inject(VoiceStore);
   private readonly dm = inject(DmStore);
   private readonly user = inject(ConnectedUserStore);
+  private readonly router = inject(Router);
+  private readonly shell = inject(ShellService);
   protected readonly icons = { answer: LucidePhone, decline: LucidePhoneOff };
 
   protected readonly caller = computed<UserShort | null>(() => {
@@ -45,6 +51,9 @@ export class CallBanner {
       ? { id: sender, username: this.dm.label(sender), picture: this.dm.peers()[sender]?.picture }
       : null;
   });
+
+  /** Name and instance apart: erwan@a.fr is not erwan@b.fr. */
+  protected readonly handle = computed(() => splitHandle(this.caller()?.username ?? ''));
 
   private readonly room = computed(() => this.voice.ring()?.message.room ?? []);
 
@@ -80,8 +89,14 @@ export class CallBanner {
     });
   }
 
-  public answer(): void {
+  /** Joins, and opens the call's conversation: its stage is there. */
+  public async answer(): Promise<void> {
     const message = this.voice.ring()?.message;
-    if (message?.call) void this.voice.joinCall(message.room, message.call.id);
+    if (!message?.call) return;
+    const joining = this.voice.joinCall(message.room, message.call.id);
+    await this.router.navigate([ROUTES.CHAT, ROUTES.DMS]);
+    await this.dm.select(roomKey(message.room));
+    this.shell.openChat();
+    await joining;
   }
 }

@@ -1503,6 +1503,7 @@ async fn two_instances_requests_blocks_and_a_move() {
     // Bob restarts (nothing in memory) and replies: found through her 10050.
     bob.close().await;
     let bob = Arc::new(Session::open(&bob_dir).await.unwrap().unwrap());
+    bob.stay_online().await;
     let mut bob_rx = listen(bob.clone());
     let alice = Arc::new(alice);
     let mut alice_rx = listen(alice.clone());
@@ -1553,6 +1554,7 @@ async fn two_instances_requests_blocks_and_a_move() {
     assert_eq!(moved.handle, format!("{new_name}@{host_b}"));
     alice.close().await;
     let alice = Arc::new(Session::open(&alice_dir).await.unwrap().unwrap());
+    alice.stay_online().await;
     assert_eq!(alice.account().handle, moved.handle);
     assert_eq!(
         alice.messages(&[to_bob.pubkey]).await.unwrap().len(),
@@ -2569,6 +2571,7 @@ async fn mls_groups_follow_members() {
     bob.close().await;
     drop(bob);
     let bob = Arc::new(Session::open(&bob_dir).await.unwrap().unwrap());
+    bob.stay_online().await;
     assert_eq!(
         bob.encrypted_members(&c).unwrap(),
         sorted(vec![key(&alice), key(&bob)])

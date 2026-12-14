@@ -41,6 +41,17 @@
   }
 }
 
+// Offline: shown after a moment, so a start that connects at once doesn't flash it.
+.offline {
+  animation: appear var(--duration-base) var(--ease-out) 2s both;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 // A forum: a title and a text open a topic; answers go in its thread.
 .new-topic {
   display: flex;

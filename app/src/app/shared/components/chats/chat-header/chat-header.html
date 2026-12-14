@@ -59,16 +59,22 @@
   </div>
 
   @if (view.kind !== 'channel') {
-    @let inCall = voice.call()?.key === dm.selected();
-    <button
-      type="button"
-      class="btn btn-ghost btn-icon btn-sm"
-      [disabled]="inCall || voice.busy()"
-      (click)="voice.startCall(dm.room())"
-      [attr.title]="inCall ? inCallTitle : callTitle"
-    >
-      <svg [lucideIcon]="icons.call" size="20"></svg>
-    </button>
+    @if (voice.call()?.key === dm.selected()) {
+      <p class="on-call" [title]="inCallTitle">
+        <svg [lucideIcon]="icons.call" size="16"></svg>
+        <time>{{ voice.elapsed() }}</time>
+      </p>
+    } @else {
+      <button
+        type="button"
+        class="btn btn-ghost btn-icon btn-sm"
+        [disabled]="voice.busy()"
+        (click)="voice.startCall(dm.room())"
+        [attr.title]="callTitle"
+      >
+        <svg [lucideIcon]="icons.call" size="20"></svg>
+      </button>
+    }
   }
   @if (view.kind === 'channel') {
     <button

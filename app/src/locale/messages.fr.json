@@ -619,14 +619,8 @@
     "safety.hint": " Comparez-le avec le sien, en personne ou en appel. Mêmes chiffres : c'est bien la bonne personne. ",
     "group.leave": "Quitter le groupe",
     "chat.left-group": "Vous n'êtes plus dans ce groupe : vous pouvez lire, pas écrire.",
-    "landing.title": "Vos communautés.{$LINE_BREAK}Vos clés.",
+    "landing.title": "Vos communautés.{$LINE_BREAK}{$START_TAG_SPAN}Vos clés.{$CLOSE_TAG_SPAN}",
     "landing.lede": "ChatON est une messagerie pour les communautés : salons, vocal et messages privés. Votre compte est une clé qui vous appartient : changez d’instance sans changer d’identité.",
-    "landing.fact-key": "Une identité qui vous appartient",
-    "landing.fact-key-text": "Votre compte est une paire de clés, pas un identifiant. Aucune instance ne le possède.",
-    "landing.fact-e2e": "Des messages privés qui le restent",
-    "landing.fact-e2e-text": "Ils sont chiffrés de bout en bout : votre instance ne peut pas les lire.",
-    "landing.fact-host": "Des instances qui se parlent",
-    "landing.fact-host-text": "Hébergez-en une sur un petit serveur ou un Raspberry Pi, et joignez les gens de toutes les autres.",
     "activity.title": "Activité",
     "activity.empty": "Vous êtes à jour",
     "activity.empty-hint": "Les mentions, les salons non lus et les nouveaux messages privés arrivent ici.",
@@ -706,6 +700,9 @@
     "appearance.wallpaper-hint": "Derrière toute l’app, sur cet appareil seulement. Personne d’autre ne la voit.",
     "appearance.wallpaper-error": "Impossible d’utiliser cette image. Essaie une autre, ou une plus légère.",
     "appearance.veil": "Surfaces",
-    "appearance.blur": "Flou"
+    "appearance.blur": "Flou",
+    "relay.offline": "Hors ligne : votre instance ne répond pas. Nouvel essai en cours ; vos messages sont toujours là.",
+    "voice.encrypted": "Chiffré de bout en bout",
+    "screen.watch-short": "Regarder"
   }
 }

@@ -1,6 +1,16 @@
 @if (caller(); as caller) {
+  <span class="ring">
+    <app-avatar
+      [picture]="caller.picture"
+      [name]="caller.username"
+      [seed]="caller.id"
+      size="xl"
+    ></app-avatar>
+  </span>
   <div class="who" id="call-who">
-    <app-user-card [user]="caller" size="md"></app-user-card>
+    <p class="name">
+      {{ handle()[0] }}<span class="instance">{{ handle()[1] }}</span>
+    </p>
     <p class="what">
       @if (group(); as group) {
         <ng-container i18n="@@call.ringing-group">calls you in “{{ group }}”</ng-container>

@@ -2,6 +2,14 @@ import { DmMessage } from '@models/Dm.model';
 
 // Shapes returned by core (`voice::*`). Keys are hex.
 
+/** A call's length as on a phone: 4:07, 1:02:09. */
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
 /** Where I'm talking: a community's voice channel, or a DM call. */
 export type VoiceTarget =
   | { type: 'channel'; community: string; channel: string }

@@ -1,0 +1,165 @@
+// The room, sunk into the top of the sheet: the conversation goes on below it.
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-6);
+  max-height: 50%;
+  padding: var(--space-4) var(--space-4) var(--space-6);
+  overflow: auto;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--surface-panel);
+  animation: rise-in var(--duration-base) var(--ease-out);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-4);
+  width: 100%;
+  color: var(--content-secondary);
+  font-size: var(--text-sm);
+
+  p {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0;
+  }
+}
+
+.place {
+  color: var(--content-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.time {
+  color: var(--content-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-6) var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: calc(var(--avatar-xl) + var(--space-8));
+  animation: pop var(--duration-base) var(--ease-out);
+}
+
+.person {
+  position: relative;
+  display: flex;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: none;
+  cursor: pointer;
+}
+
+// Who speaks: the ring of the channel list, thicker at this size.
+.ring {
+  display: inline-flex;
+  border-radius: var(--radius-full);
+  transition: box-shadow var(--duration-fast) var(--ease-out) var(--speaking-hold);
+
+  &.on {
+    box-shadow:
+      0 0 0 3px var(--surface-panel),
+      0 0 0 6px var(--accent);
+    transition-delay: 0s;
+  }
+}
+
+// Sharing a screen: on the avatar's bottom edge, like a stream's tag.
+.live {
+  position: absolute;
+  bottom: calc(-1 * var(--space-2));
+  left: 50%;
+  translate: -50% 0;
+}
+
+// My microphone off: a coral badge on my tile.
+.muted {
+  position: absolute;
+  right: calc(-1 * var(--space-1));
+  bottom: calc(-1 * var(--space-1));
+  display: flex;
+  padding: var(--space-1);
+  border: 2px solid var(--surface-panel);
+  border-radius: var(--radius-full);
+  background-color: var(--surface-raised);
+  color: var(--danger);
+}
+
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--content-primary);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instance {
+  color: var(--content-secondary);
+}
+
+// Called, not in yet: dimmed, and the ring breathes while it rings.
+.waiting {
+  .ring {
+    opacity: 0.5;
+    animation: calling 1.6s var(--ease-out) infinite;
+  }
+
+  .name {
+    color: var(--content-secondary);
+  }
+}
+
+.controls {
+  display: flex;
+  gap: var(--space-3);
+
+  .btn {
+    border-radius: var(--radius-full);
+  }
+}
+
+// Off is a warning, not a selection: coral rather than the green of aria-pressed.
+.btn[aria-pressed='true'] {
+  border-color: var(--danger-border);
+  background-color: var(--danger-subtle);
+  color: var(--danger);
+}
+
+// Sharing is on, not off: green.
+.btn.share[aria-pressed='true'] {
+  border-color: var(--accent);
+  background-color: var(--accent-subtle);
+  color: var(--accent-text);
+}
+
+// Leaving is the one red button, found without looking.
+.btn.hang-up {
+  border-color: var(--danger);
+  background-color: var(--danger);
+  color: var(--surface-frame);
+
+  &:hover:not(:disabled) {
+    background-color: var(--danger);
+    filter: brightness(1.1);
+  }
+}

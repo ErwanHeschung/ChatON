@@ -476,6 +476,10 @@ impl std::fmt::Display for Invite {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Update {
+    /// My relay connected, or dropped (nostr-sdk reconnects by itself).
+    Relay {
+        online: bool,
+    },
     Dm {
         message: crate::dm::Message,
         /// From a room where I never wrote: don't notify.

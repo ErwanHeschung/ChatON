@@ -1,51 +1,64 @@
 <app-public-layout>
+  <!-- Decoration: the Network tab's map, with made-up instances talking to each other. -->
+  @if (base(); as base) {
+    @let map = world()!;
+    <div class="map" aria-hidden="true">
+      <img class="base" [src]="base" alt="" />
+      <svg class="live" [attr.viewBox]="map.VIEW.join(' ')">
+        @for (d of routes(); track $index) {
+          <g class="link">
+            <path class="route" [attr.d]="d" />
+            <path class="tail" pathLength="1" [attr.d]="d" [style.--k]="$index" />
+            <path class="head" pathLength="1" [attr.d]="d" [style.--k]="$index" />
+          </g>
+        }
+        @for (m of markers(); track m.domain; let k = $index) {
+          <g
+            class="marker"
+            [class.lit]="k === lit()"
+            [attr.transform]="'translate(' + m.x + ' ' + m.y + ')'"
+          >
+            <!-- Recreated each time it lights: its ring plays again. -->
+            @if (k === lit()) {
+              <circle class="ping" r="4" />
+            }
+            <circle class="dot" r="3.4" />
+          </g>
+        }
+      </svg>
+      <!-- The lit instance's name, as a chip pinned to its dot. Recreated each turn: it pops in. -->
+      @for (m of [markers()[lit()]]; track m.domain) {
+        <span class="pin" [style.left.%]="m.x / 10" [style.top.%]="(m.y / map.VIEW[3]) * 100">{{
+          m.domain
+        }}</span>
+      }
+    </div>
+  }
+
   <header class="top">
     <img class="brand" ngSrc="/ChatON.svg" width="1004" height="338" alt="ChatON" />
     <app-language-toggle></app-language-toggle>
   </header>
 
   <main class="hero">
-    <div class="copy">
-      <h1 i18n="@@landing.title">Your communities.<br />Your keys.</h1>
-      <p class="lede" i18n="@@landing.lede">
-        ChatON is a messenger for communities: channels, voice and private messages. Your account is
-        a key you own, so you can change instances and keep who you are.
-      </p>
+    <h1 i18n="@@landing.title">Your communities.<br /><span>Your keys.</span></h1>
+    <p class="lede" i18n="@@landing.lede">
+      ChatON is a messenger for communities: channels, voice and private messages. Your account is a
+      key you own, so you can change instances and keep who you are.
+    </p>
 
-      <div class="buttons">
-        <button class="btn btn-primary btn-lg" (click)="openRegister()" i18n="@@landing.register">
-          Register
-        </button>
-        <button class="btn btn-lg" (click)="openLinkJoin()" i18n="@@landing.link">
-          Sign in with another device
-        </button>
-        <button class="btn btn-ghost btn-lg" (click)="openLogin()" i18n="@@landing.import">
-          Import a key
-        </button>
-      </div>
+    <button class="btn btn-primary btn-lg cta" (click)="openRegister()" i18n="@@landing.register">
+      Register
+    </button>
+    <!-- Already have an account: two quieter ways in. -->
+    <div class="returning">
+      <button class="btn btn-ghost" (click)="openLinkJoin()" i18n="@@landing.link">
+        Sign in with another device
+      </button>
+      <span class="dot" aria-hidden="true"></span>
+      <button class="btn btn-ghost" (click)="openLogin()" i18n="@@landing.import">
+        Import a key
+      </button>
     </div>
-
-    <img class="logo" ngSrc="/chatON-logo.svg" width="500" height="500" alt="" />
-
-    <dl class="facts">
-      <div>
-        <dt i18n="@@landing.fact-key">An identity that's yours</dt>
-        <dd i18n="@@landing.fact-key-text">
-          Your account is a key pair, not a login. No instance owns it.
-        </dd>
-      </div>
-      <div>
-        <dt i18n="@@landing.fact-e2e">Private messages stay private</dt>
-        <dd i18n="@@landing.fact-e2e-text">
-          They're end-to-end encrypted: your instance can't read them.
-        </dd>
-      </div>
-      <div>
-        <dt i18n="@@landing.fact-host">Instances that talk to each other</dt>
-        <dd i18n="@@landing.fact-host-text">
-          Host one on a small server or a Raspberry Pi, and reach people on every other.
-        </dd>
-      </div>
-    </dl>
   </main>
 </app-public-layout>

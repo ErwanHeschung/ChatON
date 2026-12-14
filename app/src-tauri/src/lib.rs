@@ -111,6 +111,8 @@ fn data_dir(app: &AppHandle) -> Res<PathBuf> {
 async fn start(app: &AppHandle, state: &App, session: Session) -> Account {
     let session = Arc::new(session);
     let account = session.account().clone();
+    let online = session.clone();
+    tauri::async_runtime::spawn(async move { online.stay_online().await });
     let (listener, handle) = (session.clone(), app.clone());
     tauri::async_runtime::spawn(async move {
         listener
@@ -138,6 +140,7 @@ async fn start(app: &AppHandle, state: &App, session: Session) -> Account {
                     }
                     moved @ Update::VoiceMove { .. } => handle.emit("voice", moved),
                     online @ Update::Presence { .. } => handle.emit("presence", online),
+                    relay @ Update::Relay { .. } => handle.emit("relay", relay),
                     Update::Status { status } => {
                         quiet(&handle, status);
                         handle.emit("presence", Update::Status { status })
@@ -387,7 +390,7 @@ async fn privacy(state: State<'_, App>) -> Res<Privacy> {
     let session = session(&state).await?;
     Ok(Privacy {
         blocks: session.blocks().await?,
-        rules: session.instance_rules().clone(),
+        rules: session.instance_rules(),
     })
 }
 
@@ -904,6 +907,12 @@ async fn receipts_in(
     room: Vec<PublicKey>,
 ) -> Res<Vec<chaton_core::receipt::Receipt>> {
     Ok(session(&state).await?.receipts_in(&room).await?)
+}
+
+/// Whether my relay is connected (the "relay" event tells changes).
+#[tauri::command]
+async fn relay_online(state: State<'_, App>) -> Res<bool> {
+    Ok(session(&state).await?.relay_online().await)
 }
 
 /// The status I chose, on all my devices (spec § 12).
@@ -1438,6 +1447,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             current_account,
+            relay_online,
             register,
             import_key,
             export_key_encrypted,

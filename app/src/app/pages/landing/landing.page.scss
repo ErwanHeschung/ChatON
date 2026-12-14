@@ -6,111 +6,179 @@
 }
 
 app-public-layout {
+  position: relative;
   justify-content: flex-start;
-  background-color: var(--surface-base);
+  overflow: hidden;
 }
 
+/* --- The world, centred behind the pitch and covering the screen: on a phone, the Atlantic. --- */
+.map {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  // Wide enough to fill the height too (the map is about 2.05 times wider than tall).
+  width: max(100%, 64rem, 100dvh * 2.06);
+  translate: -50% -50%;
+  pointer-events: none;
+  animation: rise 1.6s var(--ease-out) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: -50% calc(var(--space-12) - 50%);
+  }
+}
+
+.link .tail,
+.link .head {
+  --dur: 2.4s;
+}
+
+.marker {
+  --delay: 0s;
+}
+
+// A floating chip, like a tooltip: the one shadow on the page.
+.pin {
+  position: absolute;
+  // Above its dot, away from the pitch's sides.
+  translate: -50% calc(-100% - var(--space-3));
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background-color: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--content-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  animation: pin var(--duration-slow) var(--ease-out) both;
+}
+
+@keyframes pin {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+/* --- Pitch --- */
+.top,
+.hero {
+  position: relative;
+  z-index: 1;
+}
+
+// Pinned to the screen's edges, out of the flow: the pitch centres on the whole screen.
 .top {
+  position: absolute;
+  inset: var(--titlebar-height) 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: min(100%, 68rem);
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-6) var(--space-8);
 }
 
 .brand {
-  width: auto;
   height: 2.5rem;
+  width: auto;
 }
 
 .hero {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-content: center;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  column-gap: var(--space-12);
-  width: min(100%, 68rem);
-  padding: var(--space-12) var(--space-6);
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+  // Clears the header above, as much below: the block stays in the middle.
+  padding: calc(var(--space-12) * 2) var(--space-6);
+  text-align: center;
+
+  // A pool of night under the words: the routes fade out before they reach them.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(42rem 22rem, var(--surface-frame) 45%, transparent);
+  }
 }
 
 h1 {
-  font-size: clamp(2.5rem, 6vw, 4.5rem);
-  line-height: 1.02;
-  letter-spacing: -0.035em;
+  font-size: clamp(3rem, 7vw, var(--text-display));
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  color: var(--content-secondary);
+  // A halo of night: the routes passing behind never touch the letters.
+  text-shadow: 0 0 var(--space-8) var(--surface-frame);
+
+  // The second line is the point: it gets the light.
+  span {
+    color: var(--content-primary);
+  }
 }
 
 .lede {
-  max-width: 52ch;
+  max-width: 46ch;
   margin-top: var(--space-6);
   color: var(--content-secondary);
   font-size: var(--text-lg);
+  text-wrap: pretty;
+  text-shadow: 0 0 var(--space-4) var(--surface-frame);
 }
 
-.buttons {
+.cta {
+  margin-top: var(--space-8);
+  padding-inline: var(--space-12);
+}
+
+.returning {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-8);
-}
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  text-shadow: 0 0 var(--space-4) var(--surface-frame);
 
-.logo {
-  width: clamp(12rem, 22vw, 18rem);
-  height: auto;
-}
-
-// Three facts on hairlines, under the fold of the hero.
-.facts {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-8);
-  margin: var(--space-12) 0 0;
-  padding-top: var(--space-6);
-  border-top: 1px solid var(--border-subtle);
-
-  dt {
-    font-weight: var(--weight-semibold);
-  }
-
-  dd {
-    margin: var(--space-1) 0 0;
-    color: var(--content-secondary);
-    font-size: var(--text-sm);
-  }
-}
-
-@media (max-width: #{vars.$breakpoint-lg - 1px}) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .logo {
-    display: none;
+  .dot {
+    width: 3px;
+    height: 3px;
+    border-radius: var(--radius-full);
+    background-color: var(--content-tertiary);
   }
 }
 
 @media (max-width: #{vars.$breakpoint-md - 1px}) {
-  .top,
-  .hero {
-    padding-inline: var(--space-4);
+  .top {
+    padding: var(--space-4);
   }
 
   .hero {
-    padding-block: var(--space-8);
+    padding-inline: var(--space-4);
   }
 
   .lede {
     font-size: var(--text-md);
   }
 
-  .buttons {
-    flex-direction: column;
-    align-items: stretch;
+  .cta {
+    align-self: stretch;
   }
 
-  .facts {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
+  // The phone shows a slice of the map: a chip could hang off its edge.
+  .pin {
+    display: none;
+  }
+
+  .returning {
+    flex-direction: column;
+
+    .dot {
+      display: none;
+    }
   }
 }

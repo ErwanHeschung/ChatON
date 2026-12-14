@@ -12,7 +12,7 @@ import { LucideDynamicIcon, LucideMoon, LucideRefreshCw } from '@lucide/angular'
 import { Instance } from '@models/Network.model';
 import { DmStore } from '@stores/dm.store';
 
-import { night, project } from './projection';
+import { arc, baseImage, project } from './projection';
 
 type World = typeof import('./world');
 
@@ -40,28 +40,10 @@ export class Network {
   protected readonly world = signal<World | null>(null);
   /** Moves the night along; refreshed every few minutes and on « Check again ». */
   private readonly now = signal(new Date());
-  /**
-   * Sea, graticule, land and night as one still SVG image. Inline, the comets' every frame would
-   * repaint them, the night's blur included: the lag. An image is drawn once. Colours come from
-   * the tokens, read here since an image doesn't see the page's CSS.
-   */
+  /** Sea, land and night as one still image, under the moving fireflies. */
   protected readonly base = computed(() => {
     const world = this.world();
-    if (!world) return null;
-    const css = getComputedStyle(document.documentElement);
-    const token = (name: string) => css.getPropertyValue(name).trim();
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${world.VIEW.join(' ')}">
-<defs><clipPath id="w"><path d="${world.OUTLINE}"/></clipPath>
-<filter id="d" filterUnits="userSpaceOnUse" x="-100" y="-300" width="1200" height="1100"><feGaussianBlur stdDeviation="9"/></filter></defs>
-<path d="${world.OUTLINE}" fill="${token('--surface-panel')}"/>
-<g clip-path="url(#w)">
-<path d="${world.GRID}" fill="none" stroke="${token('--border-subtle')}" stroke-width=".6"/>
-<path d="${world.LAND}" fill="${token('--surface-hover')}" stroke="${token('--border-strong')}" stroke-width=".5" stroke-linejoin="round"/>
-<path d="${night(this.now())}" fill="${token('--surface-frame')}" opacity=".78" filter="url(#d)"/>
-</g>
-<path d="${world.OUTLINE}" fill="none" stroke="${token('--border-strong')}" stroke-width=".8"/>
-</svg>`;
-    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    return world ? baseImage(world, this.now()) : null;
   });
 
   /** Mine first, then what needs attention (unreachable, blocked), then the rest. */
@@ -103,7 +85,7 @@ export class Network {
     [...this.markers()].sort((a, b) => +a.instance.mine - +b.instance.mine),
   );
 
-  /** From my instance to each other placed one: a curve bowing up, like a flight path. */
+  /** From my instance to each other placed one. */
   protected readonly links = computed(() => {
     const markers = this.markers();
     const home = markers.find((m) => m.instance.mine);
@@ -111,14 +93,12 @@ export class Network {
     return markers
       .filter((m) => m !== home)
       .map((m) => {
-        const [mx, my] = [(home.x + m.x) / 2, (home.y + m.y) / 2];
-        const lift = Math.hypot(m.x - home.x, m.y - home.y) * 0.25;
         // The firefly crosses in time with the round trip: a slow instance, a slow flight.
         // Square root: 20 ms and 60 ms still look different, 300 ms doesn't crawl.
         const seconds = 1.6 + Math.sqrt(m.instance.latency_ms ?? 0) / 4;
         return {
           instance: m.instance,
-          d: `M${home.x} ${home.y}Q${mx} ${my - lift} ${m.x} ${m.y}`,
+          d: arc([home.x, home.y], [m.x, m.y]),
           dur: `${seconds.toFixed(2)}s`,
         };
       });

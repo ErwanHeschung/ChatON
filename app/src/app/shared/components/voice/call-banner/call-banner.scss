@@ -1,34 +1,57 @@
-// Floats over the app (top centre), like a dialog without the overlay: the app stays usable.
+// A card over the app (top centre), like a dialog without the overlay: the app stays usable.
 :host {
   position: fixed;
   z-index: var(--z-call);
   top: calc(var(--titlebar-height, 0px) + var(--space-4));
   left: 50%;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
   gap: var(--space-4);
-  width: max-content;
-  max-width: calc(100vw - 2 * var(--space-4));
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  width: min(20rem, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-6) var(--space-4) var(--space-4);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background-color: var(--surface-raised);
   box-shadow: var(--shadow-popover);
+  text-align: center;
   translate: -50% 0; // not transform: pop-in animates it
   transform-origin: top center;
   animation: pop-in var(--duration-base) var(--ease-out);
+}
+
+// It rings: the ring around the caller breathes, like a called person on the stage.
+.ring {
+  display: inline-flex;
+  border-radius: var(--radius-full);
+  animation: calling 1.6s var(--ease-out) infinite;
 }
 
 .who {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  min-width: 0;
+  max-width: 100%;
+
+  p {
+    margin: 0;
+  }
+}
+
+.name {
+  overflow: hidden;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instance {
+  color: var(--content-secondary);
+  font-weight: var(--weight-regular);
 }
 
 .what {
-  margin: 0 0 0 calc(var(--avatar-md) + var(--space-2));
   color: var(--content-secondary);
   font-size: var(--text-sm);
 }
@@ -36,4 +59,9 @@
 .actions {
   display: flex;
   gap: var(--space-2);
+  width: 100%;
+
+  .btn {
+    flex: 1;
+  }
 }

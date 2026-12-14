@@ -18,7 +18,7 @@ import { CommunityStore } from '@stores/community.store';
 import { ConnectedUserStore } from '@stores/connected-user.store';
 import { DmStore } from '@stores/dm.store';
 import { ModalService } from '@services/modal.service';
-import { ScreenPicker } from '@components/voice/screen-picker/screen-picker';
+import { toggleShare } from '@components/voice/screen-picker/screen-picker';
 import { VoiceStore } from '@stores/voice.store';
 
 /** Above my account while I'm in a voice channel or a call: where, and mute, deafen, hang up. */
@@ -65,15 +65,8 @@ export class VoiceBar {
   });
 
   protected async toggleShare(): Promise<void> {
-    if (this.voice.sharingMe()) {
-      await this.voice.stopShare();
-      return;
-    }
     this.picking.set(true);
-    await this.voice.share().finally(() => this.picking.set(false));
-    if (this.voice.sources()) {
-      this.modal.open(ScreenPicker);
-    }
+    await toggleShare(this.voice, this.modal).finally(() => this.picking.set(false));
   }
   protected readonly e2e = $localize`:@@voice.e2e:End-to-end encrypted: your instance can't listen.`;
   protected readonly hangUpTitle = $localize`:@@voice.hang-up:Hang up`;
