@@ -24,7 +24,8 @@
     ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost blob:; img-src 'self' asset: data: blob:; media-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:",
-      "devCsp": null
+      "devCsp": null,
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {

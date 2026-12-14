@@ -12,8 +12,9 @@ use nostr::event::FinalizeEvent;
 use nostr::nips::nip05::{Nip05Address, Nip05Profile};
 use nostr::nips::nip98::{HttpData, HttpMethod, Sha256Hash};
 use nostr_sdk::prelude::{
-    Client, ClientNotification, Event, Filter, Keys, Kind, Metadata, PublicKey, RelayUrl,
-    ReqTarget, SignerAuthenticator, StreamExt, Tag, Timestamp, ToBech32, Url,
+    Client, ClientNotification, Event, Filter, Keys, Kind, Metadata, Monitor, MonitorNotification,
+    PublicKey, RelayStatus, RelayUrl, ReqTarget, SignerAuthenticator, StreamExt, SubscriptionId,
+    Tag, Timestamp, ToBech32, Url,
 };
 use nostr_sqlite::prelude::NostrSqlite;
 use reqwest::StatusCode;
@@ -98,7 +99,7 @@ pub struct Session {
     /// Where each contact gets DMs (their 10050), once looked up this session.
     inboxes: Mutex<HashMap<PublicKey, Vec<String>>>,
     /// My instance's rules (spec federation § 6).
-    pub(crate) rules: crate::block::Rules,
+    pub(crate) rules: Mutex<crate::block::Rules>,
     /// NIP-11 `self` key per community relay (see `community`).
     pub(crate) relay_keys: Mutex<HashMap<String, PublicKey>>,
     /// Serializes `community::resubscribe` (close, then open the same id).
@@ -245,7 +246,8 @@ impl Session {
         Self::create(dir, identity, account).await
     }
 
-    /// Reopens the account saved in `dir`, if any.
+    /// Reopens the account saved in `dir`, if any. Local only, so it opens
+    /// with no network: `stay_online` then reaches the relay.
     pub async fn open(dir: &Path) -> Result<Option<Self>> {
         let raw = match std::fs::read(dir.join(ACCOUNT_FILE)) {
             Ok(raw) => raw,
@@ -255,55 +257,32 @@ impl Session {
         let account: Account = serde_json::from_slice(&raw)?;
         let identity = Identity::load(&account.handle)?;
         Ok(Some(
-            Self::connect(dir, identity.keys().clone(), account).await?,
+            Self::local(dir, identity.keys().clone(), account).await?,
         ))
     }
 
     async fn create(dir: &Path, identity: Identity, account: Account) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
+        forget_others(dir, &account.pubkey)?;
         identity.save(&account.handle)?;
         std::fs::write(dir.join(ACCOUNT_FILE), serde_json::to_vec_pretty(&account)?)?;
-        Self::connect(dir, identity.keys().clone(), account).await
+        let session = Self::local(dir, identity.keys().clone(), account).await?;
+        session.online().await?;
+        Ok(session)
     }
 
-    async fn connect(dir: &Path, keys: Keys, account: Account) -> Result<Self> {
+    /// The local database and MLS state; the relay connects in the background.
+    async fn local(dir: &Path, keys: Keys, account: Account) -> Result<Self> {
         let db = open_db(dir, &keys).await?;
         let client = Client::builder()
             .authenticator(SignerAuthenticator::new(keys.clone()))
             .database(db)
+            .monitor(Monitor::new(16))
             .build();
         client.add_relay(account.relay.as_str()).await?;
-        client.connect().and_wait(TIMEOUT).await;
-
-        // Gift wraps addressed to me, since the last one we have (minus NIP-59 jitter).
-        // Fetched pages are saved by nostr-sdk; the subscription then keeps us live.
-        let mut filter = Filter::new().kind(Kind::GiftWrap).pubkey(keys.public_key());
-        let stored = client.database().query(filter.clone().limit(1)).await?;
-        if let Some(last) = stored.iter().map(|e| e.created_at).max() {
-            let since = last.as_secs().saturating_sub(GIFT_WRAP_JITTER_SECS);
-            filter = filter.since(Timestamp::from_secs(since));
-        }
-        backfill(filter.clone(), |f| {
-            let client = &client;
-            async move {
-                let events = client.fetch_events(f).timeout(TIMEOUT).await?;
-                Ok(events.into_iter().collect())
-            }
-        })
-        .await?;
-        client.subscribe(filter).await?;
-        // Typing in DMs (spec § 5): ephemeral, live only.
-        client
-            .subscribe(
-                Filter::new()
-                    .kind(crate::typing::EPHEMERAL_WRAP)
-                    .pubkey(keys.public_key()),
-            )
-            .await?;
-
-        let rules = crate::block::Rules::fetch(&account.relay).await;
+        client.connect().await;
         let mls = crate::mls::Mls::open(dir, &keys)?;
-        let session = Self {
+        Ok(Self {
             dir: dir.to_path_buf(),
             keys,
             account,
@@ -311,7 +290,7 @@ impl Session {
             peers: Mutex::new(HashMap::new()),
             hints: Mutex::new(HashMap::new()),
             inboxes: Mutex::new(HashMap::new()),
-            rules,
+            rules: Mutex::new(crate::block::Rules::default()),
             relay_keys: Mutex::new(HashMap::new()),
             resubscribing: tokio::sync::Mutex::new(()),
             updates: tokio::sync::broadcast::channel(64).0,
@@ -325,13 +304,72 @@ impl Session {
             mls_sync: tokio::sync::Mutex::new(()),
             #[cfg(feature = "voice")]
             voice: Default::default(),
-        };
-        session.sync_communities().await?;
+        })
+    }
+
+    /// `online`, again and again until it works or the session closes.
+    pub async fn stay_online(&self) {
+        let mut wait = Duration::from_secs(2);
+        while !self.client.is_shutdown() {
+            if self.online().await.is_ok() {
+                return;
+            }
+            tokio::time::sleep(wait).await;
+            wait = (wait * 2).min(Duration::from_secs(60));
+        }
+    }
+
+    /// Whether my relay is connected right now (`Update::Relay` tells changes).
+    pub async fn relay_online(&self) -> bool {
+        matches!(
+            self.client.relay(self.account.relay.as_str()).await,
+            Ok(Some(relay)) if relay.status() == RelayStatus::Connected
+        )
+    }
+
+    /// Catches up with my relay and subscribes: DMs since the last one I have,
+    /// my communities and rooms. Safe to run again: subscriptions keep their ids.
+    async fn online(&self) -> Result<()> {
+        self.client.connect().and_wait(TIMEOUT).await;
+        let keys = &self.keys;
+        let client = &self.client;
+        // Gift wraps addressed to me, since the last one we have (minus NIP-59 jitter).
+        // Fetched pages are saved by nostr-sdk; the subscription then keeps us live.
+        let mut filter = Filter::new().kind(Kind::GiftWrap).pubkey(keys.public_key());
+        let stored = client.database().query(filter.clone().limit(1)).await?;
+        if let Some(last) = stored.iter().map(|e| e.created_at).max() {
+            let since = last.as_secs().saturating_sub(GIFT_WRAP_JITTER_SECS);
+            filter = filter.since(Timestamp::from_secs(since));
+        }
+        backfill(filter.clone(), |f| async move {
+            let events = client.fetch_events(f).timeout(TIMEOUT).await?;
+            Ok(events.into_iter().collect())
+        })
+        .await?;
+        client
+            .subscribe(filter)
+            .with_id(SubscriptionId::new("dm"))
+            .await?;
+        // Typing in DMs (spec § 5): ephemeral, live only.
+        client
+            .subscribe(
+                Filter::new()
+                    .kind(crate::typing::EPHEMERAL_WRAP)
+                    .pubkey(keys.public_key()),
+            )
+            .with_id(SubscriptionId::new("typing"))
+            .await?;
+
+        let rules = crate::block::Rules::fetch(&self.account.relay).await;
+        if let Ok(mut mine) = self.rules.lock() {
+            *mine = rules;
+        }
+        self.sync_communities().await?;
         // Not fatal: messages still come in, the next start tries again.
-        drop(session.check_relay_lists().await);
-        drop(session.publish_key_package().await);
-        drop(session.sync_rooms().await);
-        Ok(session)
+        drop(self.check_relay_lists().await);
+        drop(self.publish_key_package().await);
+        drop(self.sync_rooms().await);
+        Ok(())
     }
 
     /// My profile (0) and relay lists (10002, 10050) for `account`, sent to its
@@ -508,25 +546,7 @@ impl Session {
         drop(self.push_unregister().await);
         self.close().await;
         Identity::delete(&self.account.handle)?;
-        for file in [
-            ACCOUNT_FILE,
-            EVENTS_DB,
-            "events.db-wal",
-            "events.db-shm",
-            crate::push::PUSH_FILE,
-            crate::mls::FILE,
-            crate::trust::FILE,
-        ] {
-            match std::fs::remove_file(self.dir.join(file)) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                _ => {}
-            }
-        }
-        match std::fs::remove_dir_all(self.dir.join(MEDIA_DIR)) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-            _ => {}
-        }
-        Ok(())
+        forget_local(&self.dir)
     }
 
     /// Looks up `pseudo@instance` and remembers the result.
@@ -1012,6 +1032,13 @@ impl Session {
     pub async fn listen(&self, on_update: impl Fn(Update)) {
         let mut notifications = self.client.notifications();
         let mut local = self.updates.subscribe();
+        let mut relay = self
+            .client
+            .monitor()
+            .cloned()
+            .unwrap_or_else(|| Monitor::new(1))
+            .subscribe();
+        let mine = RelayUrl::parse(&self.account.relay).ok();
         // Welcomes that came in while no one listened (spec § 15).
         drop(self.sync_rooms().await);
         let mut presence = tokio::time::interval(Duration::from_secs(crate::presence::TICK_SECS));
@@ -1023,6 +1050,18 @@ impl Session {
                 },
                 Ok(update) = local.recv() => {
                     on_update(update);
+                    continue;
+                }
+                Ok(MonitorNotification::StatusChanged { relay_url, status }) = relay.recv() => {
+                    if Some(relay_url) == mine {
+                        match status {
+                            RelayStatus::Connected => on_update(Update::Relay { online: true }),
+                            RelayStatus::Disconnected | RelayStatus::Terminated | RelayStatus::Sleeping => {
+                                on_update(Update::Relay { online: false })
+                            }
+                            _ => {}
+                        }
+                    }
                     continue;
                 }
                 // ponytail: blocks the loop up to TIMEOUT when a relay is slow;
@@ -1272,6 +1311,43 @@ pub async fn resolve(handle: &str) -> Result<Peer> {
 /// The local database, encrypted (SQLite3 Multiple Ciphers, ChaCha20-Poly1305)
 /// with a key derived from my secret key, like `mls.bin`. One from before is
 /// encrypted in place first.
+/// Deletes this device's local state: account file, history, MLS, push,
+/// trust and media.
+fn forget_local(dir: &Path) -> Result<()> {
+    for file in [
+        ACCOUNT_FILE,
+        EVENTS_DB,
+        "events.db-wal",
+        "events.db-shm",
+        crate::push::PUSH_FILE,
+        crate::mls::FILE,
+        crate::trust::FILE,
+    ] {
+        match std::fs::remove_file(dir.join(file)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    match std::fs::remove_dir_all(dir.join(MEDIA_DIR)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Before signing in as `pubkey`: state left by another account (its key lost
+/// without a logout) is encrypted with that key and would fail to open.
+fn forget_others(dir: &Path, pubkey: &PublicKey) -> Result<()> {
+    let mine = std::fs::read(dir.join(ACCOUNT_FILE))
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Account>(&raw).ok())
+        .is_some_and(|a| a.pubkey == *pubkey);
+    match mine {
+        true => Ok(()),
+        false => forget_local(dir),
+    }
+}
+
 async fn open_db(dir: &Path, keys: &Keys) -> Result<NostrSqlite> {
     let key = hex::encode(
         Sha256::new()
@@ -1463,6 +1539,63 @@ pub(crate) fn http() -> reqwest::Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn opens_at_once_with_the_relay_down() {
+        keyring_core::set_default_store(keyring_core::mock::Store::new().unwrap());
+        let dir = std::env::temp_dir().join(format!("chaton-offline-{}", Timestamp::now()));
+        let identity = Identity::generate();
+        identity.save("me@down.example").unwrap();
+        let account = Account {
+            handle: "me@down.example".into(),
+            relay: "ws://127.0.0.1:9".into(),
+            pubkey: identity.public_key(),
+            npub: identity.npub(),
+        };
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join(ACCOUNT_FILE),
+            serde_json::to_vec(&account).unwrap(),
+        )
+        .unwrap();
+        let session = tokio::time::timeout(Duration::from_secs(3), Session::open(&dir))
+            .await
+            .expect("open waits for the relay")
+            .unwrap()
+            .expect("account");
+        assert!(!session.relay_online().await);
+        session.close().await;
+        drop(std::fs::remove_dir_all(dir));
+    }
+
+    #[test]
+    fn a_new_account_forgets_another_ones_state() {
+        let dir = std::env::temp_dir().join(format!("chaton-others-{}", Timestamp::now()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let account = |keys: &Keys| Account {
+            handle: "me@a.example".into(),
+            relay: "ws://a.example".into(),
+            pubkey: keys.public_key(),
+            npub: String::new(),
+        };
+        let (old, new) = (Keys::generate(), Keys::generate());
+        let leave = |owner: &Keys| {
+            std::fs::write(
+                dir.join(ACCOUNT_FILE),
+                serde_json::to_vec(&account(owner)).unwrap(),
+            )
+            .unwrap();
+            std::fs::write(dir.join(EVENTS_DB), b"history").unwrap();
+        };
+        leave(&new);
+        forget_others(&dir, &new.public_key()).unwrap();
+        assert!(dir.join(EVENTS_DB).exists(), "my own history stays");
+        leave(&old);
+        forget_others(&dir, &new.public_key()).unwrap();
+        assert!(!dir.join(EVENTS_DB).exists());
+        assert!(!dir.join(ACCOUNT_FILE).exists());
+        drop(std::fs::remove_dir_all(dir));
+    }
 
     #[test]
     fn groups_conversations_by_room_latest_first() {

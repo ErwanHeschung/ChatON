@@ -149,9 +149,9 @@ impl Session {
             .await
     }
 
-    /// My instance's rules, as fetched when the session opened.
-    pub fn instance_rules(&self) -> &Rules {
-        &self.rules
+    /// My instance's rules, as fetched once online (none before).
+    pub fn instance_rules(&self) -> Rules {
+        self.rules.lock().map(|r| r.clone()).unwrap_or_default()
     }
 
     /// Republishes my whole list (replaceable), encrypted for myself only.
@@ -223,8 +223,8 @@ impl Session {
         if blocks.keys.contains(&sender) {
             return true;
         }
-        if blocks.instances.is_empty() && self.rules.instances.is_empty() && !self.rules.whitelist()
-        {
+        let rules = self.instance_rules();
+        if blocks.instances.is_empty() && rules.instances.is_empty() && !rules.whitelist() {
             return false; // nothing about instances: don't look the sender up
         }
         let theirs = self.peer(sender).await.handle.as_deref().and_then(domain);
@@ -234,7 +234,7 @@ impl Session {
         theirs
             .as_ref()
             .is_some_and(|d| blocks.instances.contains(d))
-            || !self.rules.allows(theirs.as_deref())
+            || !rules.allows(theirs.as_deref())
     }
 }
 
