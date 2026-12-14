@@ -46,3 +46,31 @@ export function night(now: Date): string {
   points.push([last[0] + 100, far], [first[0] - 100, far]);
   return 'M' + points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') + 'Z';
 }
+
+/** From one point to another: a curve bowing up, like a flight path. */
+export function arc([ax, ay]: [number, number], [bx, by]: [number, number]): string {
+  const lift = Math.hypot(bx - ax, by - ay) * 0.25;
+  return `M${ax} ${ay}Q${(ax + bx) / 2} ${(ay + by) / 2 - lift} ${bx} ${by}`;
+}
+
+/**
+ * Sea, graticule, land and night as one still SVG image. Inline, moving comets would repaint
+ * them every frame, the night's blur included: the lag. An image is drawn once. Colours come
+ * from the tokens, read here since an image doesn't see the page's CSS.
+ */
+export function baseImage(world: typeof import('./world'), now: Date): string {
+  const css = getComputedStyle(document.documentElement);
+  const token = (name: string) => css.getPropertyValue(name).trim();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${world.VIEW.join(' ')}">
+<defs><clipPath id="w"><path d="${world.OUTLINE}"/></clipPath>
+<filter id="d" filterUnits="userSpaceOnUse" x="-100" y="-300" width="1200" height="1100"><feGaussianBlur stdDeviation="9"/></filter></defs>
+<path d="${world.OUTLINE}" fill="${token('--surface-panel')}"/>
+<g clip-path="url(#w)">
+<path d="${world.GRID}" fill="none" stroke="${token('--border-subtle')}" stroke-width=".6"/>
+<path d="${world.LAND}" fill="${token('--surface-hover')}" stroke="${token('--border-strong')}" stroke-width=".5" stroke-linejoin="round"/>
+<path d="${night(now)}" fill="${token('--surface-frame')}" opacity=".78" filter="url(#d)"/>
+</g>
+<path d="${world.OUTLINE}" fill="none" stroke="${token('--border-strong')}" stroke-width=".8"/>
+</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
