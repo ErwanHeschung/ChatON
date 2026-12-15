@@ -369,6 +369,9 @@ impl Session {
         drop(self.check_relay_lists().await);
         drop(self.publish_key_package().await);
         drop(self.sync_rooms().await);
+        // The app may have read my communities before the relay answered (it
+        // opens offline): it reads them again now.
+        drop(self.updates.send(crate::community::Update::Communities));
         Ok(())
     }
 
@@ -551,7 +554,15 @@ impl Session {
 
     /// Looks up `pseudo@instance` and remembers the result.
     pub async fn search(&self, handle: &str) -> Result<Peer> {
-        let peer = self.vouched(resolve(handle).await?);
+        let found = resolve(handle).await?;
+        // Through `peer`, so the profile (name, picture) comes with it and a
+        // name already known isn't dropped from the cache.
+        self.hint_handle(found.pubkey, found.handle.as_deref().unwrap_or(handle));
+        let peer = self.peer(found.pubkey).await;
+        if peer.handle.is_some() {
+            return Ok(peer);
+        }
+        let peer = self.vouched(found);
         self.remember(peer.clone());
         Ok(peer)
     }
@@ -660,18 +671,43 @@ impl Session {
     /// Sends `text` to `to`, one person or a group's members (NIP-17), and
     /// returns the message as stored.
     pub async fn send_dm(&self, to: &[PublicKey], text: &str) -> Result<Message> {
-        let mut tags = Vec::new();
+        self.reply_dm(to, text, None).await
+    }
+
+    /// Same, answering message `reply` (spec § 5, Répondre).
+    pub async fn reply_dm(
+        &self,
+        to: &[PublicKey],
+        text: &str,
+        reply: Option<nostr::prelude::EventId>,
+    ) -> Result<Message> {
+        let mut tags: Vec<Tag> = reply.into_iter().map(Tag::event).collect();
         if let Some(preview) = crate::preview::fetch(text).await {
             tags.push(preview.to_tag()?);
         }
-        self.deliver(dm::wrap_with(
-            &self.keys,
-            &self.dm_tags(to).await?,
-            to,
-            text,
-            tags,
-        )?)
-        .await
+        let sent = self
+            .deliver(dm::wrap_with(
+                &self.keys,
+                &self.dm_tags(to).await?,
+                to,
+                text,
+                tags,
+            )?)
+            .await?;
+        Ok(self.with_reply(sent).await)
+    }
+
+    /// `message` with whom it replies to, which only the whole conversation tells.
+    async fn with_reply(&self, message: Message) -> Message {
+        if message.reply.is_none() {
+            return message;
+        }
+        let id = message.id;
+        self.messages_all()
+            .await
+            .ok()
+            .and_then(|all| all.into_iter().find(|m| m.id == id))
+            .unwrap_or(message)
     }
 
     /// Sets the disappearing-messages timer of the conversation with `to`, in
@@ -726,6 +762,57 @@ impl Session {
             .into_iter()
             .find(|m| m.id == id)
             .ok_or(Error::NotDelivered("edit".into()))
+    }
+
+    /// Adds or removes my `emoji` on message `id` of the conversation with `to` (spec § 5).
+    pub async fn react_dm(
+        &self,
+        to: &[PublicKey],
+        id: nostr::prelude::EventId,
+        emoji: &str,
+        on: bool,
+    ) -> Result<()> {
+        let (room, me) = (dm::room(self.keys.public_key(), to), self.account.pubkey);
+        if on {
+            let shown = self.messages_all().await?.into_iter().any(|m| {
+                m.id == id
+                    && m.room == room
+                    && !m.reactions.iter().any(|r| r.mine && r.emoji == emoji)
+            });
+            if shown {
+                let tags = self.dm_tags(to).await?;
+                self.deliver(dm::wrap_reaction(&self.keys, &tags, to, id, emoji)?)
+                    .await?;
+            }
+            return Ok(());
+        }
+        let mine: Vec<_> = self
+            .opened_all()
+            .await?
+            .into_values()
+            .filter(|m| m.react == Some(id) && m.sender == me && m.room == room && m.text == emoji)
+            .collect();
+        for r in mine {
+            self.deliver(dm::wrap_delete(&self.keys, &self.author_tags()?, to, r.id)?)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Deletes my message `id` of the conversation with `to` (spec § 5).
+    pub async fn delete_dm(&self, to: &[PublicKey], id: nostr::prelude::EventId) -> Result<()> {
+        let room = dm::room(self.keys.public_key(), to);
+        let mine = self
+            .messages_all()
+            .await?
+            .into_iter()
+            .any(|m| m.id == id && m.sender == self.account.pubkey && m.room == room);
+        if !mine {
+            return Err(Error::Invalid("not my message".into()));
+        }
+        self.deliver(dm::wrap_delete(&self.keys, &self.author_tags()?, to, id)?)
+            .await
+            .map(drop)
     }
 
     /// Names a group, or renames it (spec § 5). Creating a group is naming it.
@@ -967,37 +1054,67 @@ impl Session {
     // (encrypted at rest) when it gets slow. Order is per second (NIP-01
     // `created_at`): same-second messages fall back to id order.
     pub(crate) async fn messages_all(&self) -> Result<Vec<Message>> {
-        let filter = Filter::new()
-            .kind(Kind::GiftWrap)
-            .pubkey(self.keys.public_key());
-        let events = self.client.database().query(filter).await?;
-        // Expired: gone from here too (spec § 5, Messages éphémères).
-        let now = Timestamp::now();
-        let mut expired = Vec::new();
-        let opened: Vec<Message> = events
-            .iter()
-            .filter_map(|ev| {
-                let m = dm::unwrap(&self.keys, ev).ok()?;
-                if m.expires_at.is_some_and(|at| at <= now) {
-                    expired.push(ev.id);
-                    return None;
-                }
-                Some(m)
-            })
-            .collect();
-        if !expired.is_empty() {
-            self.client
-                .database()
-                .delete(Filter::new().ids(expired))
-                .await?;
-        }
-        let mut by_id: BTreeMap<_, _> = opened
-            .into_iter()
-            .chain(self.kept_messages().await?)
-            .map(|m| (m.id, m))
-            .collect();
+        let mut by_id = self.opened_all().await?;
         let blocks = self.blocks().await?;
         let mut all = Vec::with_capacity(by_id.len());
+        // Authors of what replies point to, deleted ones included.
+        let authors: HashMap<_, _> = by_id.iter().map(|(id, m)| (*id, m.sender)).collect();
+        // My message or reaction, gone with what targets it (spec § 5, supprimer).
+        let deletes: Vec<Message> = by_id
+            .values()
+            .filter(|m| m.delete.is_some())
+            .cloned()
+            .collect();
+        for d in deletes {
+            if let Some(id) = d.delete
+                && by_id
+                    .get(&id)
+                    .is_some_and(|m| m.sender == d.sender && m.room == d.room)
+            {
+                by_id.remove(&id);
+            }
+        }
+        by_id.retain(|_, m| m.delete.is_none());
+        let mut reactions: Vec<Message> = by_id
+            .values()
+            .filter(|m| m.react.is_some())
+            .cloned()
+            .collect();
+        by_id.retain(|_, m| m.react.is_none());
+        reactions.sort_by_key(|r| (r.created_at, r.id));
+        let mut counted = std::collections::HashSet::new();
+        for r in reactions {
+            let Some(m) = r.react.and_then(|id| by_id.get_mut(&id)) else {
+                continue;
+            };
+            if m.room != r.room
+                || m.edit.is_some()
+                || self.hidden(r.sender, &blocks).await
+                || !counted.insert((m.id, r.sender, r.text.clone()))
+            {
+                continue;
+            }
+            let mine = r.sender == self.account.pubkey;
+            match m.reactions.iter_mut().find(|x| x.emoji == r.text) {
+                Some(x) => {
+                    x.count += 1;
+                    x.mine |= mine;
+                }
+                None => m.reactions.push(crate::community::Reaction {
+                    emoji: r.text,
+                    count: 1,
+                    mine,
+                }),
+            }
+        }
+        for m in by_id.values_mut() {
+            m.reply_to = m.reply.and_then(|id| {
+                Some(crate::community::ReplyTo {
+                    id,
+                    author: *authors.get(&id)?,
+                })
+            });
+        }
         let edits: Vec<Message> = by_id
             .values()
             .filter(|m| m.edit.is_some())
@@ -1025,6 +1142,39 @@ impl Session {
         }
         all.sort_by_key(|m| m.created_at);
         Ok(all)
+    }
+
+    /// Every DM rumor I can open, reactions, deletions and edits included.
+    async fn opened_all(&self) -> Result<BTreeMap<nostr::prelude::EventId, Message>> {
+        let filter = Filter::new()
+            .kind(Kind::GiftWrap)
+            .pubkey(self.keys.public_key());
+        let events = self.client.database().query(filter).await?;
+        // Expired: gone from here too (spec § 5, Messages éphémères).
+        let now = Timestamp::now();
+        let mut expired = Vec::new();
+        let opened: Vec<Message> = events
+            .iter()
+            .filter_map(|ev| {
+                let m = dm::unwrap(&self.keys, ev).ok()?;
+                if m.expires_at.is_some_and(|at| at <= now) {
+                    expired.push(ev.id);
+                    return None;
+                }
+                Some(m)
+            })
+            .collect();
+        if !expired.is_empty() {
+            self.client
+                .database()
+                .delete(Filter::new().ids(expired))
+                .await?;
+        }
+        Ok(opened
+            .into_iter()
+            .chain(self.kept_messages().await?)
+            .map(|m| (m.id, m))
+            .collect())
     }
 
     /// Calls `on_update` for each new DM, channel message, community change,
@@ -1129,6 +1279,11 @@ impl Session {
     /// A DM that came in: notified, unless hidden; a request doesn't ring.
     /// An edit sends the message it edits, as it now reads.
     async fn on_dm(&self, message: Message, on_update: &impl Fn(Update)) {
+        // A reaction or a deletion: the conversation reads differently.
+        if message.react.is_some() || message.delete.is_some() {
+            on_update(Update::Rooms);
+            return;
+        }
         if let Some(id) = message.edit {
             if let Ok(all) = self.messages_all().await
                 && let Some(message) = all.into_iter().find(|m| m.id == id)
@@ -1141,6 +1296,7 @@ impl Session {
             return;
         }
         self.hint(&message);
+        let message = self.with_reply(message).await;
         let blocks = self.blocks().await.unwrap_or_default();
         if self.hidden(message.sender, &blocks).await {
             return;

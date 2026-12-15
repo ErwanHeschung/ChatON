@@ -375,7 +375,7 @@ textarea.edit {
 }
 
 pre.code {
-  max-width: 75ch;
+  max-width: 100%;
   margin: var(--space-1) 0;
   padding: var(--space-2) var(--space-3);
   overflow-x: auto;

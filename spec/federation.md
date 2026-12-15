@@ -101,6 +101,15 @@ L'instance peut faire tourner un serveur LiveKit à côté d'elle (`protocol.md`
 - **Vie privée** : pour un salon vocal, LiveKit relaie un audio en clair, comme les messages de la communauté. Pour un appel en MP, l'audio est chiffré par les clients ; l'instance apprend qui appelle qui, pas ce qui se dit.
 - **Déploiement** : LiveKit (binaire ou image Docker, arm64 compris) à côté du serveur. Le proxy (Caddy) sert `wss://` vers le port 7880 ; ouvrir TCP 7881 et UDP 7882 (`rtc.use_external_ip: true`). Le webhook de LiveKit pointe vers `http://<serveur>:8080/api/voice/webhook`. Pour que l'anneau « parle » suive la voix, régler `audio: { update_interval: 100, smooth_intervals: 1 }` (par défaut 400 ms et 2 échantillons, soit jusqu'à 0,8 s de retard ; voir `server/livekit.dev.yaml`). Un TURN/TLS pour les réseaux stricts viendra plus tard.
 
+### GIF (facultatif)
+
+L'instance peut relayer la recherche de GIF d'un fournisseur (`protocol.md` § 10, « GIF »). Sans clé, c'est coupé et l'app n'affiche pas le bouton.
+
+- **Configuration** : `SERVER_GIFKEY` (clé d'API du fournisseur, jamais journalisée) et `SERVER_GIFURL` (par défaut `https://api.giphy.com`). Le fournisseur doit parler l'API v2 de Tenor (`/v2/search`, `/v2/featured`) : GIPHY la propose, d'autres annoncent la même.
+- **Routes** : `GET /api/gif` renvoie `{"provider": "<nom>"}` (le nom à citer dans le sélecteur, tiré de l'hôte : `GIPHY`, `KLIPY`, sinon l'hôte), 404 si c'est coupé. `POST /api/gif/search`, signé en NIP-98 par une clé qui a un handle ici, corps `{"q", "pos"}` (`q` vide : les tendances), renvoie `{"results": [{"preview", "full", "width", "height", "title"}], "next"}`, 24 au plus, filtre de contenu `medium`. `GET /api/gif/<jeton>` sert l'image.
+- **Jetons** : `preview` et `full` sont des jetons aléatoires (128 bits), valables une heure, pas des URL. L'instance ne va chercher que les URL que le fournisseur lui a données (pas de SSRF), en `https`, vers une IP publique, 8 Mio au plus, et seulement si c'est une image.
+- **Vie privée** : le fournisseur voit les recherches et l'adresse de l'instance, jamais celle de l'utilisateur ni à qui il écrit. L'instance voit les recherches de ses utilisateurs.
+
 ## 4. Migration de compte
 
 L'utilisateur garde sa clé et change d'instance :

@@ -3,6 +3,7 @@
   <form (submit)="$event.preventDefault(); submit('create', name)">
     <input
       #name
+      required
       maxlength="100"
       placeholder="Name"
       i18n-placeholder="@@community.name-placeholder"
@@ -18,6 +19,7 @@
   <form (submit)="$event.preventDefault(); submit('join', invite)">
     <input
       #invite
+      required
       placeholder="Paste an invite"
       i18n-placeholder="@@community.invite-placeholder"
       aria-label="Invite"

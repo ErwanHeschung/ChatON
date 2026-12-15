@@ -1,5 +1,4 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import { splitHandle } from '@models/Dm.model';
 import { Moderation } from '@models/Community.model';
 import { CommunityStore } from '@stores/community.store';
 import { DmStore } from '@stores/dm.store';
@@ -11,7 +10,6 @@ export type OpenConversation =
   | {
       kind: 'person';
       title: string;
-      handle: [string, string];
       pubkey: string;
       picture: string | null | undefined;
     };
@@ -61,7 +59,6 @@ export class ShellService {
     return {
       kind: 'person',
       title: label,
-      handle: splitHandle(label),
       pubkey: peer,
       picture: this.dm.peers()[peer]?.picture,
     };
@@ -76,7 +73,9 @@ export class ShellService {
     this.wide?.addEventListener('change', (query) => this.members.set(query.matches));
   }
 
+  /** Shows a conversation or channel, even the one already selected under the map. */
   public openChat(): void {
+    this.network.set(false);
     this.chatOpen.set(true);
   }
 

@@ -2829,3 +2829,55 @@ async fn only_admins_see_the_admin_page() {
     assert_eq!(alice.admin().await.unwrap(), None);
     assert!(alice.set_rules("blacklist", &[], &[]).await.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running server, see the module docs"]
+async fn dm_replies_reactions_and_deletions() {
+    let (server, _) = setup();
+    let alice = Arc::new(
+        Session::register(&temp_dir("alice"), &server, &unique("alice"))
+            .await
+            .unwrap(),
+    );
+    let bob = Arc::new(
+        Session::register(&temp_dir("bob"), &server, &unique("bob"))
+            .await
+            .unwrap(),
+    );
+    listen(&alice);
+    listen(&bob);
+    let (a, b) = (alice.account().pubkey, bob.account().pubkey);
+    let hi = alice.send_dm(&[b], "on se voit ?").await.unwrap();
+    let oops = alice.send_dm(&[b], "oups").await.unwrap();
+    eventually("bob gets both", || async {
+        (bob.messages(&[a]).await.ok()?.len() == 2).then_some(())
+    })
+    .await;
+
+    // Bob answers the first and reacts to it, twice the same: counted once.
+    let sent = bob.reply_dm(&[a], "oui", Some(hi.id)).await.unwrap();
+    // The app shows it as sent: quoting already.
+    assert_eq!(sent.reply_to.map(|r| r.id), Some(hi.id));
+    bob.react_dm(&[a], hi.id, "❤️", true).await.unwrap();
+    bob.react_dm(&[a], hi.id, "❤️", true).await.unwrap();
+    let seen = eventually("alice sees the reply and one heart", || async {
+        let all = alice.messages(&[b]).await.ok()?;
+        let reacted = all.iter().find(|m| m.id == hi.id)?.reactions.first()?.count == 1;
+        let reply = all.iter().find(|m| m.text == "oui")?.clone();
+        reacted.then_some(reply)
+    })
+    .await;
+    assert_eq!(seen.reply_to.map(|r| (r.id, r.author)), Some((hi.id, a)));
+
+    // Alice deletes hers; Bob takes his heart back. Bob can't delete Alice's.
+    assert!(bob.delete_dm(&[a], hi.id).await.is_err());
+    alice.delete_dm(&[b], oops.id).await.unwrap();
+    bob.react_dm(&[a], hi.id, "❤️", false).await.unwrap();
+    eventually("bob sees oops gone and no heart", || async {
+        let all = bob.messages(&[a]).await.ok()?;
+        let gone = all.iter().all(|m| m.id != oops.id);
+        let bare = all.iter().find(|m| m.id == hi.id)?.reactions.is_empty();
+        (gone && bare && all.len() == 2).then_some(())
+    })
+    .await;
+}

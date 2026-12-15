@@ -487,7 +487,8 @@ pub enum Update {
     },
     /// My blocks changed (another device): read DMs and channels again.
     Blocks,
-    /// A DM group's members changed: read the conversations again (spec § 15).
+    /// DM conversations changed (a group's members, spec § 15; a reaction or a
+    /// deletion, § 5): read them again.
     Rooms,
     ChannelMessage {
         message: ChannelMessage,

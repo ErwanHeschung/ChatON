@@ -49,6 +49,10 @@ export class VoiceBar {
     watch: LucideEye,
   };
   protected readonly shareTitle = $localize`:@@screen.share:Share your screen`;
+  protected readonly muteTitle = $localize`:@@voice.mute:Mute`;
+  protected readonly unmuteTitle = $localize`:@@voice.unmute:Unmute`;
+  protected readonly deafenTitle = $localize`:@@voice.deafen:Deafen`;
+  protected readonly undeafenTitle = $localize`:@@voice.undeafen:Undeafen`;
   protected readonly stopShareTitle = $localize`:@@screen.stop:Stop sharing`;
 
   protected readonly me = computed(() => this.user.user()?.pubkey);

@@ -10,13 +10,19 @@
   />
 </form>
 
-@switch (dm.searchError()) {
-  @case ('not_found') {
-    <small class="error" i18n="@@dm.search-not-found">No one with this handle</small>
-  }
-  @case (null) {}
-  @default {
-    <small class="error" i18n="@@dm.search-failed">Couldn't reach this instance</small>
+@if (malformed()) {
+  <small class="error" i18n="@@dm.search-invalid"
+    >Enter the full handle, like pseudo@instance</small
+  >
+} @else {
+  @switch (dm.searchError()) {
+    @case ('not_found') {
+      <small class="error" i18n="@@dm.search-not-found">No one with this handle</small>
+    }
+    @case (null) {}
+    @default {
+      <small class="error" i18n="@@dm.search-failed">Couldn't reach this instance</small>
+    }
   }
 }
 

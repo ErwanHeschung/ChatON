@@ -18,6 +18,7 @@ import {
   Privacy,
   Receipt,
   peerLabel,
+  peerName,
   roomKey,
 } from '@models/Dm.model';
 import { ConnectedUserStore } from '@stores/connected-user.store';
@@ -47,6 +48,8 @@ export const DmStore = signalStore(
     /** Room key (`roomKey`) of the open conversation. */
     selected: null as string | null,
     messages: [] as DmMessage[],
+    /** The message my next one answers. */
+    replyTo: null as string | null,
     searchError: null as CmdError['code'] | null,
     sendError: null as CmdError['code'] | null,
     /** Members already in the group that "Add people" starts from. */
@@ -105,7 +108,8 @@ export const DmStore = signalStore(
       const peer = await invoke<Peer>('peer', { pubkey });
       patchState(store, (s) => ({ peers: { ...s.peers, [pubkey]: peer } }));
     };
-    const label = (pubkey: string) => peerLabel(store.peers()[pubkey], pubkey);
+    const label = (pubkey: string) => peerName(store.peers()[pubkey], pubkey);
+    const handle = (pubkey: string) => peerLabel(store.peers()[pubkey], pubkey);
     const others = (key: string) => key.split(',').filter((pk) => pk !== user.user()?.pubkey);
 
     /** Messages of `key`, without clearing what's shown (after a send that partly failed). */
@@ -120,6 +124,7 @@ export const DmStore = signalStore(
       patchState(store, (s) => ({
         selected: key,
         messages: [],
+        replyTo: null,
         receipts: [],
         sendError: null,
         unread: s.unread.filter((k) => k !== key),
@@ -237,12 +242,15 @@ export const DmStore = signalStore(
         const peer = await invoke<Peer>('accept_key', { pubkey });
         patchState(store, (s) => ({ peers: { ...s.peers, [pubkey]: peer } }));
       },
-      /** Resolves a key's handle once, for `label` (also used for community members). */
+      /** Resolves a key's profile once, for `label` (also used for community members). */
       resolve: resolvePeer,
+      /** Their name as shown. */
       label,
+      /** Their full `@pseudo@instance`, for a mention or the profile. */
+      handle,
       others,
 
-      /** The group's name, else its other members' handles. */
+      /** The group's name, else its other members' names. */
       title(key: string) {
         const subject = store.conversations().find((c) => roomKey(c.room) === key)?.subject;
         return subject ?? others(key).map(label).join(', ');
@@ -280,9 +288,40 @@ export const DmStore = signalStore(
       },
 
       async send(text: string) {
-        if (text.trim()) {
-          await deliver((room) => invoke<DmMessage>('send_dm', { room, text }));
+        if (!text.trim()) return;
+        const reply = store.replyTo();
+        patchState(store, { replyTo: null });
+        await deliver((room) => invoke<DmMessage>('send_dm', { room, text, reply }));
+      },
+
+      /** The message the next one answers; null: none. */
+      replyingTo(id: string | null) {
+        patchState(store, { replyTo: id });
+      },
+
+      /** Adds or removes my `emoji` on message `id` of the open conversation. */
+      async react(id: string, emoji: string, on: boolean) {
+        const key = store.selected();
+        if (!key) return;
+        try {
+          await invoke('react_dm', { room: key.split(','), id, emoji, on });
+        } catch (e) {
+          patchState(store, { sendError: code(e) });
         }
+        await reload(key);
+      },
+
+      /** Deletes my message `id` of the open conversation, for everyone. */
+      async remove(id: string) {
+        const key = store.selected();
+        if (!key) return;
+        try {
+          await invoke('delete_dm', { room: key.split(','), id });
+          patchState(store, { sendError: null });
+        } catch (e) {
+          patchState(store, { sendError: code(e) });
+        }
+        await refresh();
       },
 
       /** Changes the text of my message `id` in the open conversation. */

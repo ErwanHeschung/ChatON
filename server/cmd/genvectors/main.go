@@ -269,6 +269,10 @@ func generate() []byte {
 		valid("community_layout", relay, 39000, nostr.Tags{v0, {"d", community}, {"name", "Les chatons"}, {"private"}, {"restricted"}, {"closed"},
 			{"child", channel1, "texte"}, {"child", voice, "vocal"}, {"owner", alice.pk}, {"category", "texte", "Salons textuels"}, {"category", "vocal", "Salons vocaux"}}, ""),
 		valid("dm_edit_rumor", alice, 14, nostr.Tags{v0, {"p", bob.pk}, {"edit", strings.Repeat("ab", 32)}}, "Salut Bob 👋 (corrigé)"),
+		// DM reply, reaction and deletion (spec § 5, Répondre, réagir, supprimer)
+		valid("dm_reply_rumor", bob, 14, nostr.Tags{v0, {"p", alice.pk}, {"e", strings.Repeat("ab", 32)}}, "Salut Alice"),
+		valid("dm_reaction_rumor", alice, 7, nostr.Tags{v0, {"p", bob.pk}, {"e", strings.Repeat("ab", 32)}, {"k", "14"}}, "❤️"),
+		valid("dm_delete_rumor", alice, 5, nostr.Tags{v0, {"p", bob.pk}, {"e", strings.Repeat("ab", 32)}}, ""),
 		valid("dm_typing_rumor", alice, 24137, nostr.Tags{v0, {"p", bob.pk}}, ""),
 		valid("dm_read_rumor", alice, 9017, nostr.Tags{v0, {"p", bob.pk}, {"e", strings.Repeat("ab", 32)}}, ""),
 		// Disappearing messages (spec § 5): the conversation's timer, then a message that expires a day later.

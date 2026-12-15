@@ -45,7 +45,7 @@
           }
         </button>
         <span class="name"
-          >{{ person.handle[0] }}<span class="instance">{{ person.handle[1] }}</span></span
+          >{{ person.username }}</span
         >
         @if (person.sharing && !$first) {
           <button type="button" class="btn btn-sm" (click)="voice.watch(person.id)">
@@ -62,9 +62,9 @@
       <button
         type="button"
         class="btn btn-icon btn-lg"
-        [attr.aria-pressed]="state.muted || state.deafened"
         (click)="voice.toggleMute()"
-        [title]="muteTitle"
+        [attr.aria-pressed]="state.muted || state.deafened"
+        [title]="state.muted || state.deafened ? unmuteTitle : muteTitle"
       >
         <svg
           [lucideIcon]="state.muted || state.deafened ? icons.micOff : icons.mic"
@@ -75,9 +75,9 @@
     <button
       type="button"
       class="btn btn-icon btn-lg"
-      [attr.aria-pressed]="state.deafened"
       (click)="voice.toggleDeafen()"
-      [title]="deafenTitle"
+      [attr.aria-pressed]="state.deafened"
+      [title]="state.deafened ? undeafenTitle : deafenTitle"
     >
       <svg [lucideIcon]="state.deafened ? icons.headphonesOff : icons.headphones" size="20"></svg>
     </button>

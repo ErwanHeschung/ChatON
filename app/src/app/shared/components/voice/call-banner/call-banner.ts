@@ -11,7 +11,7 @@ import {
 import { LucideDynamicIcon, LucidePhone, LucidePhoneOff } from '@lucide/angular';
 import { Avatar } from '@components/avatar/avatar';
 import { Router } from '@angular/router';
-import { roomKey, splitHandle } from '@models/Dm.model';
+import { roomKey } from '@models/Dm.model';
 import { ROUTES } from '@app/app.routes';
 import { ShellService } from '@services/shell.service';
 import { UserShort } from '@models/User.model';
@@ -53,7 +53,6 @@ export class CallBanner {
   });
 
   /** Name and instance apart: erwan@a.fr is not erwan@b.fr. */
-  protected readonly handle = computed(() => splitHandle(this.caller()?.username ?? ''));
 
   private readonly room = computed(() => this.voice.ring()?.message.room ?? []);
 

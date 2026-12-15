@@ -36,6 +36,7 @@ import { AdminView } from '@models/Network.model';
 import { AuthService } from '@services/auth.service';
 import { MediaService } from '@services/media.service';
 import { ShellService } from '@services/shell.service';
+import { SoundService } from '@services/sound.service';
 import { ConnectedUserStore } from '@stores/connected-user.store';
 import { DmStore } from '@stores/dm.store';
 
@@ -74,6 +75,7 @@ export class Settings {
   private readonly shell = inject(ShellService);
   protected readonly account = inject(ConnectedUserStore);
   protected readonly dm = inject(DmStore);
+  protected readonly sounds = inject(SoundService);
 
   protected readonly icons = {
     back: LucideArrowLeft,
@@ -110,12 +112,8 @@ export class Settings {
       { id: 'instance', label: $localize`:@@settings.instance:Instance`, icon: LucideServerCog },
       { id: 'about', label: $localize`:@@settings.about:About`, icon: LucideInfo },
     ];
-    // Desktop notifies while running: nothing to set up there. Instance: its admins only.
-    return all.filter(
-      (s) =>
-        (s.id !== 'notifications' || this.account.push() !== 'unsupported') &&
-        (s.id !== 'instance' || this.admin()),
-    );
+    // Instance: its admins only.
+    return all.filter((s) => s.id !== 'instance' || this.admin());
   });
   protected readonly section = signal<Section>('profile');
   protected readonly current = computed(() => this.sections().find((s) => s.id === this.section()));

@@ -29,6 +29,8 @@ pub const MAX_SUBJECT: usize = 100;
 /// What other NIP-17 clients show for a call invite and its end (spec § 11).
 pub const CALL_TEXT: &str = "📞 Appel vocal";
 pub const CALL_END_TEXT: &str = "Appel terminé";
+/// A reaction's emoji, in bytes.
+pub const MAX_REACTION: usize = 64;
 /// An invite rings this long after it was sent.
 pub const RING_SECS: u64 = 60;
 
@@ -67,6 +69,19 @@ pub struct Message {
     pub timer: Option<u64>,
     /// When it disappears (NIP-40 `expiration`).
     pub expires_at: Option<Timestamp>,
+    /// The message it answers (spec § 5, Répondre): its author is filled by
+    /// `Session::messages_all`, from `reply`.
+    pub reply_to: Option<crate::community::ReplyTo>,
+    #[serde(skip)]
+    pub(crate) reply: Option<EventId>,
+    /// By emoji, in the order they first came.
+    pub reactions: Vec<crate::community::Reaction>,
+    /// A reaction (kind 7, the emoji in `text`) to this message, or a
+    /// deletion (kind 5) of it: applied by `Session::messages_all`.
+    #[serde(skip)]
+    pub(crate) react: Option<EventId>,
+    #[serde(skip)]
+    pub(crate) delete: Option<EventId>,
 }
 
 impl Message {
@@ -164,6 +179,35 @@ pub fn wrap_edit(
     }
     let tags = vec![Tag::parse(["edit", &id.to_hex()])?];
     wrap_rumor(sender, author, to, Kind::PrivateDirectMessage, tags, text)
+}
+
+/// Reacts to message `id` with `emoji` (spec § 5, Répondre, réagir, supprimer).
+pub fn wrap_reaction(
+    sender: &Keys,
+    author: &[Tag],
+    to: &[PublicKey],
+    id: EventId,
+    emoji: &str,
+) -> Result<Wraps> {
+    if !(1..=MAX_REACTION).contains(&emoji.len()) {
+        return Err(Error::Invalid(format!(
+            "a reaction is 1 to {MAX_REACTION} bytes"
+        )));
+    }
+    let tags = vec![Tag::event(id), Tag::parse(["k", "14"])?];
+    wrap_rumor(sender, author, to, Kind::Reaction, tags, emoji)
+}
+
+/// Deletes my message or reaction `id`. Never expires: `author` has no `expiration`.
+pub fn wrap_delete(sender: &Keys, author: &[Tag], to: &[PublicKey], id: EventId) -> Result<Wraps> {
+    wrap_rumor(
+        sender,
+        author,
+        to,
+        Kind::EventDeletion,
+        vec![Tag::event(id)],
+        "",
+    )
 }
 
 /// Same, for an encrypted file already uploaded (kind 15, spec § 10).
@@ -371,6 +415,22 @@ pub(crate) fn read(
         Some(id) => Some(EventId::from_hex(&id).map_err(|_| reject())?),
         None => None,
     };
+    // Whom it answers, or what it reacts to or deletes.
+    let target = match tag("e") {
+        Some(id) => Some(EventId::from_hex(&id).map_err(|_| reject())?),
+        None => None,
+    };
+    let (react, delete) = match rumor.kind {
+        Kind::Reaction if (1..=MAX_REACTION).contains(&rumor.content.len()) => {
+            (Some(target.ok_or_else(reject)?), None)
+        }
+        Kind::EventDeletion => (None, Some(target.ok_or_else(reject)?)),
+        _ => (None, None),
+    };
+    let reply = [Kind::PrivateDirectMessage, FILE_MESSAGE]
+        .contains(&rumor.kind)
+        .then_some(target)
+        .flatten();
     let presence = rumor.tags.iter().find_map(|t| match t.as_slice() {
         [k, pk, relay, ..] if k == "presence" && relay.starts_with("ws") => {
             Some((PublicKey::from_hex(pk).ok()?, relay.clone()))
@@ -398,6 +458,11 @@ pub(crate) fn read(
         Some(file)
     } else if call.is_some() {
         rumor.content = String::new(); // shown by other clients, not by ChatON
+        None
+    } else if react.is_some() {
+        None
+    } else if delete.is_some() {
+        rumor.content = String::new();
         None
     } else if rumor.kind == Kind::PrivateDirectMessage {
         if rumor.content.is_empty() && subject.is_none() {
@@ -440,6 +505,11 @@ pub(crate) fn read(
         preview,
         timer,
         expires_at,
+        reply_to: None,
+        reply,
+        reactions: Vec::new(),
+        react,
+        delete,
     })
 }
 
@@ -448,6 +518,22 @@ mod tests {
     use super::*;
     use nostr::nips::nip44::{self, Version};
     use nostr::prelude::EventBuilder;
+
+    #[test]
+    fn reactions_replies_and_deletions_name_their_target() {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
+        let (to, id) = ([bob.public_key()], EventId::from_byte_array([7; 32]));
+        let open = |w: Wraps| unwrap(&bob, &w.members[0].1).unwrap();
+        let r = open(wrap_reaction(&alice, &[], &to, id, "❤️").unwrap());
+        assert_eq!((r.react, r.text.as_str(), r.reply), (Some(id), "❤️", None));
+        let d = open(wrap_delete(&alice, &[], &to, id).unwrap());
+        assert_eq!((d.delete, d.text.as_str()), (Some(id), ""));
+        let tags = vec![Tag::event(id)];
+        let m = open(wrap_with(&alice, &[], &to, "oui", tags).unwrap());
+        assert_eq!((m.reply, m.react, m.delete), (Some(id), None, None));
+        assert!(wrap_reaction(&alice, &[], &to, id, "").is_err());
+        assert!(wrap_reaction(&alice, &[], &to, id, &"x".repeat(65)).is_err());
+    }
 
     #[test]
     fn an_edit_carries_text_only() {

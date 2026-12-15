@@ -9,9 +9,8 @@
               <span class="text">
                 <span class="label">{{ s.title }}</span>
                 <span class="hint">
-                  {{ s.start * 1000 | date: 'EEEE d MMMM, HH:mm' }} · #{{
-                    channelName()(e.channel)
-                  }}
+                  {{ s.start * 1000 | date: 'EEEE d MMMM' }},
+                  {{ s.start * 1000 | date: 'shortTime' }} · #{{ channelName()(e.channel) }}
                   @if (s.location) {
                     · {{ s.location }}
                   }

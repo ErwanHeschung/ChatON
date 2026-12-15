@@ -154,7 +154,7 @@ L'identité tient dans peu de motifs de chat, chacun avec un sens :
 
 ChatON est un outil qu'on garde ouvert des heures : l'interface s'efface derrière les conversations. La navigation (rail, colonne) est posée sur un **cadre** plus sombre ; la conversation ouverte est une **feuille** arrondie, encastrée dans ce cadre. Une seule famille de caractères (Inter), la hiérarchie par la taille et la graisse ; des surfaces qui se distinguent par leur valeur (plus clair = plus proche) plutôt que par des ombres. Le vert `#3ee07f` est la seule couleur d'accent.
 
-Un réseau fédéré expose des identités qui se ressemblent : `erwan@a.fr` et `erwan@b.fr` sont deux personnes. L'interface affiche donc **toujours** l'instance, en atténué, à côté du pseudo.
+Un réseau fédéré expose des identités qui se ressemblent : `erwan@a.fr` et `erwan@b.fr` sont deux personnes. Dans les listes et les conversations, l'app montre donc un nom simple, et la carte de profil, à un clic de chaque nom, le handle entier qui les distingue.
 
 **Caractéristiques :**
 - Sombre par conception (usage prolongé, souvent le soir), pas de thème clair pour l'instant.
@@ -223,7 +223,7 @@ Nocturne est le thème par défaut (`_tokens.scss`). `_themes.scss` ne fait que 
 - **Caption** (500, 0,75rem) : badges, heure, séparateur de jour.
 
 ### Named Rules
-**La règle du handle.** Un handle s'affiche en deux temps : `@pseudo` en couleur normale, `@instance` en `--content-secondary`. Jamais le pseudo seul. (`splitHandle` dans `Dm.model.ts`, utilisé par `app-user-card` et les messages.)
+**La règle du handle.** Partout, le nom affiché, sinon le pseudo sans @ (`lea`) : `peerName` dans `Dm.model.ts`, `dm.label()`. Le handle entier n'apparaît que sur la carte de profil (`@pseudo` puis `@instance` en `--content-secondary`, `splitHandle`), dans mes paramètres, et là où on le tape : mentions et autocomplétion (`dm.handle()`).
 
 ## Layout
 
@@ -264,6 +264,15 @@ Vif mais court (120 à 320 ms), et seulement à l'apparition : ce qui se ferme p
 - `slide-in` (fondu, 1,5 rem, côté donné par `--slide`) : les panneaux, depuis le côté où ils vivent. Membres depuis la droite ; sur téléphone, on avance depuis la droite et on revient depuis la gauche.
 
 Appui : ce qu'on touche s'enfonce en `--duration-fast` et revient au ressort (`.btn` 0,96, entrées du rail 0,92, réactions 0,88, onglets du téléphone 0,9). L'onglet ouvert du téléphone fait pousser une pastille `--state-active` derrière son icône. L'interrupteur glisse au ressort. Survols : couleur en `--duration-fast`. Redimensionner : la colonne fond entre 768 et 1280 px (`--sidebar-width`), le sujet d'un salon se coupe avant son nom, le panneau des membres s'ouvre ou se ferme en passant 1024 px. `prefers-reduced-motion` coupe tout (`_base.scss`).
+
+## Sons
+
+Une seule famille : des notes de synthé rondes et pétillantes, sèches et très courtes. Le chat est dans le geste, pas dans le timbre : les sons glissent vers le haut à la fin, comme le « mrr-rp » d'un chat qui vous accueille. Aucune voix de chat.
+
+- **Alertes** : message (une note qui remonte), mention (deux notes qui remontent), appel entrant (petite mélodie en boucle), quelqu'un arrive (monte) ou part (descend).
+- **Retours** : j'entre (arpège qui monte) ou je sors d'un salon (qui descend), micro (une note) et casque (deux notes), coupés vers le bas, rétablis vers le haut, partage d'écran, tonalité pendant que mon appel sonne chez l'autre.
+
+Règles : rien pour la conversation ou le salon que je regarde, rien pour une demande de message ni un message modifié. « Ne pas déranger » coupe les alertes, pas les retours. Courts (0,7 s au plus hors boucles) et bas (RMS entre -32 et -23 dB, crête à -3 dB au plus ; les retours plus bas que les alertes). Un interrupteur dans Notifications les coupe tous. Fichiers dans `app/public/sounds/` (WAV 32 kHz mono), générés par ElevenLabs (effets sonores, forfait payant pour la licence commerciale) puis coupés, fondus et mis à niveau. `/design` les fait tous écouter.
 
 ## Components
 
@@ -318,7 +327,7 @@ Desktop seulement : les décorations natives sont désactivées (`decorations: f
 `#` + nom pour un salon, puis son sujet après un filet, coupé en premier (masqué sur téléphone) ; avatar + handle + pastille « Chiffré de bout en bout » (cadenas vert) pour un MP ; nom + nombre de personnes pour un groupe. À droite, bascule des membres (`aria-pressed`). ← sur téléphone.
 
 ### Nom affiché
-Jamais seul : `Léa 🐈` en poids normal du contexte, puis le handle entier en `--content-secondary` (`Léa 🐈 @lea@miaou.fr`). Sans nom affiché, le handle comme avant (`@lea` puis `@miaou.fr` atténué). Sur la carte de profil, le nom en grand et le handle en dessous, plus petit. Réglé dans Paramètres → Profil.
+Seul, en poids normal du contexte : `Léa 🐈`. Sans nom affiché, le pseudo (`lea`). Sur la carte de profil, le nom en grand et le handle en dessous, plus petit. Réglé dans Paramètres → Profil.
 
 ### Messages (`app-chat-bubble`)
 Pas de bulle. Survol = `--state-hover` sur toute la ligne, barre d'actions flottante en haut à droite (supprimer, confirmation au second clic). Fichiers en carte levée, images rayon md.
@@ -375,9 +384,9 @@ Sous un salon vocal, chaque personne que je peux modérer (`mute_members` ou `mo
 - **Mon statut** : ma carte, en bas de la barre latérale, est un bouton qui ouvre un `.menu` au-dessus : En ligne, Absent, Ne pas déranger (« Aucune notification, sur aucun de vos appareils »), Invisible (« Vous apparaissez hors ligne »), la pastille devant, une coche verte au bout du choix. Partagé par tous mes appareils. Absent de lui-même après 10 minutes sans activité ou l'app cachée, de retour au premier geste.
 
 ### Demandes et blocages (`app-request-banner`)
-- **Qui est qui** (`app-safety-number`, `app-key-banner`) : dans la carte de profil d'un autre, un bouton fantôme « Numéro de sécurité » montre 12 groupes de 5 chiffres (`--font-mono`, chiffres tabulaires, 4 par ligne) et une consigne en `--text-xs` ; puis « Marquer comme vérifié ». Vérifié : un `.badge.badge-accent` avec `ShieldCheck`. Si la clé d'un handle change, un bandeau au-dessus du champ de saisie, comme celui des demandes (`ShieldAlert`), dit « @x a une nouvelle clé » et propose « Accepter la nouvelle clé » ; le numéro se compare dans le bandeau même.
+- **Qui est qui** (`app-safety-number`, `app-key-banner`) : dans la carte de profil d'un autre, un bouton fantôme « Numéro de sécurité » montre 12 groupes de 5 chiffres (`--font-mono`, chiffres tabulaires, 4 par ligne) et une consigne en `--text-xs` ; puis « Marquer comme vérifié ». Vérifié : un `.badge.badge-accent` avec `ShieldCheck`. Si la clé d'un handle change, un bandeau au-dessus du champ de saisie, comme celui des demandes (`ShieldAlert`), dit « Léa a une nouvelle clé » et propose « Accepter la nouvelle clé » ; le numéro se compare dans le bandeau même.
 - **Demandes de message** : sous les MP, une `.section-label` repliable (`<details>`, chevron qui tourne, fermée par défaut) avec le nombre en `.badge`. Une demande ne notifie pas et ne sonne pas : elle attend.
-- **Bandeau de demande** : au-dessus du compositeur, carte `--surface-raised` à bord `--border-subtle`, bouclier `ShieldAlert` en `--accent-text`. Le handle complet, l'instance en `--content-secondary` (la règle du handle : on voit d'où l'on vous écrit), « veut vous écrire… répondez pour accepter ». « Bloquer » en `.btn-danger.btn-sm`, « Bloquer <instance> » en `.btn-ghost.btn-sm` seulement pour une autre instance. Répondre, c'est écrire.
+- **Bandeau de demande** : au-dessus du compositeur, carte `--surface-raised` à bord `--border-subtle`, bouclier `ShieldAlert` en `--accent-text`. Le nom (la règle du handle ; l'instance d'ailleurs se lit sur « Bloquer <instance> » et sur le profil), « veut vous écrire… répondez pour accepter ». « Bloquer » en `.btn-danger.btn-sm`, « Bloquer <instance> » en `.btn-ghost.btn-sm` seulement pour une autre instance. Répondre, c'est écrire.
 - **Carte de profil** : sous « Envoyer un message », Bloquer / Débloquer et Bloquer <instance> en `.btn-ghost.btn-sm`. Personne n'est prévenu.
 - **Paramètres → Confidentialité** : une phrase sur les règles de l'instance, puis « Bloqués » (personnes et `@instances`), Débloquer en `.btn-ghost.btn-sm`. **Compte → Changer d'instance** : instance + pseudo dans une ligne de `.field`, « Déménager », l'avertissement de garder l'ancienne instance quelques jours.
 
@@ -410,7 +419,7 @@ npub, nsec, invitations : mono, puits, coupure n'importe où, sélection en un c
 - **Do** prendre chaque valeur dans `_tokens.scss` ; une valeur qui manque devient un token, pas un littéral.
 - **Do** réutiliser `.btn`, `.list-row`, `.field`, `.badge`, `app-avatar` avant d'écrire un style de composant.
 - **Do** garder un seul `.btn-primary` par vue.
-- **Do** afficher l'instance de tout handle (`app-user-card`, `splitHandle`).
+- **Do** montrer le nom partout et le handle entier sur la carte de profil (`dm.label()`, `dm.handle()`).
 - **Do** mettre la conversation dans la feuille, la navigation dans le cadre, mon compte en bas sur toute la largeur du rail et de la colonne.
 - **Do** laisser `:focus-visible` global faire le focus ; ne pas l'écraser.
 

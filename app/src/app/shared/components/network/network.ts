@@ -104,9 +104,12 @@ export class Network {
       });
   });
 
+  /** Others off the map (mine has its own notice). */
   protected readonly unplaced = computed(
     () =>
-      (this.instances() ?? []).filter((i) => !this.markers().some((m) => m.instance === i)).length,
+      (this.instances() ?? []).filter(
+        (i) => !i.mine && !this.markers().some((m) => m.instance === i),
+      ).length,
   );
   protected readonly reachable = computed(
     () => (this.instances() ?? []).filter((i) => i.reachable && !i.blocked).length,
@@ -115,10 +118,12 @@ export class Network {
   protected readonly states = computed(
     () => new Set((this.instances() ?? []).map((i) => this.state(i))),
   );
-  /** My instance says no country: no arcs, and the view says why. */
+  /** My instance says no country: no arcs, and the view says why (alone, there are none anyway). */
   protected readonly homeless = computed(
     () =>
-      !!this.world() && !!this.instances()?.length && !this.markers().some((m) => m.instance.mine),
+      !!this.world() &&
+      (this.instances()?.length ?? 0) > 1 &&
+      !this.markers().some((m) => m.instance.mine),
   );
   /** Only my own instance: the map has nothing to connect yet. */
   protected readonly alone = computed(() => this.instances()?.length === 1);
@@ -150,10 +155,9 @@ export class Network {
     }
   }
 
-  /** Who I can't reach there, by name: display name, else handle. At most three. */
+  /** Who I can't reach there, by name. At most three. */
   protected affected(i: Instance): string {
-    const peers = this.dm.peers();
-    const names = i.people.map((pk) => peers[pk]?.display_name ?? this.dm.label(pk));
+    const names = i.people.map((pk) => this.dm.label(pk));
     return names.length > 3 ? `${names.slice(0, 3).join(', ')}…` : names.join(', ');
   }
 

@@ -13,6 +13,7 @@ pub mod calendar;
 pub mod community;
 pub mod dm;
 pub mod event;
+pub mod gif;
 pub mod identity;
 pub mod link;
 pub mod media;

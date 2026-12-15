@@ -104,7 +104,7 @@ export class CommunityRail implements OnInit {
   /** The map takes the sheet (on phones, the screen) until something else is opened. */
   public toggleNetwork(): void {
     this.shell.network.update((open) => !open);
-    if (this.shell.network()) this.shell.openChat();
+    if (this.shell.network()) this.shell.chatOpen.set(true);
   }
 
   public open(id: string): void {

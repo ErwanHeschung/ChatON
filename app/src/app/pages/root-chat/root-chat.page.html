@@ -29,8 +29,8 @@
       (edit)="edit($event)"
       (join)="joinCall($event)"
       [replying]="replying()"
-      (reply)="community.replyingTo($event)"
-      (react)="community.react($event.id, $event.emoji, $event.on)"
+      (reply)="replyTo($event)"
+      (react)="react($event)"
       (pin)="community.setPinned($event.id, $event.pinned)"
       (thread)="community.openThread($event)"
     >

@@ -13,6 +13,8 @@ services:
       SERVER_LIVEKITURL: ${LIVEKIT_SECRET:+wss://${DOMAIN}}
       SERVER_LIVEKITKEY: ${LIVEKIT_SECRET:+chaton}
       SERVER_LIVEKITSECRET: ${LIVEKIT_SECRET:-}
+      SERVER_GIFKEY: ${GIF_KEY:-}
+      SERVER_GIFURL: ${GIF_URL:-}
     volumes:
       - data:/data
 

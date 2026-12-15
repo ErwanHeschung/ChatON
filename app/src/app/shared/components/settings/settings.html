@@ -429,39 +429,64 @@
 
       @case ('notifications') {
         <div class="group">
-          <div class="row">
-            <div class="text">
-              <span class="label" i18n="@@settings.push-label">Push notifications</span>
-              @switch (account.push()) {
-                @case ('on') {
-                  <span class="hint" i18n="@@push.on"
-                    >On. Your instance wakes this phone when a message arrives; the content stays
-                    encrypted.</span
-                  >
+          <label class="row">
+            <span class="text">
+              <span class="label" i18n="@@settings.sounds">Sounds</span>
+              <span class="hint" i18n="@@settings.sounds-hint"
+                >Messages, mentions, calls and voice channels, on this device. Do not disturb
+                silences messages and calls.</span
+              >
+            </span>
+            <input
+              type="checkbox"
+              class="switch"
+              role="switch"
+              [checked]="sounds.on()"
+              (change)="sounds.set($any($event.target).checked)"
+            />
+          </label>
+        </div>
+        @if (account.push() !== 'unsupported') {
+          <div class="group">
+            <div class="row">
+              <div class="text">
+                <span class="label" i18n="@@settings.push-label">Push notifications</span>
+                @switch (account.push()) {
+                  @case ('on') {
+                    <span class="hint" i18n="@@push.on"
+                      >On. Your instance wakes this phone when a message arrives; the content stays
+                      encrypted.</span
+                    >
+                  }
+                  @case ('pending') {
+                    <span class="hint" i18n="@@push.pending">Loading the loading screen…</span>
+                  }
+                  @case ('no_distributor') {
+                    <span class="hint" i18n="@@push.no-distributor"
+                      >Install a UnifiedPush app, such as ntfy, to get notifications. Then try
+                      again.</span
+                    >
+                  }
+                  @default {
+                    <span class="error" i18n="@@push.failed">Couldn't turn notifications on.</span>
+                  }
                 }
-                @case ('pending') {
-                  <span class="hint" i18n="@@push.pending">Loading the loading screen…</span>
-                }
-                @case ('no_distributor') {
-                  <span class="hint" i18n="@@push.no-distributor"
-                    >Install a UnifiedPush app, such as ntfy, to get notifications. Then try
-                    again.</span
-                  >
-                }
-                @default {
-                  <span class="error" i18n="@@push.failed">Couldn't turn notifications on.</span>
-                }
+              </div>
+              @if (account.push() === 'on') {
+                <span class="badge badge-accent" i18n="@@settings.on">On</span>
+              } @else if (account.push() !== 'pending') {
+                <button
+                  type="button"
+                  class="btn"
+                  (click)="account.enablePush()"
+                  i18n="@@push.retry"
+                >
+                  Try again
+                </button>
               }
             </div>
-            @if (account.push() === 'on') {
-              <span class="badge badge-accent" i18n="@@settings.on">On</span>
-            } @else if (account.push() !== 'pending') {
-              <button type="button" class="btn" (click)="account.enablePush()" i18n="@@push.retry">
-                Try again
-              </button>
-            }
           </div>
-        </div>
+        }
       }
 
       @case ('privacy') {

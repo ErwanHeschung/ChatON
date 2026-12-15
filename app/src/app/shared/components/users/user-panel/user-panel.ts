@@ -44,7 +44,7 @@ export class UserPanel {
     const user = this.account.user();
     return {
       id: user?.pubkey ?? '',
-      username: user ? `@${user.handle}` : '',
+      username: !user ? '' : this.dm.peers()[user.pubkey] ? this.dm.label(user.pubkey) : user.handle.split('@')[0],
       picture: this.dm.peers()[user?.pubkey ?? '']?.picture,
     };
   });

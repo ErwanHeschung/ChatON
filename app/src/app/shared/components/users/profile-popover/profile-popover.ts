@@ -126,7 +126,7 @@ export class ProfilePopover {
 
   protected readonly editIcon = LucidePencil;
   protected readonly messageIcon = LucideMessageCircle;
-  protected readonly handle = computed(() => this.dm.label(this.pubkey()));
+  protected readonly handle = computed(() => this.dm.handle(this.pubkey()));
   protected readonly peer = computed(() => this.dm.peers()[this.pubkey()]);
   protected readonly mine = computed(() => this.pubkey() === this.account.user()?.pubkey);
   protected readonly blocked = computed(

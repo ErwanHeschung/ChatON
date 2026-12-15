@@ -33,6 +33,10 @@ L'instance répond sur `https://<domaine>`. Dans l'app, à l'inscription, on tap
 
 LiveKit répond sur le même domaine : Caddy lui envoie `/rtc` et `/twirp`. Il n'y a pas de second domaine à configurer.
 
+## GIF (optionnel)
+
+Dans `.env`, `GIF_KEY` reçoit une clé d'API GIPHY (developers.giphy.com, gratuite ; la clé de test est limitée à 100 requêtes par heure). Un autre fournisseur qui parle l'API v2 de Tenor passe par `GIF_URL`. Les recherches passent par l'instance : le fournisseur ne voit jamais l'adresse des utilisateurs. Sans clé, l'app n'affiche pas le bouton GIF.
+
 ## Mettre à jour
 
 ```bash

@@ -18,6 +18,7 @@ import (
 	"github.com/ErwanHeschung/ChatON/server/internal/community"
 	"github.com/ErwanHeschung/ChatON/server/internal/configloader"
 	"github.com/ErwanHeschung/ChatON/server/internal/directory"
+	"github.com/ErwanHeschung/ChatON/server/internal/gif"
 	"github.com/ErwanHeschung/ChatON/server/internal/media"
 	"github.com/ErwanHeschung/ChatON/server/internal/push"
 	"github.com/ErwanHeschung/ChatON/server/internal/relay"
@@ -130,6 +131,13 @@ func main() {
 		v.Bind(rl)
 		v.Register(mux)
 		go v.Reconcile(context.Background())
+	}
+
+	// GIF search (spec/federation.md § 3): only with a provider key.
+	if s.GIFKey != "" {
+		gif.New(s.GIFURL, s.GIFKey, s.PublicURL, dir, safehttp.Client(allowPrivate, 10*time.Second)).Register(mux)
+	} else {
+		log.Println("GIF search off: set SERVER_GIFKEY")
 	}
 
 	// Files (spec § 10): own index store, never the relay's.

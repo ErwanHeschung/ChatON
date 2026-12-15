@@ -1,10 +1,16 @@
 @if (voice.state(); as state) {
   <div class="status">
-    <p class="connection" role="status" [class.live]="state.connection === 'connected'">
-      @if (state.connection === 'connected') {
-        <ng-container i18n="@@voice.connected">Voice connected</ng-container>
-      } @else {
+    <p
+      class="connection"
+      role="status"
+      [class.live]="state.connection === 'connected' && !ringingOut()"
+    >
+      @if (state.connection !== 'connected') {
         <ng-container i18n="@@voice.reconnecting">Reconnecting…</ng-container>
+      } @else if (ringingOut()) {
+        <ng-container i18n="@@voice.ringing-out">Ringing…</ng-container>
+      } @else {
+        <ng-container i18n="@@voice.connected">Voice connected</ng-container>
       }
       @if (state.encrypted) {
         <span class="lock" [title]="e2e">
@@ -14,9 +20,6 @@
       }
     </p>
     <p class="place" [title]="place()">{{ place() }}</p>
-    @if (ringingOut()) {
-      <p class="hint" i18n="@@voice.ringing-out">Ringing…</p>
-    }
     @if (!state.microphone) {
       <p class="hint" i18n="@@voice.listen-only">Listening only: no microphone</p>
     }
@@ -26,10 +29,9 @@
       <button
         type="button"
         class="btn btn-ghost btn-icon btn-sm"
-        [attr.aria-pressed]="state.muted || state.deafened"
         (click)="voice.toggleMute()"
-        i18n-title="@@voice.mute"
-        title="Mute"
+        [attr.aria-pressed]="state.muted || state.deafened"
+        [title]="state.muted || state.deafened ? unmuteTitle : muteTitle"
       >
         <svg
           [lucideIcon]="state.muted || state.deafened ? icons.micOff : icons.mic"
@@ -40,10 +42,9 @@
     <button
       type="button"
       class="btn btn-ghost btn-icon btn-sm"
-      [attr.aria-pressed]="state.deafened"
       (click)="voice.toggleDeafen()"
-      i18n-title="@@voice.deafen"
-      title="Deafen"
+      [attr.aria-pressed]="state.deafened"
+      [title]="state.deafened ? undeafenTitle : deafenTitle"
     >
       <svg [lucideIcon]="state.deafened ? icons.headphonesOff : icons.headphones" size="18"></svg>
     </button>

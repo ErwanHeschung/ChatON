@@ -92,8 +92,7 @@
 <div class="summary">
   @if (instances(); as all) {
     <p class="count" aria-live="polite" i18n="@@network.summary">
-      <strong>{{ reachable() }}</strong> of {{ all.length }}
-      {reachable(), plural, =0 {answer} =1 {answers} other {answer}}
+      <strong>{{ reachable() }}</strong> of {{ all.length }} online
     </p>
     @if (!alone()) {
       <ul class="legend">
@@ -169,9 +168,9 @@
           <!-- Too long: the name gives way, never the domain. -->
           <span class="domain" [class.mine]="i.mine">
             @if (i.name) {
-              <span class="nick">{{ i.name }}</span><span class="at">&#64;{{ i.domain }}</span>
+              <span class="nick">{{ i.name }}</span><span class="at">&nbsp;· {{ i.domain }}</span>
             } @else {
-              <span class="nick"><span class="at">&#64;</span>{{ i.domain }}</span>
+              <span class="nick">{{ i.domain }}</span>
             }
           </span>
           <span class="meta">

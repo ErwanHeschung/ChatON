@@ -1,5 +1,6 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Sound, SoundService } from '@services/sound.service';
 import { Avatar } from '@components/avatar/avatar';
 import { AudioPlayer, toWav } from '@components/chats/audio-player/audio-player';
 import { ColorPicker } from '@components/color-picker/color-picker';
@@ -34,6 +35,23 @@ export class DesignPage {
   protected readonly level = signal(40);
   /** 7 s of a quiet 440 Hz tone, to try the audio player. */
   protected readonly tone = URL.createObjectURL(wav(7));
+  protected readonly sound = inject(SoundService);
+  protected readonly sounds: Sound[] = [
+    'message',
+    'mention',
+    'ring',
+    'ringback',
+    'join',
+    'leave',
+    'peer-join',
+    'peer-leave',
+    'mute',
+    'unmute',
+    'deafen',
+    'undeafen',
+    'share-start',
+    'share-stop',
+  ];
   protected readonly names = ['Léa', 'Sam', 'Noa', 'Atelier Rust', 'Collectif Vélo', 'Erwan'];
 }
 

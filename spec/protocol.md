@@ -151,6 +151,15 @@ Une conversation de groupe est un MP NIP-17 à plusieurs destinataires, comme le
 
 Une rumeur 14 qui porte `["edit", <id>]` (vecteur `dm_edit_rumor`) remplace le texte du message `id`, un 14 du même salon et du même auteur, avec du texte (ni un simple `subject`, ni un appel, ni un fichier). Mêmes règles qu'en communauté (§ 9, « Modification ») : la plus récente l'emporte, le message est marqué « modifié », une modification n'est ni un nouveau message ni une cible. Elle passe comme tout message : NIP-17 ou salon MLS (§ 15).
 
+### Répondre, réagir, supprimer
+
+Comme en communauté (§ 9, « Messages »), dans une rumeur qui passe comme tout message : gift wraps `1059` stockés et copie pour mes appareils, ou salon MLS (§ 15).
+
+- **Réponse** : une rumeur 14 ou 15 qui porte `["e", <id du parent>]` (NIP-17 ; vecteur `dm_reply_rumor`) répond au message `id`, un 14 ou 15 du même salon. Le client affiche un extrait du parent ; un parent supprimé s'affiche « message supprimé », un parent inconnu ou expiré n'affiche rien.
+- **Réaction** : une rumeur `7` (les `p` du salon, comme un 14 ; `["e", <id du message>]`, `["k", "14"]` ; l'emoji dans le contenu, 64 octets au plus ; vecteur `dm_reaction_rumor`). Le message visé est un 14 ou 15 du même salon ; une même clé ne met pas deux fois le même emoji sur un message. Le client compte les réactions par emoji ; une réaction n'est ni un nouveau message ni une notification.
+- **Suppression** : une rumeur `5` (les `p` du salon ; `["e", <id>]` ; contenu vide ; vecteur `dm_delete_rumor`) retire mon message ou ma réaction `id`, du même salon et du même auteur. Le client ne l'affiche plus, ni ses modifications, ni ses réactions. Retirer une réaction, c'est la supprimer. Une suppression ne porte jamais d'`expiration` : elle ne doit pas disparaître avant ce qu'elle vise.
+- **Ce que la suppression ne protège pas** : comme un message éphémère, un membre a pu le lire ou le copier, et un autre client peut l'ignorer. Les emballages restent sur les relais, chiffrés.
+
 ### Aperçu de lien
 
 Une rumeur 14 peut porter le même `["preview", <url>, <titre>, <description>]` qu'un message de salon (§ 9, « Aperçu de lien »), aux mêmes règles.
@@ -548,6 +557,8 @@ Les fichiers ne passent pas par le relais. Chaque instance expose un serveur **B
           "decryption-key <64 hex>", "decryption-nonce <24 hex>"]
 ```
 
+**GIF** : une pièce jointe comme une autre, de type `image/gif`, nommée `<titre>.gif`. Le client cherche par son instance (`federation.md` § 3, « GIF »), télécharge l'image choisie, la chiffre et l'envoie : le destinataire ne contacte jamais le fournisseur, qui ne sait pas où va le GIF.
+
 ### Images de communauté et de profil
 
 - En clair (elles sont publiques, comme les `39000` et les kind 0) : `picture` dans le `9002` de la communauté ; `picture`, `banner` et les calques de `chaton` dans le profil (kind 0, § 3).
@@ -797,7 +808,7 @@ Les MP passent en MLS, comme les communautés (§ 13) : **confidentialité persi
 - **`9014` : la liste des membres.** `["h", R], ["p", <clé>]…`, contenu vide, signé par le **propriétaire** (vecteur `dm_room`). Le premier `9014` de R crée le salon : son auteur en est le propriétaire, et doit être un utilisateur de ce relais. Ensuite, seul le propriétaire publie un `9014`, qui remplace le précédent (le relais efface l'ancien). La liste compte le propriétaire, et de 2 à **50** clés.
 - **Partir** : `9022` `["h", R]` d'un membre. Le relais le retire de la liste, jusqu'à un `9014` plus récent qui le nommerait.
 - **Qui doit être dans le groupe** : les clés du dernier `9014`, moins celles qui sont parties depuis.
-- **Lecture** : les événements de R ne sont servis qu'aux membres (NIP-42). **Écriture** : `9011`, `9012`, `9013`, `9022` seulement par un membre ; un `9011` porte `["k", "14"]`, `["k", "15"]` ou `["k", "9018"]` (délai des messages éphémères, § 5), et peut porter `["expiration", …]` (NIP-40), celui de sa rumeur. Le relais n'applique pas aux salons les règles d'instance (`federation.md` § 6) : en MP, le blocage d'instance est fait par le client (§ 5).
+- **Lecture** : les événements de R ne sont servis qu'aux membres (NIP-42). **Écriture** : `9011`, `9012`, `9013`, `9022` seulement par un membre ; un `9011` porte `["k", "14"]`, `["k", "15"]`, `["k", "9018"]` (délai des messages éphémères, § 5), `["k", "7"]` ou `["k", "5"]` (réaction, suppression, § 5), et peut porter `["expiration", …]` (NIP-40), celui de sa rumeur. Le relais n'applique pas aux salons les règles d'instance (`federation.md` § 6) : en MP, le blocage d'instance est fait par le client (§ 5).
 
 ### Groupe MLS
 
@@ -820,8 +831,8 @@ Mêmes suite, credential, enveloppes et vérifications qu'au § 13 (`9012`, `901
 
 ### Messages
 
-- `9011` `["h", R], ["k", "14", "15" ou "9018"]`, avec l'`expiration` de sa rumeur s'il en a une, contenu = message applicatif MLS du groupe R (vecteur `dm_mls_message`).
-- Le message applicatif contient une **rumeur** 14 ou 15 du § 5 (JSON NIP-01 **sans** `sig`), dont l'auteur (`pubkey`) doit être l'identité MLS de l'expéditeur et l'auteur de l'enveloppe ; son kind est `k`, et son `created_at` à 10 minutes près de celui de l'enveloppe. Ses `p` peuvent nommer une liste plus ancienne (envoyée avant un changement) : le client l'affiche sous les membres actuels du salon. Elle reste non signée : le déni partiel du § 5 est le même (l'enveloppe signée couvre le chiffré).
+- `9011` `["h", R], ["k", "14", "15", "9018", "7" ou "5"]`, avec l'`expiration` de sa rumeur s'il en a une, contenu = message applicatif MLS du groupe R (vecteur `dm_mls_message`).
+- Le message applicatif contient une **rumeur** 14, 15, 9018, 7 ou 5 du § 5 (JSON NIP-01 **sans** `sig`), dont l'auteur (`pubkey`) doit être l'identité MLS de l'expéditeur et l'auteur de l'enveloppe ; son kind est `k`, et son `created_at` à 10 minutes près de celui de l'enveloppe. Ses `p` peuvent nommer une liste plus ancienne (envoyée avant un changement) : le client l'affiche sous les membres actuels du salon. Elle reste non signée : le déni partiel du § 5 est le même (l'enveloppe signée couvre le chiffré).
 - Les appels (§ 11), noms de groupe (`subject`) et pièces jointes passent par ces mêmes rumeurs.
 - **Réveil** : après chaque `9011`, l'expéditeur envoie à chaque autre membre un gift wrap (vers ses relais de MP, comme un MP) qui contient une rumeur `9015` `["h", R]` au contenu vide (vecteur `dm_wake_rumor`). Il déclenche la notification push de l'instance du membre (§ 5, `federation.md` § 3). Le client en profite pour relire les `9011` récents de R, au cas où l'un d'eux ne lui serait pas parvenu en direct ; ceux déjà ouverts ne s'ouvrent pas deux fois. Ça coûte un gift wrap par membre, comme NIP-17, mais sans le message.
 - **Garder** : un message ne s'ouvre qu'une fois. Le client garde la rumeur ouverte dans sa base locale, dans un événement à lui jamais publié (kind `4444`, contenu = la rumeur en JSON).

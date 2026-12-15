@@ -1,0 +1,46 @@
+<input
+  #search
+  type="search"
+  i18n-placeholder="@@gif.search"
+  placeholder="Search {{ provider() }}"
+  [attr.aria-label]="search.placeholder"
+  (input)="typed(search.value)"
+/>
+
+<div #list class="list" [class.busy]="state() === 'sending'" (scroll)="scrolled(list)">
+  @for (column of columns(); track $index) {
+    <div class="column">
+      @for (gif of column; track gif.full) {
+        <button
+          type="button"
+          class="gif"
+          [attr.aria-label]="gif.title || 'GIF'"
+          [style.aspect-ratio]="gif.width && gif.height ? gif.width + '/' + gif.height : null"
+          (click)="choose(gif)"
+        >
+          <img [src]="gif.src" alt="" draggable="false" />
+        </button>
+      }
+    </div>
+  }
+</div>
+
+<footer>
+  @switch (state()) {
+    @case ('loading') {
+      <span i18n="@@gif.loading">Loading…</span>
+    }
+    @case ('sending') {
+      <span i18n="@@gif.sending">Sending…</span>
+    }
+    @case ('error') {
+      <span i18n="@@gif.error">GIFs are unavailable right now.</span>
+    }
+    @default {
+      @if (!gifs().length) {
+        <span i18n="@@gif.none">No GIF found.</span>
+      }
+    }
+  }
+  <span class="credit" i18n="@@gif.credit">Via {{ provider() }}</span>
+</footer>

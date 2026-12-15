@@ -65,7 +65,7 @@ Le serveur ne fait **jamais** ceci : posséder un compte, lire un message privé
 - **Nom affiché** : libre, non unique.
 - **Handle** : `pseudo@instance`, unique *par instance*, attribué par l'annuaire de l'instance. Un domaine perso est possible en option, après vérification via `.well-known`.
 - **Multi-appareil et récupération** : un nouvel appareil reçoit la clé d'un appareil déjà connecté (code court + SPAKE2), et l'utilisateur exporte sa clé (`nsec`) pour la garder en lieu sûr. Pas de coffre. Plus tard, éventuellement : identité avec clé de rotation (dans l'esprit de `did:plc`).
-- L'UI doit **toujours** distinguer clairement `erwan@a.fr` de `erwan@b.fr`, pour éviter les usurpations.
+- L'UI montre le nom (nom affiché, sinon le pseudo) ; la carte de profil, à un clic, montre le handle entier et distingue `erwan@a.fr` de `erwan@b.fr`.
 
 ## Fédération et modération
 
@@ -151,6 +151,7 @@ cd server && SERVER_PORT=:8080 SERVER_PUBLICURL=http://localhost:8080 go run ./c
 # SERVER_PUSHALLOWPRIVATE=1 (dev seulement : push et vérifications NIP-05 vers des adresses privées, requis par les tests e2e)
 # SERVER_COUNTRY (FR, ou FR,BE : NIP-11 relay_countries, place l'instance sur la carte du réseau des clients)
 # SERVER_RULES (rules.yaml : liste noire/blanche, clés, débits ; sinon à côté de la base ; relu sur SIGHUP, spec/federation.md § 6)
+# SERVER_GIFKEY (clé GIPHY : recherche de GIF par l'instance ; sans elle, pas de bouton GIF), SERVER_GIFURL (autre API compatible Tenor v2)
 # SERVER_LIVEKITURL, SERVER_LIVEKITKEY, SERVER_LIVEKITSECRET (voix, les trois ou aucun ; en dev : ws://localhost:7880,
 #   devkey, chaton-dev-secret-not-for-production, avec `npm run dev:livekit` à la racine, qui demande Docker)
 

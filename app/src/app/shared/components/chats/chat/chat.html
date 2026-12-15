@@ -29,8 +29,9 @@
     }
   }
 
-  <!-- Last in the DOM: on top of the bottom-up list, where the history starts. -->
-  @if (shell.conversation(); as view) {
+  <!-- Last in the DOM: on top of the bottom-up list, where the history starts. Not in a thread. -->
+  @if (community.thread()) {
+  } @else if (shell.conversation(); as view) {
     <header class="intro">
       @switch (view.kind) {
         @case ('channel') {
@@ -59,7 +60,7 @@
             size="xl"
           ></app-avatar>
           <h2>
-            {{ view.handle[0] }}<span class="instance">{{ view.handle[1] }}</span>
+            {{ view.title }}
           </h2>
           <p class="hint" i18n="@@intro.private">
             This is the start of your conversation. It's end-to-end encrypted: your instance can't

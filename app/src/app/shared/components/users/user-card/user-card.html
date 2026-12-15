@@ -10,10 +10,4 @@
     <app-status-dot [status]="status"></app-status-dot>
   }
 </span>
-<span class="name" [title]="user().username" [style.color]="color()">
-  @if (nick(); as nick) {
-    {{ nick }} <span class="instance">{{ user().username }}</span>
-  } @else {
-    {{ parts()[0] }}<span class="instance">{{ parts()[1] }}</span>
-  }
-</span>
+<span class="name" [title]="user().username" [style.color]="color()">{{ user().username }}</span>

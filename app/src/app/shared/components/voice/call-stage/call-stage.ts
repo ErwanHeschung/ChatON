@@ -15,7 +15,6 @@ import {
 import { Avatar } from '@components/avatar/avatar';
 import { toggleShare } from '@components/voice/screen-picker/screen-picker';
 import { ProfileDirective } from '@directives/profile';
-import { splitHandle } from '@models/Dm.model';
 import { ModalService } from '@services/modal.service';
 import { CommunityStore } from '@stores/community.store';
 import { ConnectedUserStore } from '@stores/connected-user.store';
@@ -50,7 +49,9 @@ export class CallStage {
   };
   protected readonly e2e = $localize`:@@voice.e2e:End-to-end encrypted: your instance can't listen.`;
   protected readonly muteTitle = $localize`:@@voice.mute:Mute`;
+  protected readonly unmuteTitle = $localize`:@@voice.unmute:Unmute`;
   protected readonly deafenTitle = $localize`:@@voice.deafen:Deafen`;
+  protected readonly undeafenTitle = $localize`:@@voice.undeafen:Undeafen`;
   protected readonly shareTitle = $localize`:@@screen.share:Share your screen`;
   protected readonly stopShareTitle = $localize`:@@screen.stop:Stop sharing`;
   protected readonly hangUpTitle = $localize`:@@voice.hang-up:Hang up`;
@@ -75,7 +76,6 @@ export class CallStage {
     return ids.map((pk) => ({
       id: pk,
       username: this.dm.label(pk),
-      handle: splitHandle(this.dm.label(pk)),
       picture: this.dm.peers()[pk]?.picture,
       speaking: state.speaking.includes(pk),
       waiting: !state.participants.includes(pk),

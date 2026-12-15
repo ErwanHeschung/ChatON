@@ -102,8 +102,8 @@ func (g *Groups) checkRoom(ev nostr.Event) (handled, rejected bool, msg string) 
 		switch k := tagValue(ev, "k"); {
 		case !r.has(ev.PubKey):
 			return no("restricted: you're not in this room")
-		case k != "14" && k != "15" && k != "9018":
-			return no("invalid: a room's message is a 14, a 15 or a 9018 (k)")
+		case !slices.Contains([]string{"14", "15", "9018", "7", "5"}, k):
+			return no("invalid: a room's message is a 14, a 15, a 9018, a 7 or a 5 (k)")
 		}
 	default:
 		return no("invalid: not something a room has")

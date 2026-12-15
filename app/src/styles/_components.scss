@@ -702,3 +702,52 @@ button.list-row {
     border-radius: var(--radius-sm);
   }
 }
+
+/* --- LIGHTBOX (an image attachment, enlarged) --- */
+// The bound sits on the button: an image's % max-width can't resolve in a fit-content box.
+button.zoom {
+  display: block;
+  width: fit-content;
+  max-width: min(24rem, 100%);
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: zoom-in;
+
+  // Mouse clicks leave no ring; the keyboard still gets one.
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  img.attachment {
+    max-width: 100%;
+  }
+}
+
+dialog.lightbox {
+  max-width: 100%;
+  max-height: 100%;
+  padding: var(--space-4);
+  border: none;
+  background: none;
+  cursor: zoom-out;
+
+  // Fullscreen, opened by a click: no focus ring around the whole screen.
+  &:focus,
+  &:focus-visible {
+    outline: none;
+  }
+
+  &::backdrop {
+    background-color: var(--surface-overlay);
+    animation: fade-in var(--duration-slow) var(--ease-out);
+  }
+
+  img {
+    display: block;
+    max-width: calc(100vw - 2 * var(--space-4));
+    max-height: calc(100dvh - 2 * var(--space-4));
+    border-radius: var(--radius-md);
+    object-fit: contain;
+  }
+}

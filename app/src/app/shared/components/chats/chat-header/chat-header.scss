@@ -141,8 +141,16 @@ h1 {
   }
 
   .who {
+    overflow: hidden;
     color: var(--content-primary);
     font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  time {
+    flex: none;
+    white-space: nowrap;
   }
 
   .text {

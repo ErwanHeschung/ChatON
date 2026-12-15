@@ -29,10 +29,11 @@
   </button>
 }
 
-<input
+<textarea
   #text
+  rows="1"
   (keydown)="key($event, text)"
-  (input)="typed(text); typing.emit()"
+  (input)="typed(text); grow(text); typing.emit()"
   (click)="typed(text)"
   (blur)="query.set(null)"
   (paste)="paste($event)"
@@ -43,7 +44,7 @@
   aria-controls="mention-list"
   [attr.aria-expanded]="matches().length > 0"
   [attr.aria-activedescendant]="matches().length ? 'mention-' + active() : null"
-/>
+></textarea>
 
 @if (matches().length) {
   <!-- Who `@` can mention here: mousedown keeps the focus in the field. -->
@@ -96,6 +97,33 @@
 >
   <svg [lucideIcon]="emojiIcon" size="20"></svg>
 </button>
+
+@if (gifProvider(); as provider) {
+  <button
+    type="button"
+    class="btn btn-ghost btn-icon btn-sm"
+    cdkOverlayOrigin
+    #gifTrigger="cdkOverlayOrigin"
+    (click)="gifOpen.set(!gifOpen())"
+    [attr.aria-expanded]="gifOpen()"
+    i18n-title="@@chat.gif"
+    title="GIF"
+  >
+    <svg [lucideIcon]="gifIcon" size="20"></svg>
+  </button>
+  <ng-template
+    cdkConnectedOverlay
+    [cdkConnectedOverlayOrigin]="gifTrigger"
+    [cdkConnectedOverlayOpen]="gifOpen()"
+    [cdkConnectedOverlayPush]="true"
+    [cdkConnectedOverlayPositions]="pickerPositions"
+    (overlayOutsideClick)="gifOpen.set(false)"
+    (detach)="gifOpen.set(false)"
+    (overlayKeydown)="$event.key === 'Escape' && gifOpen.set(false)"
+  >
+    <app-gif-select [provider]="provider" (pick)="sendGif($event)" />
+  </ng-template>
+}
 
 <app-voice-recorder (recorded)="file.emit($event)" />
 

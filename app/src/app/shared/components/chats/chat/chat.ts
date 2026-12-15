@@ -17,6 +17,7 @@ import { ChatBubble } from '@components/chats/chat-bubble/chat-bubble';
 import { MentionCandidate, Message } from '@models/Message.model';
 import { ShellService } from '@services/shell.service';
 import { TypingStore } from '@stores/typing.store';
+import { CommunityStore } from '@stores/community.store';
 
 /** A run of messages by one author stays grouped if each follows the previous within this. */
 const GROUP_GAP_MS = 7 * 60 * 1000;
@@ -41,6 +42,7 @@ function dayLabel(date: Date): 'today' | 'yesterday' | Date {
 })
 export class Chat {
   protected readonly shell = inject(ShellService);
+  protected readonly community = inject(CommunityStore);
   protected readonly typingStore = inject(TypingStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly icons = { group: LucideUsers, close: LucideX, hash: LucideHash };

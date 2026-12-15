@@ -3,14 +3,16 @@ import { CommunityStore } from '@stores/community.store';
 import { ShellService } from '@services/shell.service';
 import { ModalService } from '@services/modal.service';
 import { ReportDialog } from '@components/chats/report-dialog/report-dialog';
-import { DmStore, timerLabel } from '@stores/dm.store';
+import { timerLabel } from '@stores/dm.store';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
   ElementRef,
   inject,
+  Injector,
   input,
   output,
   signal,
@@ -34,10 +36,9 @@ import {
   LucideSmilePlus,
   LucideTrash2,
 } from '@lucide/angular';
-import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
+import { CdkConnectedOverlay, ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import { EmojiSelect } from '@components/chats/emoji-select/emoji-select';
 import { Avatar, identityHue } from '@components/avatar/avatar';
-import { splitHandle } from '@models/Dm.model';
 import { Attachment } from '@models/Media.model';
 import { Message } from '@models/Message.model';
 import { MediaService } from '@services/media.service';
@@ -81,7 +82,6 @@ export class ChatBubble {
     () => Date.now() - this.message().timestamp.getTime() < 10_000,
   );
   protected readonly media = inject(MediaService);
-  private readonly dm = inject(DmStore);
   private readonly modal = inject(ModalService);
   protected readonly shell = inject(ShellService);
 
@@ -144,6 +144,11 @@ export class ChatBubble {
     { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
     { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
   ];
+  private readonly injector = inject(Injector);
+  /** Placed again once drawn: measured empty, it would "fit" anywhere and run off the window. */
+  protected settle(picker: CdkConnectedOverlay): void {
+    afterNextRender(() => picker.overlayRef.updatePosition(), { injector: this.injector });
+  }
   protected readonly pinnedLabel = $localize`:@@chat.pinned:Pinned`;
   protected readonly pinTitle = $localize`:@@chat.pin:Pin`;
   protected readonly unpinTitle = $localize`:@@chat.unpin:Unpin`;
@@ -225,11 +230,29 @@ export class ChatBubble {
     event.preventDefault();
     invoke('open_link', { url }).catch(() => undefined);
   }
-  protected readonly author = computed(() => splitHandle(this.message().senderName));
-  /** Their display name, with the handle quieter after it. */
-  protected readonly nick = computed(
-    () => this.dm.peers()[this.message().senderId]?.display_name ?? null,
-  );
+  /** Opens the lightbox, the image growing out of its thumbnail (Web Animations, motion tokens). */
+  protected enlarge(dialog: HTMLDialogElement, thumb: HTMLElement): void {
+    dialog.showModal();
+    const img = dialog.querySelector('img');
+    const to = img?.getBoundingClientRect();
+    if (!img || !to?.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const from = thumb.getBoundingClientRect();
+    const css = getComputedStyle(img);
+    img.animate(
+      [
+        {
+          transformOrigin: 'top left',
+          transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`,
+        },
+        { transformOrigin: 'top left', transform: 'none' },
+      ],
+      {
+        duration: parseFloat(css.getPropertyValue('--duration-slow')) || 320,
+        easing: css.getPropertyValue('--ease-out').trim() || 'ease-out',
+      },
+    );
+  }
+
   /** The time today, the day and time before. */
   public isImage(file: Attachment): boolean {
     return file.mime.startsWith('image/');

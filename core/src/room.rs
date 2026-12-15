@@ -72,7 +72,14 @@ pub(crate) fn rumor_in(o: &Opened, room: &Room) -> Option<UnsignedEvent> {
     let ok = o.group == room.id
         && rumor.pubkey == o.sender
         && o.envelope.pubkey == o.sender
-        && [Kind::PrivateDirectMessage, dm::FILE_MESSAGE, dm::TIMER].contains(&rumor.kind)
+        && [
+            Kind::PrivateDirectMessage,
+            dm::FILE_MESSAGE,
+            dm::TIMER,
+            Kind::Reaction,
+            Kind::EventDeletion,
+        ]
+        .contains(&rumor.kind)
         && rumor.kind.as_u16().to_string() == k
         && skew <= SKEW_SECS;
     ok.then_some(rumor)
@@ -897,8 +904,11 @@ mod tests {
         assert!(rumor_in(&opened(&alice, &bob, "14", &hi), &room).is_none());
         assert!(rumor_in(&opened(&bob, &alice, "14", &hi), &room).is_none());
         assert!(rumor_in(&opened(&bob, &bob, "15", &hi), &room).is_none());
+        // A reaction passes (spec § 5); a kind the room doesn't carry doesn't.
         let reaction = rumor(&bob, Kind::Reaction, &[alice.public_key()]);
-        assert!(rumor_in(&opened(&bob, &bob, "7", &reaction), &room).is_none());
+        assert!(rumor_in(&opened(&bob, &bob, "7", &reaction), &room).is_some());
+        let note = rumor(&bob, Kind::TextNote, &[alice.public_key()]);
+        assert!(rumor_in(&opened(&bob, &bob, "1", &note), &room).is_none());
         let mut late = hi.clone();
         late.created_at = late.created_at + SKEW_SECS + 1;
         late.id = None;

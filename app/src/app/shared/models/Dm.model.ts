@@ -1,5 +1,5 @@
 import { Attachment } from '@models/Media.model';
-import { LinkPreview } from '@models/Community.model';
+import { LinkPreview, Reaction } from '@models/Community.model';
 
 // Shapes returned by core (`dm::Message`, `session::{Peer, Conversation}`). Keys are hex.
 
@@ -30,6 +30,10 @@ export interface DmMessage {
   timer: number | null;
   /** When this message disappears (unix seconds). */
   expires_at: number | null;
+  /** The message it answers (spec § 5). */
+  reply_to: { id: string; author: string } | null;
+  /** By emoji, in the order they first came. */
+  reactions: Reaction[];
 }
 
 /** The profile card's colors and images (spec § 3). */
@@ -57,7 +61,7 @@ export interface Peer {
   npub: string;
   /** Profile picture URL, only if hosted on the peer's own instance. */
   picture: string | null;
-  /** Free name, not unique: always shown with the handle. */
+  /** Free name, not unique: shown everywhere, the handle on the profile. */
   display_name: string | null;
   /** Bio, banner and card style (spec § 3), images on their own instance only. */
   about: string | null;
@@ -115,7 +119,12 @@ export function handleText(label: string): string {
   return label.startsWith('@') ? label : `@${label}`;
 }
 
-/** Always the full handle (never a bare name, CLAUDE.md), else a shortened npub. */
+/** What the app shows for someone: their name, else their pseudo, else a shortened npub. The handle is on their profile. */
+export function peerName(peer: Peer | undefined, pubkey: string): string {
+  return peer?.display_name || peer?.handle?.split('@')[0] || peerLabel(peer, pubkey);
+}
+
+/** The full handle, for a mention or the profile, else a shortened npub. */
 export function peerLabel(peer: Peer | undefined, pubkey: string): string {
   if (peer?.handle) {
     return `@${peer.handle}`;

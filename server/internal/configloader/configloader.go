@@ -32,6 +32,8 @@ type ServerConfig struct {
 	LiveKitURL       string   // SERVER_LIVEKITURL, wss:// address clients join; voice is off when unset
 	LiveKitKey       string   // SERVER_LIVEKITKEY, LiveKit API key
 	LiveKitSecret    string   // SERVER_LIVEKITSECRET, LiveKit API secret: signs tokens, checks webhooks
+	GIFKey           string   // SERVER_GIFKEY, GIF provider's API key; GIF search is off when unset
+	GIFURL           string   // SERVER_GIFURL, its Tenor v2 API root; default https://api.giphy.com
 }
 
 func LoadConfig() (*Config, error) {

@@ -12,6 +12,7 @@ import {
   LucideCalendarPlus,
   LucideChartBar,
   LucideDynamicIcon,
+  LucideImagePlay,
   LucidePaperclip,
   LucideSmile,
 } from '@lucide/angular';
@@ -24,10 +25,12 @@ import { MentionCandidate } from '@models/Message.model';
 import { EmojiSelect } from '@components/chats/emoji-select/emoji-select';
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import { VoiceRecorder } from '@components/chats/voice-recorder/voice-recorder';
+import { GifSelect } from '@components/chats/gif-select/gif-select';
+import { invoke } from '@tauri-apps/api/core';
 
 @Component({
   selector: 'app-chat-bar',
-  imports: [Avatar, LucideDynamicIcon, EmojiSelect, OverlayModule, VoiceRecorder],
+  imports: [Avatar, LucideDynamicIcon, EmojiSelect, GifSelect, OverlayModule, VoiceRecorder],
   templateUrl: './chat-bar.html',
   styleUrl: './chat-bar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -35,10 +38,26 @@ import { VoiceRecorder } from '@components/chats/voice-recorder/voice-recorder';
 export class ChatBar {
   public readonly emojiIcon = LucideSmile;
   public isPickerOpen = false;
+  protected readonly gifIcon = LucideImagePlay;
+  protected readonly gifOpen = signal(false);
+  /** My instance's GIF provider; none: no button (spec/federation.md § 3, GIF). */
+  protected readonly gifProvider = signal<string | null>(null);
   public readonly attachIcon = LucidePaperclip;
   protected readonly pollIcon = LucideChartBar;
   protected readonly eventIcon = LucideCalendarPlus;
   private readonly modal = inject(ModalService);
+
+  constructor() {
+    invoke<string | null>('gif_provider').then(
+      (p) => this.gifProvider.set(p),
+      () => undefined,
+    );
+  }
+
+  protected sendGif(file: File): void {
+    this.gifOpen.set(false);
+    this.file.emit(file);
+  }
 
   /** A poll, in a channel (spec § 9, Sondage). */
   protected poll(): void {
@@ -83,13 +102,19 @@ export class ChatBar {
   /** Mentions picked, by their text: kept if the text is still there when sent. */
   private readonly picked = new Map<string, string>();
 
-  protected typed(input: HTMLInputElement): void {
+  /** As tall as its lines, up to its max-height (no `field-sizing` in WebKitGTK). */
+  protected grow(text: HTMLTextAreaElement): void {
+    text.style.height = 'auto';
+    text.style.height = `${text.scrollHeight}px`;
+  }
+
+  protected typed(input: HTMLTextAreaElement): void {
     const before = input.value.slice(0, input.selectionStart ?? input.value.length);
     this.query.set(/(?:^|\s)@(\S*)$/.exec(before)?.[1] ?? null);
     this.active.set(0);
   }
 
-  protected key(event: KeyboardEvent, input: HTMLInputElement): void {
+  protected key(event: KeyboardEvent, input: HTMLTextAreaElement): void {
     const n = this.matches().length;
     if (n && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault();
@@ -99,13 +124,15 @@ export class ChatBar {
       this.choose(input, this.matches()[this.active()]);
     } else if (n && event.key === 'Escape') {
       this.query.set(null);
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      // Enter sends, Shift+Enter starts a new line.
+      event.preventDefault();
       this.submit(input);
     }
   }
 
   /** Replaces the `@…` being typed by the candidate's text. */
-  protected choose(input: HTMLInputElement, c: MentionCandidate): void {
+  protected choose(input: HTMLTextAreaElement, c: MentionCandidate): void {
     const caret = input.selectionStart ?? input.value.length;
     const start = input.value.lastIndexOf('@', caret - 1);
     input.setRangeText(`${c.text} `, start, caret, 'end');
@@ -132,17 +159,19 @@ export class ChatBar {
   }
 
   /** At the caret (replacing a selection); the picker stays open for more. */
-  public insert(input: HTMLInputElement, emoji: string): void {
+  public insert(input: HTMLTextAreaElement, emoji: string): void {
     const end = input.value.length;
     input.setRangeText(emoji, input.selectionStart ?? end, input.selectionEnd ?? end, 'end');
+    this.grow(input);
   }
 
-  public submit(input: HTMLInputElement): void {
+  public submit(input: HTMLTextAreaElement): void {
     const text = input.value;
     if (text.trim()) {
       const mentions = [...this.picked].filter(([t]) => text.includes(t)).map(([, id]) => id);
       this.send.emit({ text, mentions });
       input.value = '';
+      this.grow(input);
       this.picked.clear();
     }
   }

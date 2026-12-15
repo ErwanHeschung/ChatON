@@ -27,6 +27,16 @@
   </section>
 
   <section>
+    <h2>Sounds</h2>
+    <p class="hint">Ring and ringback loop in the app.</p>
+    <div class="row">
+      @for (name of sounds; track name) {
+        <button class="btn btn-sm" (click)="sound.play(name)">{{ name }}</button>
+      }
+    </div>
+  </section>
+
+  <section>
     <h2>Fields</h2>
     <div class="grid">
       <div class="field">

@@ -467,8 +467,34 @@ async fn accept_key(state: State<'_, App>, pubkey: PublicKey) -> Res<Peer> {
 
 #[tauri::command]
 /// `room`: the conversation's members (me included or not): one person, or a group.
-async fn send_dm(state: State<'_, App>, room: Vec<PublicKey>, text: String) -> Res<Message> {
-    Ok(session(&state).await?.send_dm(&room, &text).await?)
+async fn send_dm(
+    state: State<'_, App>,
+    room: Vec<PublicKey>,
+    text: String,
+    reply: Option<EventId>,
+) -> Res<Message> {
+    Ok(session(&state).await?.reply_dm(&room, &text, reply).await?)
+}
+
+/// Adds or removes my `emoji` on message `id` of `room` (spec § 5).
+#[tauri::command]
+async fn react_dm(
+    state: State<'_, App>,
+    room: Vec<PublicKey>,
+    id: EventId,
+    emoji: String,
+    on: bool,
+) -> Res<()> {
+    Ok(session(&state)
+        .await?
+        .react_dm(&room, id, &emoji, on)
+        .await?)
+}
+
+/// Deletes my message `id` of `room` (spec § 5).
+#[tauri::command]
+async fn delete_dm(state: State<'_, App>, room: Vec<PublicKey>, id: EventId) -> Res<()> {
+    Ok(session(&state).await?.delete_dm(&room, id).await?)
 }
 
 /// Creates a group (its first event is its name) or renames it.
@@ -1332,6 +1358,27 @@ async fn picture(state: State<'_, App>, url: String) -> Res<tauri::ipc::Response
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// The GIF provider my instance relays, `None` without one.
+#[tauri::command]
+async fn gif_provider(state: State<'_, App>) -> Res<Option<String>> {
+    Ok(session(&state).await?.gif_provider().await?)
+}
+
+#[tauri::command]
+async fn gif_search(
+    state: State<'_, App>,
+    query: String,
+    pos: String,
+) -> Res<chaton_core::gif::GifPage> {
+    Ok(session(&state).await?.gif_search(&query, &pos).await?)
+}
+
+#[tauri::command]
+async fn gif_image(state: State<'_, App>, token: String) -> Res<tauri::ipc::Response> {
+    let bytes = session(&state).await?.gif_image(&token).await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// Writes the decrypted file where the user chose (dialog `save()`).
 #[tauri::command]
 async fn save_attachment(state: State<'_, App>, attachment: Attachment, path: PathBuf) -> Res<()> {
@@ -1532,6 +1579,8 @@ pub fn run() {
             channel_messages,
             send_channel,
             delete_message,
+            react_dm,
+            delete_dm,
             report,
             reports,
             dismiss_report,
@@ -1552,6 +1601,9 @@ pub fn run() {
             remove_community_emoji,
             open_attachment,
             picture,
+            gif_provider,
+            gif_search,
+            gif_image,
             save_attachment,
             enable_push,
         ])

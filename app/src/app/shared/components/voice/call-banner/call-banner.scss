@@ -1,9 +1,10 @@
-// A card over the app (top centre), like a dialog without the overlay: the app stays usable.
+// A card over the app, bottom right above the composer, like a dialog without the overlay:
+// the app stays usable and the conversation's header (its call buttons) stays visible.
 :host {
   position: fixed;
   z-index: var(--z-call);
-  top: calc(var(--titlebar-height, 0px) + var(--space-4));
-  left: 50%;
+  right: var(--space-4);
+  bottom: calc(var(--control-lg) + 2 * var(--space-4));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -15,8 +16,7 @@
   background-color: var(--surface-raised);
   box-shadow: var(--shadow-popover);
   text-align: center;
-  translate: -50% 0; // not transform: pop-in animates it
-  transform-origin: top center;
+  transform-origin: bottom right;
   animation: pop-in var(--duration-base) var(--ease-out);
 }
 

@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  OnDestroy,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { LucideChevronRight, LucideDynamicIcon, LucidePlus } from '@lucide/angular';
 import { UserCard } from '@components/users/user-card/user-card';
@@ -32,9 +39,13 @@ export class DmList implements OnInit, OnDestroy {
     void this.dm.select(null);
   }
 
+  /** Not even shaped like pseudo@instance: said before asking anyone. */
+  protected readonly malformed = signal(false);
+
   public search(input: HTMLInputElement): void {
     const handle = input.value.trim();
-    if (handle) {
+    this.malformed.set(handle !== '' && !/^@?[^@\s]+@[^@\s]+$/.test(handle));
+    if (handle && !this.malformed()) {
       void this.dm.search(handle).then(() => {
         if (!this.dm.searchError()) {
           input.value = '';

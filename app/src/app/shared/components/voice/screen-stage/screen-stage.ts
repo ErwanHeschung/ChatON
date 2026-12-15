@@ -9,7 +9,6 @@ import {
   viewChild,
 } from '@angular/core';
 import { LucideDynamicIcon, LucideMaximize, LucideX } from '@lucide/angular';
-import { splitHandle } from '@models/Dm.model';
 import { ConnectedUserStore } from '@stores/connected-user.store';
 import { DmStore } from '@stores/dm.store';
 import { VoiceStore } from '@stores/voice.store';
@@ -36,7 +35,7 @@ export class ScreenStage implements OnInit, OnDestroy {
 
   /** Whose screen: `@pseudo` and `@instance`. */
   protected readonly who = computed(() =>
-    splitHandle(this.dm.label(this.voice.state()?.watching ?? '')),
+    this.dm.label(this.voice.state()?.watching ?? ''),
   );
 
   /** An image still decoding: the next ones are dropped, the stream keeps the newest. */

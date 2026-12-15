@@ -1,4 +1,4 @@
-import { Overlay, OverlayRef } from '@angular/cdk/overlay';
+import { ConnectedPosition, Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import { Directive, ElementRef, inject, Injectable, input } from '@angular/core';
 import { Tooltip } from '@components/tooltip/tooltip';
@@ -17,43 +17,45 @@ export class Tooltips {
     this.hide();
     if (!text) return;
     this.host = host;
+    const above: ConnectedPosition = {
+      originX: 'center',
+      originY: 'top',
+      overlayX: 'center',
+      overlayY: 'bottom',
+      offsetY: -8,
+    };
+    const under: ConnectedPosition = {
+      originX: 'center',
+      originY: 'bottom',
+      overlayX: 'center',
+      overlayY: 'top',
+      offsetY: 8,
+    };
+    const right: ConnectedPosition = {
+      originX: 'end',
+      originY: 'center',
+      overlayX: 'start',
+      overlayY: 'center',
+      offsetX: 12,
+    };
+    // Near the window controls it goes under: the CDK's top margin doesn't make it flip.
+    const bar = document.querySelector('app-titlebar')?.getBoundingClientRect().bottom ?? 0;
+    const low = host.getBoundingClientRect().top - 48 < bar;
     const positionStrategy = this.overlay
       .position()
       .flexibleConnectedTo(host)
-      .withPositions(
-        side === 'right'
-          ? [
-              {
-                originX: 'end',
-                originY: 'center',
-                overlayX: 'start',
-                overlayY: 'center',
-                offsetX: 12,
-              },
-            ]
-          : [
-              {
-                originX: 'center',
-                originY: 'top',
-                overlayX: 'center',
-                overlayY: 'bottom',
-                offsetY: -8,
-              },
-              {
-                originX: 'center',
-                originY: 'bottom',
-                overlayX: 'center',
-                overlayY: 'top',
-                offsetY: 8,
-              },
-            ],
-      );
+      .withFlexibleDimensions(false)
+      .withPositions(side === 'right' ? [right] : low ? [under, above] : [above, under]);
     this.ref = this.overlay.create({
       positionStrategy,
       scrollStrategy: this.overlay.scrollStrategies.close(),
       panelClass: 'tooltip-container',
     });
-    this.ref.attach(new ComponentPortal(Tooltip)).instance.content.set(text);
+    // Placed again once the text is in: measured empty, it would "fit" above, then grow upward.
+    const tip = this.ref.attach(new ComponentPortal(Tooltip));
+    tip.instance.content.set(text);
+    tip.changeDetectorRef.detectChanges();
+    this.ref.updatePosition();
   }
 
   hide(): void {

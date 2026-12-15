@@ -10,7 +10,7 @@
       <span i18n="@@call.started-mine">You started a call</span>
     } @else {
       <span i18n="@@call.started"
-        >{{ author()[0] }}<span class="instance">{{ author()[1] }}</span> started a call</span
+        >{{ message().senderName }} started a call</span
       >
     }
     @if (call.joinable) {
@@ -78,11 +78,7 @@
           [class.mine]="message().mine"
           [appProfile]="message().senderId"
         >
-          @if (nick(); as nick) {
-            {{ nick }} <span class="instance">{{ message().senderName }}</span>
-          } @else {
-            {{ author()[0] }}<span class="instance">{{ author()[1] }}</span>
-          }
+          {{ message().senderName }}
         </button>
         <time [attr.datetime]="message().timestamp.toISOString()">{{
           message().timestamp | date: 'shortTime'
@@ -123,6 +119,7 @@
         } @else {
           <p
             class="text"
+            dir="auto"
             [class.quote]="block.kind === 'quote'"
             [class.jumbo]="big() === 'jumbo'"
             [class.sticker]="big() === 'sticker'"
@@ -178,9 +175,9 @@
       <div class="event-card">
         <p class="event-when">
           <svg [lucideIcon]="icons.calendar" size="16"></svg>
-          {{ s.start * 1000 | date: 'EEEE d MMMM, HH:mm' }}
+          {{ s.start * 1000 | date: 'EEEE d MMMM' }}, {{ s.start * 1000 | date: 'shortTime' }}
           @if (s.end) {
-            – {{ s.end * 1000 | date: 'HH:mm' }}
+            – {{ s.end * 1000 | date: 'shortTime' }}
           }
         </p>
         <p class="event-title">{{ s.title }}</p>
@@ -276,7 +273,19 @@
         <app-audio-player class="audio" [src]="src" />
       } @else if (src) {
         <!-- An image shows alone; Save is in the hover toolbar. -->
-        <img class="attachment" [src]="src" [alt]="file.name" />
+        <button #zoomButton class="zoom" (click)="enlarge(zoom, thumb)" i18n-title="@@chat.zoom" title="Enlarge">
+          <img #thumb class="attachment" [src]="src" [alt]="file.name" />
+        </button>
+        <!-- Native modal: a click or a key closes it. -->
+        <dialog
+          #zoom
+          class="lightbox"
+          tabindex="-1"
+          (click)="zoom.close(); zoomButton.blur()"
+          (keydown)="zoom.close()"
+        >
+          <img [src]="src" [alt]="file.name" />
+        </dialog>
       } @else {
         @if (src === '') {
           <!-- On another instance: fetched only on a click (no IP leak to the sender's pick). -->
@@ -360,6 +369,8 @@
           </button>
           <ng-template
             cdkConnectedOverlay
+            #picker="cdkConnectedOverlay"
+            (attach)="settle(picker)"
             [cdkConnectedOverlayOrigin]="origin"
             [cdkConnectedOverlayOpen]="picking()"
             [cdkConnectedOverlayPush]="true"
@@ -400,7 +411,7 @@
             <svg [lucideIcon]="message().pinned ? icons.unpin : icons.pin" size="16"></svg>
           </button>
         }
-        @if (!message().mine) {
+        @if (!message().mine && community.channel()) {
           <button
             class="btn btn-ghost btn-icon btn-sm"
             (click)="report()"

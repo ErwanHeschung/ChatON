@@ -167,23 +167,41 @@ export class RootChat {
       );
       const current = this.voice.call()?.id;
       const seen = this.seen();
-      return [...messages].reverse().map((m) => ({
-        ...this.message(m.id, m.sender, m.text, m.created_at, m.attachment),
-        seen: m.id === seen,
-        edited: !!m.edited,
-        editable: m.sender === this.user.user()?.pubkey && !!m.text && !m.call,
-        preview: m.preview,
-        subject: m.subject,
-        timer: m.timer,
-        call: m.call && {
-          ...m.call,
-          joinable: !m.call.ended && !ended.has(m.call.id) && current !== m.call.id,
-          length:
-            m.call.ended && started.has(m.call.id)
-              ? clock(m.created_at - (started.get(m.call.id) ?? 0))
-              : null,
-        },
-      }));
+      const me = this.user.user()?.pubkey;
+      const byId = new Map(messages.map((m) => [m.id, m]));
+      // Not in a conversation I can't write to any more.
+      const open = !this.dm.left();
+      const can = { reply: open, react: open, pin: false, thread: false };
+      return [...messages].reverse().map((m) => {
+        const parent = m.reply_to && byId.get(m.reply_to.id);
+        const plain = !m.call && !m.subject && m.timer === null;
+        return {
+          ...this.message(m.id, m.sender, m.text, m.created_at, m.attachment),
+          seen: m.id === seen,
+          edited: !!m.edited,
+          editable: m.sender === me && !!m.text && !m.call,
+          deletable: open && m.sender === me && plain,
+          can: plain ? can : undefined,
+          reactions: m.reactions,
+          reply: m.reply_to && {
+            id: m.reply_to.id,
+            name: this.dm.label(m.reply_to.author),
+            author: m.reply_to.author,
+            text: parent ? parent.text || parent.attachment?.name || '' : null,
+          },
+          preview: m.preview,
+          subject: m.subject,
+          timer: m.timer,
+          call: m.call && {
+            ...m.call,
+            joinable: !m.call.ended && !ended.has(m.call.id) && current !== m.call.id,
+            length:
+              m.call.ended && started.has(m.call.id)
+                ? clock(m.created_at - (started.get(m.call.id) ?? 0))
+                : null,
+          },
+        };
+      });
     }
     const me = this.user.user()?.pubkey;
     const moderator = this.community.can('manage_messages');
@@ -210,7 +228,7 @@ export class RootChat {
       target === EVERYONE
         ? '@everyone'
         : /^[0-9a-f]{64}$/.test(target)
-          ? handleText(this.dm.label(target))
+          ? handleText(this.dm.handle(target))
           : '@' + (roles.find((r) => r.id === target)?.name ?? target);
     const can = {
       reply: has('send_messages'),
@@ -266,6 +284,11 @@ export class RootChat {
 
   /** Whom my next message answers. */
   protected readonly replying = computed(() => {
+    if (!this.inChannel()) {
+      const id = this.dm.replyTo();
+      const parent = id && this.dm.messages().find((m) => m.id === id);
+      return parent ? this.dm.label(parent.sender) : null;
+    }
     const id = this.community.replyTo();
     const parent = id && this.community.messages().find((m) => m.id === id);
     return parent ? this.dm.label(parent.author) : null;
@@ -283,7 +306,7 @@ export class RootChat {
       .members()
       .filter((m) => m.pubkey !== me)
       .map((m): MentionCandidate => {
-        const label = this.dm.label(m.pubkey);
+        const label = this.dm.handle(m.pubkey);
         const peer = this.dm.peers()[m.pubkey];
         const text = handleText(label);
         return {
@@ -345,7 +368,16 @@ export class RootChat {
   }
 
   public remove(id: string): void {
-    void this.community.remove(id);
+    void (this.inChannel() ? this.community.remove(id) : this.dm.remove(id));
+  }
+
+  protected replyTo(id: string | null): void {
+    if (this.inChannel()) this.community.replyingTo(id);
+    else this.dm.replyingTo(id);
+  }
+
+  protected react({ id, emoji, on }: { id: string; emoji: string; on: boolean }): void {
+    void (this.inChannel() ? this.community.react(id, emoji, on) : this.dm.react(id, emoji, on));
   }
 
   private message(
