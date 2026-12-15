@@ -14,7 +14,6 @@ export type Sound =
   | 'message'
   | 'mention'
   | 'ring'
-  | 'ringback'
   | 'join'
   | 'leave'
   | 'peer-join'
@@ -53,7 +52,8 @@ export class SoundService {
     const alone = !!state?.participants.every((p) => p === me);
     return state?.target.type === 'call' && alone && !this.answered();
   });
-  private readonly loops = new Map<Sound, HTMLAudioElement>();
+  /** The ringtone, for a call to me (in) or mine (out): the same tune both ways. */
+  private readonly rings = new Map<'in' | 'out', HTMLAudioElement>();
 
   constructor() {
     void listen<DmMessage>('dm', ({ payload }) => this.onDm(payload));
@@ -70,8 +70,8 @@ export class SoundService {
       untracked(() => this.onVoice(before, now));
       before = now;
     });
-    effect(() => this.loop('ring', !!this.voice.ring() && this.alerts()));
-    effect(() => this.loop('ringback', this.ringingOut() && this.on()));
+    effect(() => this.ring('in', !!this.voice.ring() && this.alerts()));
+    effect(() => this.ring('out', this.ringingOut() && this.on()));
   }
 
   public set(on: boolean): void {
@@ -88,16 +88,16 @@ export class SoundService {
     return this.user.user()?.pubkey;
   }
 
-  private loop(sound: Sound, playing: boolean): void {
-    const audio = this.loops.get(sound);
+  private ring(way: 'in' | 'out', playing: boolean): void {
+    const audio = this.rings.get(way);
     if (playing && !audio) {
-      const next = new Audio(`/sounds/${sound}.wav`);
+      const next = new Audio('/sounds/ring.wav');
       next.loop = true;
-      this.loops.set(sound, next);
+      this.rings.set(way, next);
       void next.play().catch(() => undefined);
     } else if (!playing && audio) {
       audio.pause();
-      this.loops.delete(sound);
+      this.rings.delete(way);
     }
   }
 

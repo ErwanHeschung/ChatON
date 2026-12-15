@@ -40,7 +40,6 @@ export class DesignPage {
     'message',
     'mention',
     'ring',
-    'ringback',
     'join',
     'leave',
     'peer-join',
