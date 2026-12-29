@@ -489,7 +489,7 @@ dependencies = [
  "nostr-sqlite",
  "openmls",
  "openmls_basic_credential",
- "openmls_memory_storage",
+ "openmls_memory_storage 0.7.0",
  "openmls_rust_crypto",
  "reqwest",
  "rusqlite",
@@ -2675,6 +2675,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
+name = "maybe-async"
+version = "0.2.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "746873a384ad60adc5db74471dfaba74bd278afbdcfd81db93fafcdfc8b5ca0c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3104,7 +3115,7 @@ checksum = "ce4173f914cbc2dd28d9499f19e92f3e1bfebd9eea1607889924a77ca63d3ffc"
 dependencies = [
  "log",
  "openmls_serialization_helpers",
- "openmls_traits",
+ "openmls_traits 0.6.0",
  "rayon",
  "serde",
  "serde_bytes",
@@ -3121,7 +3132,7 @@ checksum = "dbd3f0c3422e7c7a8496f042b547b0c28d0793f8ba97feb401966e58196a1e40"
 dependencies = [
  "ed25519-dalek",
  "ml-dsa",
- "openmls_traits",
+ "openmls_traits 0.6.0",
  "p256",
  "p384",
  "rand_core 0.6.4",
@@ -3137,7 +3148,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce927945a16eaa19302ed5ccef052f01ba68f2ba7ae67e4ac4ff2fc661445364"
 dependencies = [
  "log",
- "openmls_traits",
+ "openmls_traits 0.6.0",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "openmls_memory_storage"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee9949127e387f0d9e890421606a55086aac1c78adbd3d4eaec7fa5127f296cc"
+dependencies = [
+ "log",
+ "openmls_traits 0.7.0",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3158,8 +3182,8 @@ dependencies = [
  "hpke-rs-crypto",
  "hpke-rs-rust-crypto",
  "ml-dsa",
- "openmls_memory_storage",
- "openmls_traits",
+ "openmls_memory_storage 0.6.0",
+ "openmls_traits 0.6.0",
  "p256",
  "p384",
  "rand_chacha 0.3.1",
@@ -3188,6 +3212,17 @@ version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac13edad8698eb1917cbc1dab99591fa1594d84320904fe3fc5121854f95831c"
 dependencies = [
+ "serde",
+ "tls_codec",
+]
+
+[[package]]
+name = "openmls_traits"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dde5fa55156feb1164629d3026842e09904dd23d59015d0656788611893a3206"
+dependencies = [
+ "maybe-async",
  "serde",
  "tls_codec",
 ]

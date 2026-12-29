@@ -21,7 +21,7 @@ nostr-sdk = "0.45"
 nostr-sqlite = "0.45"
 openmls = "0.9.2"
 openmls_basic_credential = "0.6"
-openmls_memory_storage = "0.6"
+openmls_memory_storage = "0.7"
 openmls_rust_crypto = "0.6"
 # Only to encrypt a database from before SQLCipher, in place.
 rusqlite = { version = "0.38", default-features = false }
